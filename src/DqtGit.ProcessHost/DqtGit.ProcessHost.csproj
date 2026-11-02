@@ -1,0 +1,7 @@
+<Project ToolsVersion="4.0" DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+ <PropertyGroup><Configuration Condition="'$(Configuration)' == ''">Debug</Configuration><Platform Condition="'$(Platform)' == ''">AnyCPU</Platform><ProjectGuid>{A1F0EB02-A92B-4A68-95D6-27261C53F90A}</ProjectGuid><OutputType>Exe</OutputType><RootNamespace>DqtGit.ProcessHost</RootNamespace><AssemblyName>DqtGit.ProcessHost</AssemblyName><TargetFrameworkVersion>v4.5</TargetFrameworkVersion><OutputPath>bin\$(Configuration)\</OutputPath><DebugSymbols>true</DebugSymbols><DebugType>pdbonly</DebugType><Optimize Condition="'$(Configuration)' == 'Release'">true</Optimize></PropertyGroup>
+ <ItemGroup><Reference Include="System" /><Reference Include="System.Core" /></ItemGroup>
+ <ItemGroup><Compile Include="**\*.cs" Exclude="bin\**;obj\**" /></ItemGroup>
+ <PropertyGroup><LangVersion>5</LangVersion><UseSharedCompilation>false</UseSharedCompilation></PropertyGroup><PropertyGroup Condition="'$(Configuration)' == 'Designer48'"><TargetFrameworkVersion>v4.8</TargetFrameworkVersion></PropertyGroup>
+ <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
+</Project>

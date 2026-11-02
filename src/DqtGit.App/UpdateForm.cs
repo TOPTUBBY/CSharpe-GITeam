@@ -6,6 +6,6 @@ namespace DqtGit.App {
   public ThemeProvider Theme {get{return themeProvider;}}
   public UpdateForm(){InitializeComponent();remindBox.SelectedIndex=0;}
   public int ReminderHours {get{return remindBox.SelectedIndex==0?1:remindBox.SelectedIndex==1?24:168;}}
-  public void SetUpdate(UpdateManifest manifest){versionLabel.Text="Installed: "+UpdateService.CurrentVersion+"\r\nAvailable: "+manifest.Version+"  |  "+(manifest.Size/1024/1024)+" MB";notesBox.Text="A package signed by your configured release key is available.\r\n\r\n"+manifest.PackageUrl+"\r\n\r\nThe application closes to update, then restarts. A failed replacement or health check triggers rollback.\r\n\r\nCommit or stash your work before updating.";}
+  public void SetUpdate(UpdateManifest manifest){versionLabel.Text="Installed: "+UpdateService.CurrentVersion+"\r\nAvailable: "+manifest.Version+"  |  "+(manifest.Size/1024/1024)+" MB";updateButton.Enabled=UpdateService.AutomaticInstallationEnabled;notesBox.Text="A package signed by your configured release key is available.\r\n\r\n"+manifest.PackageUrl+"\r\n\r\nAutomatic replacement is disabled in this development preview until interruption recovery is complete. Use the maintainer's manual package. Startup checking, Remind later and Skip are available.";}
  }
 }

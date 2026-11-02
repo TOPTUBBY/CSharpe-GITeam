@@ -9,12 +9,16 @@ namespace DqtGit.Tests {
   public static void True(bool v,string message){if(!v)throw new Exception(message);}
   public static void Throws(Action action){try{action();}catch{return;}throw new Exception("Expected rejection");}
   public static void Test(string name,Action test){try{test();Console.WriteLine("PASS "+name);passed++;}catch(SkipTest ex){Console.WriteLine("SKIP "+name+": "+ex.Message);skipped++;}catch(Exception ex){Console.WriteLine("FAIL "+name+": "+ex.Message);failed++;}}
-  [STAThread] static int Main(string[] args){if(args.Length==0||args[0]=="git")GitTests.Run();if(args.Length==0||args[0]=="account")AccountTests.Run();if(args.Length==0||args[0]=="release")ReleaseTests.Run();if(args.Length==0||args[0]=="ui")UiTests.Run();Console.WriteLine(passed+" passed, "+failed+" failed, "+skipped+" skipped");return failed==0?0:1;}
+  [STAThread] static int Main(string[] args){
+   if(Array.IndexOf(args,"--fixture-child")>=0){string root=Environment.GetEnvironmentVariable("DQT_PROCESS_FIXTURE");File.WriteAllText(System.IO.Path.Combine(root,"ready"),"ready");System.Threading.Thread.Sleep(800);File.WriteAllText(System.IO.Path.Combine(root,"survived"),"unexpected");return 0;}
+   if(Array.IndexOf(args,"--fixture-parent")>=0){using(var child=System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(System.Reflection.Assembly.GetExecutingAssembly().Location,"--fixture-child"){UseShellExecute=false,CreateNoWindow=true})){child.WaitForExit();return child.ExitCode;}}
+   if(args.Length==0||args[0]=="git")GitTests.Run();if(args.Length==0||args[0]=="account")AccountTests.Run();if(args.Length==0||args[0]=="release")ReleaseTests.Run();if(args.Length==0||args[0]=="ui")UiTests.Run();Console.WriteLine(passed+" passed, "+failed+" failed, "+skipped+" skipped");return failed==0?0:1;
+  }
  }
  internal sealed class SkipTest:Exception{public SkipTest(string reason):base(reason){}}
  internal sealed class Fixture : IDisposable {
   public string Path; public GitRepository Repo;
-  public Fixture(){Path=System.IO.Path.Combine(Environment.GetEnvironmentVariable("DQT_TEST_ROOT")??System.IO.Path.Combine(Environment.CurrentDirectory,"output","test-repositories"),"DqtGit-tests-"+Guid.NewGuid().ToString("N"));Repo=GitRepository.Create(Path);Repo.Execute("config","user.name","Synthetic Tester");Repo.Execute("config","user.email","synthetic@example.invalid");}
+  public Fixture(){Path=System.IO.Path.Combine(Environment.GetEnvironmentVariable("DQT_TEST_ROOT")??System.IO.Path.Combine(Environment.CurrentDirectory,"output","test-repositories"),"DqtGit-tests-"+Guid.NewGuid().ToString("N"));Repo=GitRepository.Create(Path,Environment.GetEnvironmentVariable("DQT_TEST_GIT_EXE"));Repo.Execute("config","user.name","Synthetic Tester");Repo.Execute("config","user.email","synthetic@example.invalid");}
   public void Write(string name,string value){File.WriteAllText(System.IO.Path.Combine(Path,name),value);}
   public void Commit(string summary){Repo.Execute("add","--all");Repo.Execute("commit","-m",summary);}
   public void Dispose(){/* Keep failed fixtures available for diagnosis; test fixtures are outside user repositories. */}

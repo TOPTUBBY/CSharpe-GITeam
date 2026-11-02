@@ -1,0 +1,32 @@
+# DQT Git Manager — คู่มือทดลอง dev.1
+
+1. แตก ZIP ทั้งโฟลเดอร์และเปิด `DqtGit.App.exe` เก็บ DLL, helpers, Themes และ tools ไว้ด้วยกัน
+2. File → Settings เลือก System / Light / Dark และตั้ง Gitea server URL ของทีม
+3. Sign in to Gitea ด้วยบัญชีเดิม กรณี OTP ใส่รหัสปัจจุบัน ช่อง Remember sign-in ไม่เลือกโดยค่าเริ่มต้น; เมื่อเลือกกับ password โปรแกรมจะขอ device token ตามสิทธิ์ที่จำเป็นแล้วเก็บ token แบบ DPAPI แทน password
+4. Add เปิด repository ที่มีอยู่, New สร้าง local repository, Clone ใช้ URL หรือโหลด repo จาก Gitea
+5. ก่อน commit ครั้งแรก ใช้ Git actions → Set Git identity: Target=name, Second value=email ค่านี้เป็น local repository config
+6. Changes แสดงไฟล์ที่เปลี่ยน เลือก checkbox ที่ต้องการ ใส่ summary แล้ว Commit selected files ไฟล์ที่ไม่ได้เลือกและมี staged content อยู่ก่อนยังคงเดิม
+7. Partial commit ใช้กับไฟล์ข้อความที่มี commit เดิมแล้ว เลือก hunks ที่ต้องการ หากไฟล์นั้นมี staged snapshot อยู่ โปรแกรมจะขอให้ unstage ก่อนเพื่อเก็บข้อมูลเดิมให้ชัดเจน
+8. Fetch อ่าน remote, Pull ใช้ fast-forward only, Push ส่ง branch ปัจจุบัน ไม่มี automatic force push การ push main/master ต้องยืนยันและยังอยู่ภายใต้ server protection
+9. หาก merge/rebase/cherry-pick conflict ให้แก้ไฟล์ด้วย editor แล้ว Stage ไฟล์ที่แก้ จากนั้นใช้ Git actions → Continue operation หรือ Abort operation ที่ตรงกัน อย่าใช้ selected/partial commit เพื่อจบ operation พิเศษ
+10. History ค้นหา author/summary/SHA ได้ เลือกสอง commits ด้วย Ctrl แล้ว Compare; Git actions มี branch/stash/tag/history commands
+11. Pull requests/Releases ใช้ owner/repository ในช่องด้านบนของแท็บ Pull requests แล้วโหลดจาก Gitea ปุ่ม Open review/Open release เปิดเว็บของ server สำหรับงาน review/publish/attachments ที่ยังไม่ได้ทำเป็น native UI
+12. Repository → Save diagnostic report เก็บผลสำหรับ debug โดยลบ credential ที่โปรแกรมรู้จักออกแล้ว
+
+หาก repo มี hooks หรือกำหนด external filters/merge drivers/transport commands ใน config โปรแกรมจะปิดส่วนขยายเหล่านี้หรือขอให้ตรวจและเลือก Git actions → Trust repository extensions ก่อน การตรวจสถานะจะไม่เรียก fsmonitor ที่ repo กำหนดเอง เลือก Disable repository extensions เพื่อยกเลิก trust ได้
+
+## Settings และ offline
+
+Local diff/commit/history/branch ไม่ต้อง sign in หรือมี internet ส่วน Gitea/sync ต้องเข้าถึง LAN server ได้ การ host source บน GitHub แยกจาก server ที่โปรแกรมเชื่อมต่อ
+
+ข้อมูลส่วนบุคคลอยู่ที่ `%LOCALAPPDATA%\DQT\GitManager` โดย default หรือระบุ `--data-dir <absolute-folder>` เมื่อเปิด exe ไม่ใส่ credentials ใน repository, URL หรือ command line
+
+Sign out ล้าง session/token ที่บันทึกในเครื่อง หากต้องการ revoke token บน server ให้เข้า Gitea Settings → Applications แล้วลบ token ของ DQT device นั้น (native revoke UI ยังอยู่ในรายการพัฒนาต่อ)
+
+## GUI สำหรับผู้ debug
+
+ดู [GUI-CUSTOMIZATION.md](GUI-CUSTOMIZATION.md) สำหรับ Designer และการเปลี่ยนสีเฉพาะ control โดยไม่ถูก theme ทับ
+
+## ขอบเขต dev.1
+
+เริ่มทดลองกับ repo สำเนาหรือ repo ทดลองก่อน ดูรายการที่ทดสอบและยังไม่ทดสอบใน [VALIDATION.md](VALIDATION.md) และฟีเจอร์ที่ยังไม่ครบใน [PARITY.md](PARITY.md) รุ่นนี้ยังไม่ใช่ final v1.0.0

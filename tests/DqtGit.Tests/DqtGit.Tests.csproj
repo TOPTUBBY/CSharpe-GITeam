@@ -7,4 +7,5 @@
  <ItemGroup><ProjectReference Include="..\..\src\DqtGit.Core\DqtGit.Core.csproj"><Project>{621D31D1-C760-4E6C-95F4-A25D2398F211}</Project><Name>DqtGit.Core</Name></ProjectReference></ItemGroup>
  <PropertyGroup Condition="'$(Configuration)' == 'Designer48'"><TargetFrameworkVersion>v4.8</TargetFrameworkVersion></PropertyGroup>
  <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
+ <Target Name="CopyProcessHost" AfterTargets="Build"><Copy SourceFiles="..\..\src\DqtGit.ProcessHost\bin\$(Configuration)\DqtGit.ProcessHost.exe" DestinationFolder="$(OutputPath)"/></Target>
 </Project>

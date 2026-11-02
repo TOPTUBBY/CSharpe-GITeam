@@ -1,0 +1,21 @@
+# Feature inventory — 1.0.0-dev.1
+
+This inventory records the current implementation honestly. The approved design remains the v1.0.0 goal. This is **not a claim of complete GitHub Desktop parity**. A specific GitHub Desktop release still needs to be pinned and audited before the final claim.
+
+| Area | Implemented in this development build | Remaining for final acceptance |
+|---|---|---|
+| Repository | Add/create/clone, Gitea list, private publish, saved recent repositories | Remove/missing-path recovery UX, full publish preflight |
+| Changes | Status/watch, select files, stage/unstage, selected commit preserving unrelated staged snapshots | Complete rename/discard recovery UX; engineering preflight |
+| Partial commit | Hunk selection and editable patch, per-file staged-state guard | Polished per-line selection |
+| Diff | Unified, basic aligned split preview, image pair, size limit, external editor | Whitespace toggle/context expansion/full rendering parity |
+| History | Search/load more up to 2,000, details, two-commit comparison | Squash/reorder, co-authors, richer history management |
+| Branch/merge | Create/switch/rename/delete, merge/rebase and continue/abort actions | Guided conflict resolution and stronger operation UX |
+| Stash/tags | Save/apply/pop/drop/list, create/delete/list/push tags | Dedicated stash inspection and staged-state restore UX; remote tag deletion |
+| Synchronize | Fetch/prune, ff-only pull, push/publish branch, ahead/behind | Actual LAN/IT-policy transport tests |
+| Gitea | Account/password/token/OTP API flow; DPAPI optional remembered token; list/create/checkout PR; draft release/list/open | Live server compatibility, PR checks/preview/review, release asset upload/publish, native revoke/capability handling |
+| LFS/submodules | Explicit local LFS initialization/status; submodule update action | Tracking configuration, object failure diagnostics, complete submodule UX |
+| Engineering | Ignore profile preview, baseline metadata | Metadata editor/release-baseline workflows/preflight expansion |
+| Appearance | Delta palette, Light/Dark/System, designer-owned forms, per-control theme opt-out | Actual VS Designer save/reopen round-trip; DPI/high-contrast/keyboard visual acceptance |
+| Updates | Signed feed verification, optional startup notification, snooze/skip, package integrity and caught-error rollback primitives | Automatic replacement gated until interruption recovery/helper verification/compatibility checks are accepted; actual LAN update rollout |
+
+GitHub-only account/Copilot services are outside the approved Gitea-equivalent provider scope. No paid/AI service is enabled automatically.

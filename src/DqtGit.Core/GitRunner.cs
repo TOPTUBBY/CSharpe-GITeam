@@ -17,10 +17,13 @@ namespace DqtGit.Core {
   public string ExecutablePath {get;private set;}
   public int TimeoutMilliseconds {get;set;}
   public int OutputLimit {get;set;}
+  public bool AllowExecutableExtensions {get;set;}
+  readonly string disabledHooks=Path.Combine(Path.GetTempPath(),"DqtGit-no-hooks-"+Guid.NewGuid().ToString("N"));
   public GitRunner(string path){
    ExecutablePath=path==null?FindGit():Path.GetFullPath(path);
    if(!File.Exists(ExecutablePath))throw new FileNotFoundException("Git executable not found. Select Git in Settings or use the complete portable package.");
    TimeoutMilliseconds=120000;OutputLimit=8*1024*1024;
+   Directory.CreateDirectory(disabledHooks);
   }
   public static string FindGit(){
    var candidates=new List<string>{
@@ -55,7 +58,20 @@ namespace DqtGit.Core {
   }
   public GitResult Run(string dir,IEnumerable<string> args,string input,CancellationToken cancel){return Run(dir,args,input,cancel,null);}
   public GitResult Run(string dir,IEnumerable<string> args,string input,CancellationToken cancel,IDictionary<string,string> environment){
-   var info=new ProcessStartInfo(ExecutablePath,string.Join(" ",args.Select(Quote))){
+   var actual=args.ToArray();string command="";
+   for(int i=0;i<actual.Length;i++){if(actual[i]=="-c"||actual[i]=="-C"){i++;continue;}if(actual[i].StartsWith("-"))continue;command=actual[i];break;}
+   var prefix=new List<string>{"--literal-pathspecs","-c","core.fsmonitor=false"};
+   if(!AllowExecutableExtensions)prefix.AddRange(new[]{"-c","core.hooksPath="+disabledHooks});
+   if(!AllowExecutableExtensions&&new[]{"status","diff","add","commit","checkout","switch","reset","restore","merge","rebase","cherry-pick","stash","read-tree","fetch","pull","push","submodule"}.Contains(command)){
+    var extensions=RunOwned(dir,prefix.Concat(new[]{"config","--local","--includes","--name-only","--get-regexp",@"^(filter\..*\.(clean|smudge|process)|merge\..*\.driver|core\.sshcommand|core\.gitproxy)$"}),null,cancel,null);
+    if(extensions.ExitCode==0)throw new InvalidOperationException("This repository configures external Git filters, merge drivers or transport commands. Review it, then explicitly trust repository extensions in Git actions before inspecting or changing files.");
+   }
+   return RunOwned(dir,prefix.Concat(actual),input,cancel,environment);
+  }
+  GitResult RunOwned(string dir,IEnumerable<string> args,string input,CancellationToken cancel,IDictionary<string,string> environment){
+   string host=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"DqtGit.ProcessHost.exe");
+   if(!File.Exists(host))throw new FileNotFoundException("DqtGit.ProcessHost.exe is missing. Keep all package helpers with the application.");
+   var info=new ProcessStartInfo(host,string.Join(" ",new[]{ExecutablePath}.Concat(args).Select(Quote))){
     WorkingDirectory=Path.GetFullPath(dir),UseShellExecute=false,CreateNoWindow=true,
     RedirectStandardInput=true,RedirectStandardOutput=true,RedirectStandardError=true
    };
@@ -69,7 +85,7 @@ namespace DqtGit.Core {
      var error=Task.Run(()=>Capture(process.StandardError.BaseStream,OutputLimit));
      var write=Task.Run(()=>{try{if(input!=null){var bytes=new UTF8Encoding(false).GetBytes(input);process.StandardInput.BaseStream.Write(bytes,0,bytes.Length);}}finally{process.StandardInput.Close();}});
      process.WaitForExit();
-     if(linked.IsCancellationRequested)throw new OperationCanceledException("Git operation cancelled or timed out.",linked.Token);
+     if(linked.IsCancellationRequested){try{Task.WaitAll(output,error,write);}catch(AggregateException){}throw new OperationCanceledException("Git operation cancelled or timed out.",linked.Token);}
      Task.WaitAll(output,error,write);
      return new GitResult{ExitCode=process.ExitCode,Bytes=output.Result,Output=Encoding.UTF8.GetString(output.Result),Error=Encoding.UTF8.GetString(error.Result)};
     }

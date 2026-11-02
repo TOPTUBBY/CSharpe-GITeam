@@ -22,10 +22,11 @@ namespace DqtGit.Core {
   object Gate {get{return Locks.GetOrAdd(DirectoryPath,x=>new object());}}
   public GitRepository(string path):this(path,null){}
   public GitRepository(string path,string git){DirectoryPath=Path.GetFullPath(path);Runner=new GitRunner(git);}
-  public static GitRepository Create(string path){Directory.CreateDirectory(path);var r=new GitRepository(path);r.Execute("init");return r;}
+  public static GitRepository Create(string path){return Create(path,null);}
+  public static GitRepository Create(string path,string gitPath){Directory.CreateDirectory(path);var r=new GitRepository(path,gitPath);r.Execute("init");return r;}
   public static GitRepository Clone(string url,string path,GitRunner runner,IDictionary<string,string> environment,CancellationToken cancel){
    ValidateRemote(url);string parent=Path.GetDirectoryName(Path.GetFullPath(path));Directory.CreateDirectory(parent);
-   var result=runner.Run(parent,new[]{"-c","credential.helper=","-c","http.followRedirects=false","clone","--",url,Path.GetFullPath(path)},null,cancel,environment);
+   var result=runner.Run(parent,new[]{"-c","credential.helper=","-c","credential.useHttpPath=true","-c","http.followRedirects=false","clone","--",url,Path.GetFullPath(path)},null,cancel,environment);
    if(result.ExitCode!=0)throw new GitException(result);return new GitRepository(path,runner.ExecutablePath);
   }
   public static void ValidateRemote(string url){
@@ -36,7 +37,7 @@ namespace DqtGit.Core {
   }
   public GitResult TryExecute(IEnumerable<string> args,string input,IDictionary<string,string> env){lock(Gate){return Runner.Run(DirectoryPath,args,input,Cancellation,env);}}
   public string Execute(params string[] args){var r=TryExecute(args,null,null);if(r.ExitCode!=0)throw new GitException(r);return r.Output;}
-  public string Network(params string[] args){var r=TryExecute(new[]{"-c","credential.helper=","-c","http.followRedirects=false"}.Concat(args),null,NetworkEnvironment);if(r.ExitCode!=0)throw new GitException(r);return r.Output+r.Error;}
+  public string Network(params string[] args){var r=TryExecute(new[]{"-c","credential.helper=","-c","credential.useHttpPath=true","-c","http.followRedirects=false"}.Concat(args),null,NetworkEnvironment);if(r.ExitCode!=0)throw new GitException(r);return r.Output+r.Error;}
   public bool HasHead {get{return TryExecute(new[]{"rev-parse","--verify","HEAD"},null,null).ExitCode==0;}}
   public string CurrentBranch {get{return Execute("branch","--show-current").Trim();}}
   public List<ChangedFile> Status(){
@@ -64,6 +65,7 @@ namespace DqtGit.Core {
   }
   public string CommitSelected(IEnumerable<string> paths,string summary,string body){
    lock(Gate){
+    EnsureOrdinaryCommit();
     var chosen=paths.Select(ValidatePath).Distinct().ToList();
     if(chosen.Count==0||string.IsNullOrWhiteSpace(summary))throw new ArgumentException("Select files and enter a commit summary.");
     var status=Status();if(status.Any(x=>x.IsConflict))throw new InvalidOperationException("Resolve conflicts before committing.");
@@ -88,6 +90,7 @@ namespace DqtGit.Core {
   }
   public string CommitPatch(string path,string patch,string summary,string body){
    lock(Gate){
+    EnsureOrdinaryCommit();
     ValidatePath(path);if(!HasHead||string.IsNullOrWhiteSpace(summary))throw new InvalidOperationException("A partial commit requires an existing commit and summary.");
     if(Status().Any(x=>x.IsConflict))throw new InvalidOperationException("Resolve conflicts first.");
     if(!string.IsNullOrWhiteSpace(Execute("diff","--cached","--name-only","--",path)))throw new InvalidOperationException("Unstage this file before a partial commit. Its staged snapshot has been preserved.");
@@ -109,6 +112,11 @@ namespace DqtGit.Core {
     Execute("update-ref","refs/dqt/recovery/"+DateTime.UtcNow.ToString("yyyyMMddHHmmss")+"-"+Guid.NewGuid().ToString("N"),Execute("rev-parse","HEAD").Trim());
     return operation=="reset"?Execute("reset","--mixed",sha):Execute(operation,sha);
    }
+  }
+  void EnsureOrdinaryCommit(){
+   string directory=Execute("rev-parse","--absolute-git-dir").Trim();
+   if(new[]{"MERGE_HEAD","CHERRY_PICK_HEAD","REVERT_HEAD","rebase-merge","rebase-apply","sequencer"}.Any(name=>File.Exists(Path.Combine(directory,name))||Directory.Exists(Path.Combine(directory,name))))
+    throw new InvalidOperationException("A merge, rebase or cherry-pick is in progress. Stage resolved files, then use the matching Continue action. Selected/partial commits cannot finish this operation.");
   }
   public List<string> Branches(){return Execute("for-each-ref","--format=%(refname:short)","refs/heads").Split(new[]{'\r','\n'},StringSplitOptions.RemoveEmptyEntries).ToList();}
  }

@@ -8,6 +8,7 @@ namespace DqtGit.Core {
  public sealed class AppSettings {
   public string Theme="System";public string GitPath="";public string ServerUrl="";public string EditorPath="";public string UpdateFeed="";public string UpdatePublicKey="";public string SkippedVersion="";public string SnoozeUntilUtc="";public string LastRepository="";
   public List<string> Repositories=new List<string>();
+  public List<string> TrustedRepositories=new List<string>();
  }
  public sealed class SettingsStore {
   public string Root {get;private set;}
@@ -16,7 +17,7 @@ namespace DqtGit.Core {
    string path=Path.Combine(Root,"settings.json");if(!File.Exists(path))return new AppSettings();
    var settings=new JavaScriptSerializer().Deserialize<AppSettings>(File.ReadAllText(path,Encoding.UTF8));
    if(settings==null)throw new InvalidDataException("Settings file is invalid.");
-   if(settings.Repositories==null)settings.Repositories=new List<string>();return settings;
+   if(settings.Repositories==null)settings.Repositories=new List<string>();if(settings.TrustedRepositories==null)settings.TrustedRepositories=new List<string>();return settings;
   }
   public void Save(AppSettings settings){WriteAtomic(Path.Combine(Root,"settings.json"),new JavaScriptSerializer().Serialize(settings));}
   public static void WriteAtomic(string path,string contents){

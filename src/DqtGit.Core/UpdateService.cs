@@ -15,6 +15,7 @@ namespace DqtGit.Core {
  public sealed class UpdateCheck {public UpdateManifest Manifest;public string Envelope;}
  public static class UpdateService {
   public const string CurrentVersion="1.0.0-dev.1";
+  public static readonly bool AutomaticInstallationEnabled=false;
   public static int CompareVersions(string a,string b){
    var regex=new Regex(@"^v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$");
    var x=regex.Match(a??"");var y=regex.Match(b??"");

@@ -16,8 +16,9 @@
  <ProjectReference Include="..\DqtGit.Core\DqtGit.Core.csproj"><Project>{621D31D1-C760-4E6C-95F4-A25D2398F211}</Project><Name>DqtGit.Core</Name></ProjectReference>
  <ProjectReference Include="..\DqtGit.AskPass\DqtGit.AskPass.csproj"><Project>{5BF35BB3-6B49-4CE2-9479-7DD4BF159FD6}</Project><Name>DqtGit.AskPass</Name><ReferenceOutputAssembly>false</ReferenceOutputAssembly></ProjectReference>
  <ProjectReference Include="..\DqtGit.Updater\DqtGit.Updater.csproj"><Project>{9E251868-7950-41CB-BF41-E76D9B09D952}</Project><Name>DqtGit.Updater</Name><ReferenceOutputAssembly>false</ReferenceOutputAssembly></ProjectReference>
+ <ProjectReference Include="..\DqtGit.ProcessHost\DqtGit.ProcessHost.csproj"><Project>{A1F0EB02-A92B-4A68-95D6-27261C53F90A}</Project><Name>DqtGit.ProcessHost</Name><ReferenceOutputAssembly>false</ReferenceOutputAssembly></ProjectReference>
  </ItemGroup>
  <PropertyGroup Condition="'$(Configuration)' == 'Designer48'"><TargetFrameworkVersion>v4.8</TargetFrameworkVersion></PropertyGroup>
  <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets"/>
- <Target Name="CopyHelpers" AfterTargets="Build"><Copy SourceFiles="..\DqtGit.AskPass\bin\$(Configuration)\DqtGit.AskPass.exe;..\DqtGit.Updater\bin\$(Configuration)\DqtGit.Updater.exe" DestinationFolder="$(OutputPath)"/></Target>
+ <Target Name="CopyHelpers" AfterTargets="Build"><Copy SourceFiles="..\DqtGit.AskPass\bin\$(Configuration)\DqtGit.AskPass.exe;..\DqtGit.Updater\bin\$(Configuration)\DqtGit.Updater.exe;..\DqtGit.ProcessHost\bin\$(Configuration)\DqtGit.ProcessHost.exe" DestinationFolder="$(OutputPath)"/></Target>
 </Project>

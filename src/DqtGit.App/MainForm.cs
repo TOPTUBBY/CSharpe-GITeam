@@ -95,7 +95,7 @@ namespace DqtGit.App {
   async Task OpenRepository(string path){
    await Work("Opening repository",async()=>{
     var opened=await Task.Run(()=>{if(!Directory.Exists(path))throw new DirectoryNotFoundException("Repository folder is missing: "+path);var candidate=new GitRepository(path,GitPath);string root=candidate.Execute("rev-parse","--show-toplevel").Trim();return new GitRepository(root,GitPath);});
-    repository=opened;settings.LastRepository=opened.DirectoryPath;
+    repository=opened;repository.Runner.AllowExecutableExtensions=settings.TrustedRepositories.Contains(opened.DirectoryPath,StringComparer.OrdinalIgnoreCase);settings.LastRepository=opened.DirectoryPath;
     if(!settings.Repositories.Contains(opened.DirectoryPath,StringComparer.OrdinalIgnoreCase))settings.Repositories.Add(opened.DirectoryPath);
     store.Save(settings);Watch(opened.DirectoryPath);RenderRepositoryList();
    },true);
@@ -224,7 +224,7 @@ namespace DqtGit.App {
     if(ShowView(dialog)!=DialogResult.OK)return;string path=dialog.TargetPath,url=dialog.RemoteUrl,profile=dialog.Profile;int chosen=dialog.Mode;
     bool made=await Work(chosen>=2?"Cloning repository":"Preparing repository",async()=>{
      await Task.Run(()=>{
-      if(chosen==1){GitRepository.Create(path);if(profile!=null)EngineeringProfiles.Apply(path,profile);}
+      if(chosen==1){GitRepository.Create(path,GitPath);if(profile!=null)EngineeringProfiles.Apply(path,profile);}
       else if(chosen>=2){
        using(var broker=CreateBroker(url)){
         var environment=broker==null?null:broker.EnvironmentFor(AskPassPath);
@@ -245,7 +245,7 @@ namespace DqtGit.App {
   async Task<bool> NetworkOperation(string name,string[] args){
    if(repository==null)return false;
    return await Work(name,()=>Task.Run(()=>{
-    string url=repository.Execute("remote","get-url","origin").Trim();GitRepository.ValidateRemote(url);
+    string url=(args.Length>0&&args[0]=="push"?repository.Execute("remote","get-url","--push","origin"):repository.Execute("remote","get-url","origin")).Trim();GitRepository.ValidateRemote(url);
     using(var broker=CreateBroker(url)){
      repository.NetworkEnvironment=broker==null?null:broker.EnvironmentFor(AskPassPath);
      try{Log(repository.Network(args));}finally{repository.NetworkEnvironment=null;}
@@ -266,7 +266,7 @@ namespace DqtGit.App {
     RequireRepository();RequireAccount();string name=Prompt("Publish repository","Repository name (the new Gitea repository will be private):",Path.GetFileName(repository.DirectoryPath));
     if(string.IsNullOrWhiteSpace(name))return;
     if(!Confirm("Create a private Gitea repository named "+name.Trim()+" and set this repository's origin to it?"))return;
-    await Work("Creating remote repository",async()=>{var created=await api.CreateRepositoryAsync(name.Trim(),true);await Task.Run(()=>{var current=repository.TryExecute(new[]{"remote","get-url","origin"},null,null);if(current.ExitCode==0)throw new InvalidOperationException("Origin already exists. Remote repository was created; change origin explicitly in Git actions if intended.");repository.Execute("remote","add","origin",created.clone_url);});},true);
+    await Work("Creating remote repository",async()=>{var current=await Task.Run(()=>repository.TryExecute(new[]{"remote","get-url","origin"},null,null));if(current.ExitCode==0)throw new InvalidOperationException("Origin already exists. Change origin explicitly in Git actions before publishing.");var created=await api.CreateRepositoryAsync(name.Trim(),true);await Task.Run(()=>repository.Execute("remote","add","origin",created.clone_url));},true);
    }catch(Exception ex){Error(ex);}
   }
   void Account_Click(object sender,EventArgs e){
@@ -289,6 +289,12 @@ namespace DqtGit.App {
      var selected=historyList.SelectedItem as CommitInfo;dialog.Target=workspaceTabs.SelectedTab==historyTab&&selected!=null?selected.Sha:"";
      if(ShowView(dialog)!=DialogResult.OK)return;
      string action=dialog.Operation,target=dialog.Target,extra=dialog.Extra;
+     if(action=="Trust repository extensions"||action=="Disable repository extensions"){
+      bool trust=action=="Trust repository extensions";
+      if(trust&&!Confirm("Allow Git hooks and locally configured filters in this repository to execute external programs?\nReview configuration and hooks before trusting it.\n\n"+repository.DirectoryPath))return;
+      settings.TrustedRepositories.RemoveAll(x=>string.Equals(x,repository.DirectoryPath,StringComparison.OrdinalIgnoreCase));if(trust)settings.TrustedRepositories.Add(repository.DirectoryPath);
+      repository.Runner.AllowExecutableExtensions=trust;store.Save(settings);SetStatus(trust?"Repository extensions explicitly trusted.":"Repository hooks and local filters disabled.");return;
+     }
      if(action=="Push tags"){await NetworkOperation("Pushing tags",new[]{"push","origin","--tags"});return;}
      if(action=="Open shell"){Process.Start(new ProcessStartInfo("cmd.exe"){WorkingDirectory=repository.DirectoryPath,UseShellExecute=true});return;}
      if(action=="Engineering profile"){string profile=Prompt("Engineering profile","Enter one profile exactly:\n"+string.Join("\n",EngineeringProfiles.Names),"CANoe / vTESTstudio");if(profile==null)return;string preview=EngineeringProfiles.Preview(profile.Trim());if(Confirm("Create engineering metadata and .gitignore?\n\n"+preview))await Work("Applying engineering profile",()=>Task.Run(()=>EngineeringProfiles.Apply(repository.DirectoryPath,profile.Trim())),true);return;}
@@ -394,6 +400,7 @@ namespace DqtGit.App {
    }catch(Exception ex){Log("Update check failed: "+ex.Message);if(manual)Error(ex);}
   }
   async Task InstallUpdate(UpdateCheck update){
+   if(!UpdateService.AutomaticInstallationEnabled)throw new InvalidOperationException("Automatic installation is disabled in this preview. Use the manual package.");
    if(repository!=null&&repository.Status().Count>0){MessageBox.Show(this,"Commit or stash changes before updating. Your working files have not been modified.");return;}
    bool ready=await Work("Downloading verified update",async()=>{
     string root=Path.Combine(store.Root,"updates",Guid.NewGuid().ToString("N"));Directory.CreateDirectory(root);

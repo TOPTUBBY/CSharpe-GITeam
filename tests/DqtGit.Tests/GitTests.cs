@@ -5,6 +5,35 @@ using DqtGit.Core;
 namespace DqtGit.Tests {
  internal static class GitTests {
   public static void Run(){
+   Program.Test("discard selected files restores tracked content and saves every original",()=>{using(var f=new Fixture()){
+    f.Write("a.txt","before a\n");f.Write("b.txt","before b\n");f.Commit("base");
+    f.Write("a.txt","after a\n");f.Write("b.txt","after b\n");f.Write("keep.txt","keep\n");
+    string recovery=System.IO.Path.Combine(f.Path+"-recovery",Guid.NewGuid().ToString("N"));
+    var result=f.Repo.DiscardWithRecovery(new[]{"a.txt","b.txt"},recovery);
+    Program.Equal("before a\n",File.ReadAllText(System.IO.Path.Combine(f.Path,"a.txt")));
+    Program.Equal("before b\n",File.ReadAllText(System.IO.Path.Combine(f.Path,"b.txt")));
+    Program.Equal("after a\n",File.ReadAllText(System.IO.Path.Combine(result.RecoveryDirectory,"a.txt")));
+    Program.Equal("after b\n",File.ReadAllText(System.IO.Path.Combine(result.RecoveryDirectory,"b.txt")));
+    Program.Equal(0,result.RemainingPaths.Count);Program.Equal("keep\n",File.ReadAllText(System.IO.Path.Combine(f.Path,"keep.txt")));
+   }});
+   Program.Test("discard handles staged new and untracked files with recovery",()=>{using(var f=new Fixture()){
+    f.Write("base.txt","base\n");f.Commit("base");f.Write("new.txt","staged\n");f.Repo.Execute("add","--","new.txt");
+    f.Write("new.txt","working\n");f.Write("untracked.txt","new\n");
+    var result=f.Repo.DiscardWithRecovery(new[]{"new.txt","untracked.txt"},System.IO.Path.Combine(f.Path+"-recovery",Guid.NewGuid().ToString("N")));
+    Program.True(!File.Exists(System.IO.Path.Combine(f.Path,"new.txt")),"Staged addition remained");
+    Program.True(!File.Exists(System.IO.Path.Combine(f.Path,"untracked.txt")),"Untracked file remained");
+    Program.Equal("working\n",File.ReadAllText(System.IO.Path.Combine(result.RecoveryDirectory,"new.txt")));
+    Program.Equal("staged\n",File.ReadAllText(System.IO.Path.Combine(result.RecoveryDirectory,"new.txt.staged")));
+    Program.Equal("new\n",File.ReadAllText(System.IO.Path.Combine(result.RecoveryDirectory,"untracked.txt")));
+    Program.Equal(0,result.RemainingPaths.Count);
+   }});
+   Program.Test("discard staged addition before the first commit preserves its recovery copy",()=>{using(var f=new Fixture()){
+    f.Write("first.txt","draft\n");f.Repo.Execute("add","--","first.txt");
+    var result=f.Repo.DiscardWithRecovery(new[]{"first.txt"},System.IO.Path.Combine(f.Path+"-recovery",Guid.NewGuid().ToString("N")));
+    Program.Equal("draft\n",File.ReadAllText(System.IO.Path.Combine(result.RecoveryDirectory,"first.txt")));
+    Program.True(!File.Exists(System.IO.Path.Combine(f.Path,"first.txt")),"Initial staged file remained");
+    Program.Equal(0,f.Repo.Status().Count);
+   }});
    Program.Test("owned process input preserves exact bytes and EOF without adding a BOM",()=>{
     var runner=new GitRunner(System.Reflection.Assembly.GetExecutingAssembly().Location);
     string[] inputs={null,"","Initial\n","ภาษาไทย\n","\uFEFFInitial\n",new string('x',65536)};

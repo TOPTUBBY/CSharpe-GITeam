@@ -15,6 +15,10 @@ namespace DqtGit.Core {
   public string Sha {get;set;} public string Subject {get;set;} public string Author {get;set;} public string Date {get;set;}
   public override string ToString(){return Sha.Substring(0,7)+"  "+Subject+"  ("+Author+")";}
  }
+ public sealed class DiscardResult {
+  public string RecoveryDirectory {get;set;}
+  public List<string> RemainingPaths {get;set;}
+ }
  public sealed class GitRepository {
   static readonly ConcurrentDictionary<string,object> Locks=new ConcurrentDictionary<string,object>(StringComparer.OrdinalIgnoreCase);
   public string DirectoryPath {get;private set;} public GitRunner Runner {get;private set;}
@@ -56,6 +60,56 @@ namespace DqtGit.Core {
     var bytes=File.ReadAllBytes(info.FullName);if(bytes.Contains((byte)0))return "Binary/untracked file. Open externally for preview.";
     diff="Untracked file: "+path+"\n\n"+Encoding.UTF8.GetString(bytes);
    }return diff;
+  }
+  public DiscardResult DiscardWithRecovery(IEnumerable<string> paths,string recoveryDirectory){
+   lock(Gate){
+    if(paths==null)throw new ArgumentNullException("paths");
+    var chosen=paths.Select(ValidatePath).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+    if(chosen.Count==0)throw new ArgumentException("Select at least one changed file.","paths");
+    if(string.IsNullOrWhiteSpace(recoveryDirectory))throw new ArgumentException("Recovery folder is required.","recoveryDirectory");
+    var current=Status().ToDictionary(x=>x.Path,StringComparer.OrdinalIgnoreCase);
+    foreach(string path in chosen){
+     ChangedFile change;
+     if(!current.TryGetValue(path,out change))throw new InvalidOperationException("The selected file is no longer changed: "+path);
+     if(change.OriginalPath!=null||change.IsConflict)throw new InvalidOperationException("Resolve renames and conflicts outside Discard: "+path);
+     string full=Path.GetFullPath(Path.Combine(DirectoryPath,path));
+     if(Directory.Exists(full))throw new InvalidOperationException("Discard of a submodule or directory requires an external Git client: "+path);
+     string boundary=DirectoryPath.TrimEnd(Path.DirectorySeparatorChar,Path.AltDirectorySeparatorChar);
+     for(string part=full;part!=null&&!string.Equals(part.TrimEnd(Path.DirectorySeparatorChar,Path.AltDirectorySeparatorChar),boundary,StringComparison.OrdinalIgnoreCase);part=Path.GetDirectoryName(part)){
+      if(File.Exists(part)||Directory.Exists(part))
+       if((File.GetAttributes(part)&FileAttributes.ReparsePoint)!=0)throw new InvalidOperationException("Discard of linked files or directories requires an external Git client: "+path);
+     }
+    }
+    string root=Path.GetFullPath(recoveryDirectory);
+    // Preserve every worktree file and staged snapshot before changing any file.
+    foreach(string path in chosen){
+     string full=Path.Combine(DirectoryPath,path),saved=Path.Combine(root,path);
+     Directory.CreateDirectory(Path.GetDirectoryName(saved));
+     if(File.Exists(full))File.Copy(full,saved);
+     if(current[path].State[0]!=' '&&current[path].State[0]!='?'){
+      var staged=TryExecute(new[]{"show",":"+path},null,null);
+      if(staged.ExitCode==0)File.WriteAllBytes(saved+".staged",staged.Bytes);
+     }
+    }
+    var headPaths=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+    bool hasHead=HasHead;
+    if(hasHead){
+     var query=new[]{"ls-tree","-r","-z","--name-only","HEAD","--"}.Concat(chosen).ToArray();
+     foreach(string path in Execute(query).Split(new[]{'\0'},StringSplitOptions.RemoveEmptyEntries))headPaths.Add(path);
+    }
+    var tracked=chosen.Where(headPaths.Contains).ToArray();
+    if(tracked.Length>0)Execute(new[]{"restore","--source=HEAD","--staged","--worktree","--"}.Concat(tracked).ToArray());
+    var added=chosen.Where(x=>!headPaths.Contains(x)&&current[x].State!="??").ToArray();
+    if(added.Length>0){
+     if(hasHead)Execute(new[]{"restore","--staged","--"}.Concat(added).ToArray());
+     else Execute(new[]{"rm","--cached","--force","--"}.Concat(added).ToArray());
+    }
+    foreach(string path in chosen.Where(x=>!headPaths.Contains(x))){
+     string full=Path.Combine(DirectoryPath,path);if(File.Exists(full))File.Delete(full);
+    }
+    var remaining=new HashSet<string>(Status().Select(x=>x.Path),StringComparer.OrdinalIgnoreCase);
+    return new DiscardResult{RecoveryDirectory=root,RemainingPaths=chosen.Where(remaining.Contains).ToList()};
+   }
   }
   public string ValidatePath(string path){
    if(string.IsNullOrEmpty(path)||Path.IsPathRooted(path)||path.IndexOf('\0')>=0)throw new ArgumentException("Expected a repository-relative path.");

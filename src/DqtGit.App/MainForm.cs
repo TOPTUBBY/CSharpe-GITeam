@@ -15,9 +15,10 @@ namespace DqtGit.App {
  public partial class MainForm:Form,IThemedView {
   public ThemeProvider Theme {get{return themeProvider;}}
   SettingsStore store;AppSettings settings;CredentialStore credentialStore;SessionCredential credential;GiteaClient api;
-  GitRepository repository;CancellationTokenSource operation;bool busy,rendering,sessionReady;volatile bool refreshNeeded;
-  System.Windows.Forms.Timer watcherTimer;FileSystemWatcher watcher;int historyLimit=200;
+  GitRepository repository;CancellationTokenSource operation;bool busy,rendering,sessionReady,refreshing;volatile bool refreshNeeded;
+  System.Windows.Forms.Timer watcherTimer;FileSystemWatcher watcher;int historyLimit=200,diffVersion;
   List<CommitInfo> history=new List<CommitInfo>();readonly List<string> log=new List<string>();
+  HashSet<string> recentlyDiscarded=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
   public string InitialRepository {get;set;}
   public MainForm(){InitializeComponent();}
   public void InitializeSession(SettingsStore settingsStore){
@@ -75,9 +76,10 @@ namespace DqtGit.App {
    if(oldImage.Image!=null)oldImage.Image.Dispose();if(newImage.Image!=null)newImage.Image.Dispose();
   }
   void PreferenceChanged(object sender,UserPreferenceChangedEventArgs e){if(sessionReady&&settings.Theme=="System"&&IsHandleCreated&&!IsDisposed)BeginInvoke(new Action(()=>Theme.Apply(this,settings.Theme,PaletteDirectory)));}
-  async void Watcher_Tick(object sender,EventArgs e){if(refreshNeeded&&!busy&&repository!=null){refreshNeeded=false;try{await RefreshRepository();}catch(Exception ex){Log(ex.Message);}}}
+  async void Watcher_Tick(object sender,EventArgs e){if(refreshNeeded&&!busy&&!refreshing&&repository!=null){refreshNeeded=false;try{await RefreshRepository(false);}catch(Exception ex){Log(ex.Message);}}}
   void Watch(string path){
    if(watcher!=null)watcher.Dispose();
+   refreshNeeded=false;recentlyDiscarded.Clear();
    watcher=new FileSystemWatcher(path){IncludeSubdirectories=true,NotifyFilter=NotifyFilters.LastWrite|NotifyFilters.FileName|NotifyFilters.DirectoryName};
    watcher.Changed+=(s,e)=>refreshNeeded=true;watcher.Created+=(s,e)=>refreshNeeded=true;watcher.Deleted+=(s,e)=>refreshNeeded=true;watcher.Renamed+=(s,e)=>refreshNeeded=true;
    watcher.Error+=(s,e)=>refreshNeeded=true;watcher.EnableRaisingEvents=true;
@@ -144,28 +146,39 @@ namespace DqtGit.App {
     if(newImage.Image!=null){newImage.Image.Dispose();newImage.Image=null;}
    }finally{rendering=false;}
   }
-  async Task RefreshRepository(){
-   if(repository==null)return;var repo=repository;
+  async Task RefreshRepository(bool includeHistory=true){
+   if(repository==null)return;
+   if(refreshing){refreshNeeded=true;return;}
+   refreshing=true;var repo=repository;
+   try{
    var snapshot=await Task.Run(()=>{
-    var files=repo.Status();string branch=repo.CurrentBranch;var branches=repo.Branches();var commits=repo.History(historyLimit);
+    var files=repo.Status();string branch=repo.CurrentBranch;var branches=repo.Branches();var commits=includeHistory?repo.History(historyLimit):null;
     var tracking=repo.TryExecute(new[]{"rev-list","--left-right","--count","HEAD...@{upstream}"},null,null);
-    return new {Files=files,Branch=branch,Branches=branches,History=commits,Tracking=tracking.ExitCode==0?tracking.Output.Trim().Replace("\t"," ahead / ")+" behind":"No upstream"};
+    var remote=repo.TryExecute(new[]{"remote","get-url","origin"},null,null);
+    return new {Files=files,Branch=branch,Branches=branches,History=commits,Tracking=tracking.ExitCode==0?tracking.Output.Trim().Replace("\t"," ahead / ")+" behind":"No upstream",Origin=remote.ExitCode==0?remote.Output.Trim():null};
    });
    if(repository!=repo||IsDisposed)return;
-   rendering=true;string selected=(fileList.SelectedItem as ChangedFile)==null?null:((ChangedFile)fileList.SelectedItem).Path;
+   rendering=true;try{string selected=(fileList.SelectedItem as ChangedFile)==null?null:((ChangedFile)fileList.SelectedItem).Path;
    var chosen=fileList.CheckedItems.Cast<ChangedFile>().Select(x=>x.Path).ToList();bool hadItems=fileList.Items.Count>0;
    fileList.Items.Clear();
    foreach(var f in snapshot.Files){int index=fileList.Items.Add(f,!hadItems||chosen.Contains(f.Path));if(f.Path==selected)fileList.SelectedIndex=index;}
+   fileList.HorizontalExtent=snapshot.Files.Count==0?0:snapshot.Files.Max(x=>TextRenderer.MeasureText(x.ToString(),fileList.Font).Width)+28;
    changesLabel.Text=snapshot.Files.Count+" changed files";
    branchBox.Items.Clear();foreach(string b in snapshot.Branches)branchBox.Items.Add(b);
    if(!string.IsNullOrWhiteSpace(snapshot.Branch)&&!branchBox.Items.Contains(snapshot.Branch))branchBox.Items.Add(snapshot.Branch);
    if(snapshot.Branch==""){branchBox.Items.Add("(detached HEAD)");branchBox.SelectedItem="(detached HEAD)";}else branchBox.SelectedItem=snapshot.Branch;
-   history=snapshot.History;RenderHistory();
+   if(snapshot.History!=null){history=snapshot.History;RenderHistory();}
    if(fileList.SelectedIndex<0&&fileList.Items.Count>0)fileList.SelectedIndex=0;
-   rendering=false;statusLabel.Text=repo.DirectoryPath+"  |  "+(snapshot.Branch==""?"detached HEAD":snapshot.Branch)+"  |  "+snapshot.Tracking;
+   }finally{rendering=false;}
+   statusLabel.Text=repo.DirectoryPath+"  |  "+(snapshot.Branch==""?"detached HEAD":snapshot.Branch)+"  |  "+snapshot.Tracking;
+   if(recentlyDiscarded.Count>0){
+    int appeared=snapshot.Files.Count(x=>recentlyDiscarded.Contains(x.Path));recentlyDiscarded.Clear();
+    if(appeared>0)SetStatus(appeared+" file(s) changed again after discard. Check whether CANoe or another program is writing them.");
+   }
    commitButton.Enabled=!snapshot.Files.Any(x=>x.IsConflict);
-   try{string origin=repo.Execute("remote","get-url","origin").Trim();remoteNameBox.Text=RemoteName(origin);}catch(GitException){remoteNameBox.Clear();}
+   if(snapshot.Origin!=null)remoteNameBox.Text=RemoteName(snapshot.Origin);else remoteNameBox.Clear();
    await ShowSelectedDiff();
+   }finally{refreshing=false;}
   }
   string RemoteName(string origin){
    Uri uri;if(Uri.TryCreate(origin,UriKind.Absolute,out uri)&&(uri.Scheme=="http"||uri.Scheme=="https")){var parts=uri.AbsolutePath.Trim('/').Split('/');if(parts.Length>=2)return parts[parts.Length-2]+"/"+parts[parts.Length-1].Replace(".git","");}
@@ -181,15 +194,28 @@ namespace DqtGit.App {
   ChangedFile SelectedFile {get{return fileList.SelectedItem as ChangedFile;}}
   async Task ShowSelectedDiff(){
    var file=SelectedFile;var repo=repository;if(file==null||repo==null){SetDiff("");return;}
-   string path=file.Path;var data=await Task.Run(()=>repo.Diff(path,false));
-   if(repository==repo&&SelectedFile!=null&&SelectedFile.Path==path){SetDiff(data);await ShowImages(repo,path);}
+   string path=file.Path;int version=++diffVersion;SetDiff("Loading diff for "+path+"...");
+   try{
+    await Task.Delay(120);
+    if(version!=diffVersion||repository!=repo||SelectedFile==null||SelectedFile.Path!=path)return;
+    var data=await Task.Run(()=>repo.Diff(path,false));
+    if(version==diffVersion&&repository==repo&&SelectedFile!=null&&SelectedFile.Path==path){
+     if(data.Contains("Binary files ")&&data.Contains(" differ"))data="Binary file: a line-by-line code comparison is unavailable. Open the file externally.\n\n"+data;
+     SetDiff(string.IsNullOrEmpty(data)?"No text diff available. This file may be changing again; refresh to inspect its current state.":data);
+     await ShowImages(repo,path);
+    }
+   }catch(Exception ex){
+    if(version==diffVersion&&repository==repo&&SelectedFile!=null&&SelectedFile.Path==path){SetDiff("Diff unavailable: "+GitException.Redact(ex.Message));Log("Diff preview: "+ex.Message);}
+   }
   }
   void SetDiff(string text){
    var lines=(text??"").Replace("\r\n","\n").Split('\n');
-   string display=string.Join("\n",lines.Take(5000));if(lines.Length>5000)display+="\n[Preview truncated — open this file externally.]";
+   string display=string.Join("\n",lines.Take(1500));
+   if(display.Length>256*1024)display=display.Substring(0,256*1024);
+   if(lines.Length>1500||(text!=null&&display.Length<text.Length))display+="\n[Preview truncated — open this file externally.]";
    diffBox.Text=display;
    var left=new StringBuilder();var right=new StringBuilder();
-   foreach(string line in lines.Take(5000)){
+   foreach(string line in display.Split('\n')){
     if(line.StartsWith("---")||line.StartsWith("+++")){left.AppendLine(line);right.AppendLine(line);}
     else if(line.StartsWith("-")){left.AppendLine(line.Substring(1));right.AppendLine();}
     else if(line.StartsWith("+")){right.AppendLine(line.Substring(1));left.AppendLine();}
@@ -197,7 +223,7 @@ namespace DqtGit.App {
    }
    oldDiffBox.Text=left.ToString();newDiffBox.Text=right.ToString();
    int offset=0;bool dark=settings!=null&&ThemeProvider.IsDark(settings.Theme);
-   foreach(string line in display.Split('\n')){
+   foreach(string line in display.Split('\n').Take(300)){
     if(line.Length>0&&(line[0]=='+'||line[0]=='-')){diffBox.Select(offset,line.Length);diffBox.SelectionColor=line[0]=='+'?(dark?Color.LightGreen:Color.DarkGreen):(dark?Color.Salmon:Color.Firebrick);}
     offset+=line.Length+1;
    }diffBox.Select(0,0);
@@ -236,18 +262,22 @@ namespace DqtGit.App {
   async void Stage_Click(object sender,EventArgs e){if(repository!=null&&SelectedFile!=null){string path=SelectedFile.Path;await Work("Staging file",()=>Task.Run(()=>repository.Execute("add","-A","--",path)),true);}}
   async void Unstage_Click(object sender,EventArgs e){if(repository!=null&&SelectedFile!=null){string path=SelectedFile.Path;await Work("Unstaging file",()=>Task.Run(()=>repository.HasHead?repository.Execute("reset","HEAD","--",path):repository.Execute("rm","--cached","--",path)),true);}}
   async void Discard_Click(object sender,EventArgs e){
-   var file=SelectedFile;if(file==null||repository==null)return;
-   if(!Confirm("Discard changes to "+file.Path+"?\nA recovery copy is saved before replacing/removing a file."))return;
-   string path=file.Path;
-   await Work("Discarding with recovery",()=>Task.Run(()=>{
-    if(file.OriginalPath!=null)throw new InvalidOperationException("Rename discard is not available in this development build. Use an external Git client; the file was preserved.");
-    string root=Path.Combine(store.Root,"recovery",DateTime.UtcNow.ToString("yyyyMMdd-HHmmss")+"-"+Guid.NewGuid().ToString("N"));
-    string full=Path.Combine(repository.DirectoryPath,repository.ValidatePath(path));string saved=Path.Combine(root,path);Directory.CreateDirectory(Path.GetDirectoryName(saved));
-    if(File.Exists(full)){if((File.GetAttributes(full)&FileAttributes.ReparsePoint)!=0)throw new InvalidOperationException("Discard of linked files requires an external Git client.");File.Copy(full,saved);}
-    var index=repository.TryExecute(new[]{"show",":"+path},null,null);if(index.ExitCode==0)File.WriteAllBytes(saved+".staged",index.Bytes);
-    if(file.State=="??"){if(File.Exists(full))File.Delete(full);}else repository.Execute("restore","--source=HEAD","--staged","--worktree","--",path);
-    Log("Recovery copy: "+root);
-   }),true);
+   if(repository==null)return;
+   var files=fileList.CheckedItems.Cast<ChangedFile>().ToArray();
+   if(files.Length==0&&SelectedFile!=null)files=new[]{SelectedFile};
+   if(files.Length==0){SetStatus("Select changed files to discard.");return;}
+   string[] paths=files.Select(x=>x.Path).ToArray();
+   string shown=string.Join("\n",paths.Take(10).Select(x=>"• "+x));
+   if(paths.Length>10)shown+="\n... and "+(paths.Length-10)+" more";
+   if(!Confirm("Discard changes in "+paths.Length+" file(s)?\n\n"+shown+"\n\nRecovery copies are saved before any file is replaced or removed."))return;
+   var repo=repository;DiscardResult result=null;
+   bool succeeded=await Work("Discarding "+paths.Length+" file(s) with recovery",()=>Task.Run(()=>{result=repo.DiscardWithRecovery(paths,Path.Combine(store.Root,"recovery",DateTime.UtcNow.ToString("yyyyMMdd-HHmmss")+"-"+Guid.NewGuid().ToString("N")));}),true);
+   if(succeeded&&result!=null){
+    Log("Recovery copy: "+result.RecoveryDirectory);
+    recentlyDiscarded=new HashSet<string>(paths,StringComparer.OrdinalIgnoreCase);
+    if(result.RemainingPaths.Count>0)SetStatus(result.RemainingPaths.Count+" file(s) remain changed after discard. Another program may be writing them; recovery: "+result.RecoveryDirectory);
+    else SetStatus("Discarded "+paths.Length+" file(s). Recovery: "+result.RecoveryDirectory);
+   }
   }
   void RenderHistory(){historyList.Items.Clear();foreach(var item in history.Where(x=>(x.Subject+" "+x.Author+" "+x.Sha).IndexOf(historySearch.Text,StringComparison.OrdinalIgnoreCase)>=0))historyList.Items.Add(item);}
   void HistorySearch_Changed(object sender,EventArgs e){if(!rendering)RenderHistory();}

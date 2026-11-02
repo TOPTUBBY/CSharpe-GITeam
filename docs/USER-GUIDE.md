@@ -7,6 +7,7 @@
    หากย้ายโฟลเดอร์ repository แล้ว รายการจะแสดง (missing) ให้เลือกรายการแล้วกด Locate... เพื่อชี้ไปยังโฟลเดอร์ใหม่ เมื่อเลือกโฟลเดอร์ที่เป็น Git repository ได้สำเร็จ ระบบจึงแทน path เดิม กด Remove เพื่อลบเฉพาะรายการที่จำไว้โดยไม่ลบไฟล์บนดิสก์; trust ของ path เดิมจะถูกล้าง
 5. ก่อน commit ครั้งแรก ใช้ Git actions → Set Git identity: Target=name, Second value=email ค่านี้เป็น local repository config
 6. Changes แสดงไฟล์ที่เปลี่ยน เลือก checkbox ที่ต้องการ ใส่ summary แล้ว Commit selected files ไฟล์ที่ไม่ได้เลือกและมี staged content อยู่ก่อนยังคงเดิม
+   Discard... ใช้กับไฟล์ที่ติ๊ก checkbox ทั้งหมด หากไม่มีไฟล์ที่ติ๊กจะใช้ไฟล์ที่ไฮไลต์เพียงไฟล์เดียว โปรดอ่านจำนวนไฟล์ในหน้าต่างยืนยัน โปรแกรมเก็บสำเนาที่แก้ไขและ staged snapshot ในโฟลเดอร์ recovery ก่อนคืนค่า หากไฟล์กลับมาเปลี่ยนอีกหลัง discard ให้ปิด CANoe หรือโปรแกรมอื่นที่กำลังสร้างไฟล์แล้วลอง Refresh
 7. Partial commit ใช้กับไฟล์ข้อความที่มี commit เดิมแล้ว เลือก hunks ที่ต้องการ หากไฟล์นั้นมี staged snapshot อยู่ โปรแกรมจะขอให้ unstage ก่อนเพื่อเก็บข้อมูลเดิมให้ชัดเจน
 8. Fetch อ่าน remote, Pull ใช้ fast-forward only, Push ส่ง branch ปัจจุบัน ไม่มี automatic force push การ push main/master ต้องยืนยันและยังอยู่ภายใต้ server protection
 9. หาก merge/rebase/cherry-pick conflict ให้แก้ไฟล์ด้วย editor แล้ว Stage ไฟล์ที่แก้ จากนั้นใช้ Git actions → Continue operation หรือ Abort operation ที่ตรงกัน อย่าใช้ selected/partial commit เพื่อจบ operation พิเศษ

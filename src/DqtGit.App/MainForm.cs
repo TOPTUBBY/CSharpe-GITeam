@@ -65,6 +65,7 @@ namespace DqtGit.App {
    if(!sessionReady)return;
    string path=InitialRepository??settings.LastRepository;
    if(!string.IsNullOrWhiteSpace(path)&&Directory.Exists(path))await OpenRepository(path);
+   else if(!string.IsNullOrWhiteSpace(path)){SetStatus("Saved repository folder is missing. Select it and use Locate... or Remove.");SelectSavedRepository(path);}
    CheckUpdates(false);
   }
   void MainForm_Closing(object sender,FormClosingEventArgs e){
@@ -82,7 +83,7 @@ namespace DqtGit.App {
    watcher.Error+=(s,e)=>refreshNeeded=true;watcher.EnableRaisingEvents=true;
   }
   sealed class RepositoryChoice {
-   public string Path;public override string ToString(){return System.IO.Path.GetFileName(Path)+"\u2002";}
+   public string Path;public override string ToString(){return System.IO.Path.GetFileName(Path)+(Directory.Exists(Path)?"":" (missing)");}
   }
   void RenderRepositoryList(){
    if(settings==null)return;rendering=true;repositoryList.Items.Clear();
@@ -91,14 +92,57 @@ namespace DqtGit.App {
    }rendering=false;
   }
   void RepositorySearch_Changed(object sender,EventArgs e){RenderRepositoryList();}
-  async void Repository_Changed(object sender,EventArgs e){if(rendering||busy)return;var choice=repositoryList.SelectedItem as RepositoryChoice;if(choice!=null)await OpenRepository(choice.Path);}
-  async Task OpenRepository(string path){
-   await Work("Opening repository",async()=>{
+  void SelectSavedRepository(string path){
+   rendering=true;
+   foreach(RepositoryChoice choice in repositoryList.Items)if(string.Equals(choice.Path,path,StringComparison.OrdinalIgnoreCase)){repositoryList.SelectedItem=choice;break;}
+   rendering=false;
+  }
+  async void Repository_Changed(object sender,EventArgs e){
+   if(rendering||busy)return;var choice=repositoryList.SelectedItem as RepositoryChoice;
+   if(choice==null)return;
+   if(!Directory.Exists(choice.Path)){SetStatus("Repository folder is missing. Use Locate... to choose its new location, or Remove to forget it.");return;}
+   await OpenRepository(choice.Path);
+  }
+  async Task<bool> OpenRepository(string path){
+   return await Work("Opening repository",async()=>{
     var opened=await Task.Run(()=>{if(!Directory.Exists(path))throw new DirectoryNotFoundException("Repository folder is missing: "+path);var candidate=new GitRepository(path,GitPath);string root=candidate.Execute("rev-parse","--show-toplevel").Trim();return new GitRepository(root,GitPath);});
     repository=opened;repository.Runner.AllowExecutableExtensions=settings.TrustedRepositories.Contains(opened.DirectoryPath,StringComparer.OrdinalIgnoreCase);settings.LastRepository=opened.DirectoryPath;
     if(!settings.Repositories.Contains(opened.DirectoryPath,StringComparer.OrdinalIgnoreCase))settings.Repositories.Add(opened.DirectoryPath);
     store.Save(settings);Watch(opened.DirectoryPath);RenderRepositoryList();
    },true);
+  }
+  async void LocateRepository_Click(object sender,EventArgs e){
+   var choice=repositoryList.SelectedItem as RepositoryChoice;
+   if(choice==null){SetStatus("Select a saved repository to locate.");return;}
+   string oldPath=choice.Path;
+   using(var dialog=new FolderBrowserDialog{Description="Select the repository's current folder",ShowNewFolderButton=false}){
+    if(dialog.ShowDialog(this)!=DialogResult.OK)return;
+    if(!await OpenRepository(dialog.SelectedPath)){SelectSavedRepository(oldPath);return;}
+    try{settings.ReplaceSavedRepository(oldPath,repository.DirectoryPath);store.Save(settings);RenderRepositoryList();SetStatus("Repository location updated. Previous trust was cleared.");}
+    catch(Exception ex){Error(ex);}
+   }
+  }
+  void RemoveRepository_Click(object sender,EventArgs e){
+   var choice=repositoryList.SelectedItem as RepositoryChoice;
+   if(choice==null){SetStatus("Select a saved repository to remove.");return;}
+   try{
+    bool active=repository!=null&&string.Equals(repository.DirectoryPath,choice.Path,StringComparison.OrdinalIgnoreCase);
+    settings.RemoveSavedRepository(choice.Path);store.Save(settings);
+    if(active)ClearActiveRepository();
+    RenderRepositoryList();SetStatus("Removed from recent repositories. Files remain on disk.");
+   }catch(Exception ex){Error(ex);}
+  }
+  void ClearActiveRepository(){
+   if(watcher!=null){watcher.Dispose();watcher=null;}refreshNeeded=false;repository=null;
+   rendering=true;
+   try{
+    fileList.Items.Clear();history.Clear();historyList.Items.Clear();historyBox.Clear();
+    pullList.DataSource=null;pullList.Items.Clear();releaseList.DataSource=null;releaseList.Items.Clear();
+    branchBox.Items.Clear();remoteNameBox.Clear();changesLabel.Text="Working tree";commitButton.Enabled=false;
+    SetDiff("");
+    if(oldImage.Image!=null){oldImage.Image.Dispose();oldImage.Image=null;}
+    if(newImage.Image!=null){newImage.Image.Dispose();newImage.Image=null;}
+   }finally{rendering=false;}
   }
   async Task RefreshRepository(){
    if(repository==null)return;var repo=repository;

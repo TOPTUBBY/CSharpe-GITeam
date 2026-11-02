@@ -13,6 +13,24 @@ namespace DqtGit.Tests {
  internal static class AccountTests {
   static string Root(){return Path.Combine(Environment.CurrentDirectory,"output","account-tests",Guid.NewGuid().ToString("N"));}
   public static void Run(){
+   Program.Test("removing a saved repository keeps its files and clears its trust",()=>{
+    string root=Root(),path=Path.Combine(root,"old"),other=Path.Combine(root,"other");
+    Directory.CreateDirectory(path);File.WriteAllText(Path.Combine(path,"work.txt"),"untouched");
+    var store=new SettingsStore(root);var s=new AppSettings{LastRepository=path};
+    s.Repositories.Add(path);s.Repositories.Add(path.ToUpperInvariant());s.Repositories.Add(other);s.TrustedRepositories.Add(path);
+    s.RemoveSavedRepository(path);store.Save(s);var saved=store.Load();
+    Program.Equal(1,saved.Repositories.Count);Program.Equal(other,saved.Repositories[0]);
+    Program.Equal(0,saved.TrustedRepositories.Count);Program.Equal("",saved.LastRepository);
+    Program.Equal("untouched",File.ReadAllText(Path.Combine(path,"work.txt")));
+   });
+   Program.Test("relocating a saved repository replaces its path without carrying trust",()=>{
+    string root=Root(),old=Path.Combine(root,"missing"),newPath=Path.Combine(root,"moved");
+    var store=new SettingsStore(root);var s=new AppSettings{LastRepository=old};
+    s.Repositories.Add(old);s.Repositories.Add(newPath);s.TrustedRepositories.Add(old);
+    s.ReplaceSavedRepository(old,newPath);store.Save(s);var saved=store.Load();
+    Program.Equal(1,saved.Repositories.Count);Program.Equal(newPath,saved.Repositories[0]);
+    Program.Equal(newPath,saved.LastRepository);Program.Equal(0,saved.TrustedRepositories.Count);
+   });
    Program.Test("Git credential scope includes server base path",()=>{Program.True(CredentialBroker.IsInScope("https://host.example.invalid/gitea/","https://host.example.invalid/gitea/team/repo.git"),"Valid repository rejected");Program.True(!CredentialBroker.IsInScope("https://host.example.invalid/gitea/","https://host.example.invalid/other/repo.git"),"Token could escape server base path");Program.True(!CredentialBroker.IsInScope("https://host.example.invalid/gitea/","https://other.example.invalid/gitea/repo.git"),"Token could escape server host");});
    Program.Test("settings survive saves without losing repository list",()=>{var store=new SettingsStore(Root());Program.Equal("System",store.Load().Theme);var settings=new AppSettings{Theme="Dark",SnoozeUntilUtc="2026-11-03T00:00:00Z"};settings.Repositories.Add("C:\\projects\\test");store.Save(settings);var loaded=store.Load();Program.Equal("Dark",loaded.Theme);Program.Equal("C:\\projects\\test",loaded.Repositories[0]);Program.Equal(settings.SnoozeUntilUtc,loaded.SnoozeUntilUtc);});
    Program.Test("remember sign-in stores token encrypted and rejects passwords",()=>{string root=Root();var store=new CredentialStore(root);Program.Throws(()=>store.Save(new SessionCredential{ServerUrl="https://git.example.invalid",Username="tester",Secret="a-password",IsToken=false}));store.Save(new SessionCredential{ServerUrl="https://git.example.invalid",Username="tester",Secret="fixture-token-value",IsToken=true});Program.Equal("fixture-token-value",store.Load().Secret);Program.True(!File.ReadAllText(Path.Combine(root,"session.dat")).Contains("fixture-token-value"),"Plain token on disk");store.Clear();Program.True(store.Load()==null,"Logout retained session");});

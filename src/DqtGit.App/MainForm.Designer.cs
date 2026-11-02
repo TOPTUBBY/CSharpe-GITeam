@@ -34,6 +34,8 @@ namespace DqtGit.App {
   private System.Windows.Forms.Button addButton;
   private System.Windows.Forms.Button newButton;
   private System.Windows.Forms.Button cloneButton;
+  private System.Windows.Forms.Button locateButton;
+  private System.Windows.Forms.Button removeButton;
   private System.Windows.Forms.TabControl workspaceTabs;
   private System.Windows.Forms.TabPage changesTab;
   private System.Windows.Forms.TabPage historyTab;
@@ -127,6 +129,8 @@ namespace DqtGit.App {
    this.addButton=new System.Windows.Forms.Button();this.addButton.Name="addButton";
    this.newButton=new System.Windows.Forms.Button();this.newButton.Name="newButton";
    this.cloneButton=new System.Windows.Forms.Button();this.cloneButton.Name="cloneButton";
+   this.locateButton=new System.Windows.Forms.Button();this.locateButton.Name="locateButton";
+   this.removeButton=new System.Windows.Forms.Button();this.removeButton.Name="removeButton";
    this.workspaceTabs=new System.Windows.Forms.TabControl();this.workspaceTabs.Name="workspaceTabs";
    this.changesTab=new System.Windows.Forms.TabPage();this.changesTab.Name="changesTab";
    this.historyTab=new System.Windows.Forms.TabPage();this.historyTab.Name="historyTab";
@@ -222,11 +226,13 @@ namespace DqtGit.App {
    this.workspaceSplit.Dock=System.Windows.Forms.DockStyle.Fill;this.workspaceSplit.Size=new System.Drawing.Size(1260,620);this.workspaceSplit.SplitterDistance=230;this.workspaceSplit.Panel1MinSize=180;this.workspaceSplit.Panel2MinSize=600;this.workspaceSplit.Panel1.Padding=new System.Windows.Forms.Padding(10);
    this.repositorySearch.Dock=System.Windows.Forms.DockStyle.Top;this.repositorySearch.Height=30;this.repositorySearch.TextChanged+=new System.EventHandler(this.RepositorySearch_Changed);
    this.repositoryList.Dock=System.Windows.Forms.DockStyle.Fill;this.repositoryList.BorderStyle=System.Windows.Forms.BorderStyle.None;this.repositoryList.IntegralHeight=false;this.repositoryList.SelectedIndexChanged+=new System.EventHandler(this.Repository_Changed);
-   this.repoButtons.Dock=System.Windows.Forms.DockStyle.Bottom;this.repoButtons.Height=38;this.repoButtons.WrapContents=false;
+   this.repoButtons.Dock=System.Windows.Forms.DockStyle.Bottom;this.repoButtons.Height=96;this.repoButtons.WrapContents=true;
    this.addButton.Text="Add";this.addButton.Width=62;this.addButton.Click+=new System.EventHandler(this.AddRepository_Click);
    this.newButton.Text="New";this.newButton.Width=62;this.newButton.Click+=new System.EventHandler(this.NewRepository_Click);
    this.cloneButton.Text="Clone";this.cloneButton.Width=62;this.cloneButton.Click+=new System.EventHandler(this.CloneRepository_Click);
-   this.repoButtons.Controls.AddRange(new System.Windows.Forms.Control[]{this.addButton,this.newButton,this.cloneButton});
+   this.locateButton.Text="Locate...";this.locateButton.Width=80;this.locateButton.Click+=new System.EventHandler(this.LocateRepository_Click);
+   this.removeButton.Text="Remove";this.removeButton.Width=80;this.removeButton.Click+=new System.EventHandler(this.RemoveRepository_Click);
+   this.repoButtons.Controls.AddRange(new System.Windows.Forms.Control[]{this.addButton,this.newButton,this.cloneButton,this.locateButton,this.removeButton});
    this.workspaceSplit.Panel1.Controls.Add(this.repositoryList);this.workspaceSplit.Panel1.Controls.Add(this.repoButtons);this.workspaceSplit.Panel1.Controls.Add(this.repositorySearch);
    this.workspaceTabs.Dock=System.Windows.Forms.DockStyle.Fill;this.workspaceTabs.Controls.AddRange(new System.Windows.Forms.Control[]{this.changesTab,this.historyTab,this.pullsTab,this.releasesTab});
    this.workspaceSplit.Panel2.Controls.Add(this.workspaceTabs);

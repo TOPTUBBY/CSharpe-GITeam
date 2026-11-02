@@ -9,6 +9,20 @@ namespace DqtGit.Core {
   public string Theme="System";public string GitPath="";public string ServerUrl="";public string EditorPath="";public string UpdateFeed="";public string UpdatePublicKey="";public string SkippedVersion="";public string SnoozeUntilUtc="";public string LastRepository="";
   public List<string> Repositories=new List<string>();
   public List<string> TrustedRepositories=new List<string>();
+  public void RemoveSavedRepository(string path){
+   if(string.IsNullOrWhiteSpace(path))throw new ArgumentException("Repository path is required.","path");
+   Repositories.RemoveAll(x=>string.Equals(x,path,StringComparison.OrdinalIgnoreCase));
+   TrustedRepositories.RemoveAll(x=>string.Equals(x,path,StringComparison.OrdinalIgnoreCase));
+   if(string.Equals(LastRepository,path,StringComparison.OrdinalIgnoreCase))LastRepository="";
+  }
+  public void ReplaceSavedRepository(string oldPath,string newPath){
+   if(string.IsNullOrWhiteSpace(newPath))throw new ArgumentException("New repository path is required.","newPath");
+   bool wasLast=string.Equals(LastRepository,oldPath,StringComparison.OrdinalIgnoreCase);
+   RemoveSavedRepository(oldPath);
+   Repositories.RemoveAll(x=>string.Equals(x,newPath,StringComparison.OrdinalIgnoreCase));
+   Repositories.Add(newPath);
+   if(wasLast)LastRepository=newPath;
+  }
  }
  public sealed class SettingsStore {
   public string Root {get;private set;}

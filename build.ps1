@@ -15,4 +15,3 @@ if ($Test) {
  & (Join-Path $projectRoot "tests\DqtGit.Tests\bin\$Configuration\DqtGit.Tests.exe")
  if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 }
-

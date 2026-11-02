@@ -40,7 +40,7 @@ namespace DqtGit.Core {
   public bool HasHead {get{return TryExecute(new[]{"rev-parse","--verify","HEAD"},null,null).ExitCode==0;}}
   public string CurrentBranch {get{return Execute("branch","--show-current").Trim();}}
   public List<ChangedFile> Status(){
-   var fields=Execute("-c","core.quotepath=false","status","--porcelain=v1","-z","--untracked-files=all").Split('\0');var result=new List<ChangedFile>();
+   var fields=Execute("--no-optional-locks","-c","core.quotepath=false","status","--porcelain=v1","-z","--untracked-files=all").Split('\0');var result=new List<ChangedFile>();
    for(int i=0;i<fields.Length;i++){
     if(fields[i].Length<4)continue;var f=new ChangedFile{State=fields[i].Substring(0,2),Path=fields[i].Substring(3)};
     if(f.State.Contains("R")||f.State.Contains("C")){if(++i<fields.Length)f.OriginalPath=fields[i];}
@@ -103,7 +103,7 @@ namespace DqtGit.Core {
   public string SafeHistory(string operation,string target){
    lock(Gate){
     if(Status().Count>0)throw new InvalidOperationException("Commit or stash all changes before modifying history.");
-    if(!new[]{"reset","revert","cherry-pick","rebase"}.Contains(operation))throw new ArgumentException("Unknown history operation.");
+    if(!new[]{"reset","revert","cherry-pick","rebase","merge"}.Contains(operation))throw new ArgumentException("Unknown history operation.");
     if(string.IsNullOrWhiteSpace(target)||target.StartsWith("-"))throw new ArgumentException("Select a valid commit or branch.");
     string sha=Execute("rev-parse","--verify","--end-of-options",target+"^{commit}").Trim();
     Execute("update-ref","refs/dqt/recovery/"+DateTime.UtcNow.ToString("yyyyMMddHHmmss")+"-"+Guid.NewGuid().ToString("N"),Execute("rev-parse","HEAD").Trim());

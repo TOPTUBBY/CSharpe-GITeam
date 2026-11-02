@@ -1,0 +1,413 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Drawing;
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows.Forms;
+using DqtGit.Core;
+using Microsoft.Win32;
+
+namespace DqtGit.App {
+ public partial class MainForm:Form,IThemedView {
+  public ThemeProvider Theme {get{return themeProvider;}}
+  SettingsStore store;AppSettings settings;CredentialStore credentialStore;SessionCredential credential;GiteaClient api;
+  GitRepository repository;CancellationTokenSource operation;bool busy,rendering,sessionReady;volatile bool refreshNeeded;
+  System.Windows.Forms.Timer watcherTimer;FileSystemWatcher watcher;int historyLimit=200;
+  List<CommitInfo> history=new List<CommitInfo>();readonly List<string> log=new List<string>();
+  public string InitialRepository {get;set;}
+  public MainForm(){InitializeComponent();}
+  public void InitializeSession(SettingsStore settingsStore){
+   store=settingsStore;settings=store.Load();credentialStore=new CredentialStore(store.Root);
+   try{credential=credentialStore.Load();if(credential!=null){api=new GiteaClient(credential);accountButton.Text=credential.Username+" (saved)";}}
+   catch(Exception ex){Log("Saved sign-in unavailable: "+ex.Message);}
+   Theme.Apply(this,settings.Theme,PaletteDirectory);
+   watcherTimer=new System.Windows.Forms.Timer{Interval=1800};watcherTimer.Tick+=Watcher_Tick;watcherTimer.Start();
+   SystemEvents.UserPreferenceChanged+=PreferenceChanged;sessionReady=true;RenderRepositoryList();
+  }
+  string PaletteDirectory {get{return Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"Themes");}}
+  string GitPath {get{return string.IsNullOrWhiteSpace(settings.GitPath)?null:settings.GitPath;}}
+  void Log(string text){
+   text=GitException.Redact(text);if(credential!=null&&!string.IsNullOrEmpty(credential.Secret))text=text.Replace(credential.Secret,"[redacted]");
+   log.Add(DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss")+"  "+text);if(log.Count>300)log.RemoveAt(0);
+  }
+  void SetStatus(string text){statusLabel.Text=text;Log(text);}
+  void Error(Exception ex){Log(ex.ToString());statusLabel.Text=ex.Message;MessageBox.Show(this,GitException.Redact(ex.Message),"DQT Git Manager",MessageBoxButtons.OK,MessageBoxIcon.Warning);}
+  bool Confirm(string text){return MessageBox.Show(this,text,"Confirm Git operation",MessageBoxButtons.YesNo,MessageBoxIcon.Question)==DialogResult.Yes;}
+  DialogResult ShowView(Form form){
+   var themed=form as IThemedView;if(themed!=null)themed.Theme.Apply(form,settings==null?"System":settings.Theme,PaletteDirectory);
+   return form.ShowDialog(this);
+  }
+  string Prompt(string title,string prompt,string initial){
+   using(var form=new InputDialog{Text=title,Prompt=prompt,Value=initial??""})return ShowView(form)==DialogResult.OK?form.Value:null;
+  }
+  void RequireRepository(){if(repository==null)throw new InvalidOperationException("Add or clone a repository first.");}
+  void RequireAccount(){if(api==null)throw new InvalidOperationException("Sign in to Gitea first.");}
+  async Task<bool> Work(string message,Func<Task> action,bool refresh){
+   if(busy)return false;busy=true;operation=new CancellationTokenSource();
+   if(repository!=null)repository.Cancellation=operation.Token;
+   workspaceSplit.Enabled=false;toolbar.Enabled=false;mainMenu.Enabled=false;accountButton.Enabled=false;cancelButton.Enabled=true;SetStatus(message);
+   bool success=false;
+   try{await action();success=true;SetStatus(message+" — done");}
+   catch(OperationCanceledException){SetStatus("Operation cancelled. Refresh to inspect repository state.");}
+   catch(Exception ex){Error(ex);}
+   finally{
+    if(repository!=null)repository.Cancellation=CancellationToken.None;
+    busy=false;cancelButton.Enabled=false;workspaceSplit.Enabled=true;toolbar.Enabled=true;mainMenu.Enabled=true;accountButton.Enabled=true;operation.Dispose();operation=null;
+   }
+   if(refresh&&repository!=null)try{await RefreshRepository();}catch(Exception ex){Error(ex);}
+   return success;
+  }
+  async void MainForm_Shown(object sender,EventArgs e){
+   if(!sessionReady)return;
+   string path=InitialRepository??settings.LastRepository;
+   if(!string.IsNullOrWhiteSpace(path)&&Directory.Exists(path))await OpenRepository(path);
+   CheckUpdates(false);
+  }
+  void MainForm_Closing(object sender,FormClosingEventArgs e){
+   if(busy){e.Cancel=true;statusLabel.Text="Cancel the current operation before closing.";return;}
+   if(watcher!=null)watcher.Dispose();if(watcherTimer!=null)watcherTimer.Dispose();
+   if(api!=null)api.Dispose();if(sessionReady)SystemEvents.UserPreferenceChanged-=PreferenceChanged;
+   if(oldImage.Image!=null)oldImage.Image.Dispose();if(newImage.Image!=null)newImage.Image.Dispose();
+  }
+  void PreferenceChanged(object sender,UserPreferenceChangedEventArgs e){if(sessionReady&&settings.Theme=="System"&&IsHandleCreated&&!IsDisposed)BeginInvoke(new Action(()=>Theme.Apply(this,settings.Theme,PaletteDirectory)));}
+  async void Watcher_Tick(object sender,EventArgs e){if(refreshNeeded&&!busy&&repository!=null){refreshNeeded=false;try{await RefreshRepository();}catch(Exception ex){Log(ex.Message);}}}
+  void Watch(string path){
+   if(watcher!=null)watcher.Dispose();
+   watcher=new FileSystemWatcher(path){IncludeSubdirectories=true,NotifyFilter=NotifyFilters.LastWrite|NotifyFilters.FileName|NotifyFilters.DirectoryName};
+   watcher.Changed+=(s,e)=>refreshNeeded=true;watcher.Created+=(s,e)=>refreshNeeded=true;watcher.Deleted+=(s,e)=>refreshNeeded=true;watcher.Renamed+=(s,e)=>refreshNeeded=true;
+   watcher.Error+=(s,e)=>refreshNeeded=true;watcher.EnableRaisingEvents=true;
+  }
+  sealed class RepositoryChoice {
+   public string Path;public override string ToString(){return System.IO.Path.GetFileName(Path)+"\u2002";}
+  }
+  void RenderRepositoryList(){
+   if(settings==null)return;rendering=true;repositoryList.Items.Clear();
+   foreach(string path in settings.Repositories.Where(x=>x.IndexOf(repositorySearch.Text,StringComparison.OrdinalIgnoreCase)>=0)){
+    var choice=new RepositoryChoice{Path=path};repositoryList.Items.Add(choice);if(repository!=null&&string.Equals(path,repository.DirectoryPath,StringComparison.OrdinalIgnoreCase))repositoryList.SelectedItem=choice;
+   }rendering=false;
+  }
+  void RepositorySearch_Changed(object sender,EventArgs e){RenderRepositoryList();}
+  async void Repository_Changed(object sender,EventArgs e){if(rendering||busy)return;var choice=repositoryList.SelectedItem as RepositoryChoice;if(choice!=null)await OpenRepository(choice.Path);}
+  async Task OpenRepository(string path){
+   await Work("Opening repository",async()=>{
+    var opened=await Task.Run(()=>{if(!Directory.Exists(path))throw new DirectoryNotFoundException("Repository folder is missing: "+path);var candidate=new GitRepository(path,GitPath);string root=candidate.Execute("rev-parse","--show-toplevel").Trim();return new GitRepository(root,GitPath);});
+    repository=opened;settings.LastRepository=opened.DirectoryPath;
+    if(!settings.Repositories.Contains(opened.DirectoryPath,StringComparer.OrdinalIgnoreCase))settings.Repositories.Add(opened.DirectoryPath);
+    store.Save(settings);Watch(opened.DirectoryPath);RenderRepositoryList();
+   },true);
+  }
+  async Task RefreshRepository(){
+   if(repository==null)return;var repo=repository;
+   var snapshot=await Task.Run(()=>{
+    var files=repo.Status();string branch=repo.CurrentBranch;var branches=repo.Branches();var commits=repo.History(historyLimit);
+    var tracking=repo.TryExecute(new[]{"rev-list","--left-right","--count","HEAD...@{upstream}"},null,null);
+    return new {Files=files,Branch=branch,Branches=branches,History=commits,Tracking=tracking.ExitCode==0?tracking.Output.Trim().Replace("\t"," ahead / ")+" behind":"No upstream"};
+   });
+   if(repository!=repo||IsDisposed)return;
+   rendering=true;string selected=(fileList.SelectedItem as ChangedFile)==null?null:((ChangedFile)fileList.SelectedItem).Path;
+   var chosen=fileList.CheckedItems.Cast<ChangedFile>().Select(x=>x.Path).ToList();bool hadItems=fileList.Items.Count>0;
+   fileList.Items.Clear();
+   foreach(var f in snapshot.Files){int index=fileList.Items.Add(f,!hadItems||chosen.Contains(f.Path));if(f.Path==selected)fileList.SelectedIndex=index;}
+   changesLabel.Text=snapshot.Files.Count+" changed files";
+   branchBox.Items.Clear();foreach(string b in snapshot.Branches)branchBox.Items.Add(b);
+   if(!string.IsNullOrWhiteSpace(snapshot.Branch)&&!branchBox.Items.Contains(snapshot.Branch))branchBox.Items.Add(snapshot.Branch);
+   if(snapshot.Branch==""){branchBox.Items.Add("(detached HEAD)");branchBox.SelectedItem="(detached HEAD)";}else branchBox.SelectedItem=snapshot.Branch;
+   history=snapshot.History;RenderHistory();
+   if(fileList.SelectedIndex<0&&fileList.Items.Count>0)fileList.SelectedIndex=0;
+   rendering=false;statusLabel.Text=repo.DirectoryPath+"  |  "+(snapshot.Branch==""?"detached HEAD":snapshot.Branch)+"  |  "+snapshot.Tracking;
+   commitButton.Enabled=!snapshot.Files.Any(x=>x.IsConflict);
+   try{string origin=repo.Execute("remote","get-url","origin").Trim();remoteNameBox.Text=RemoteName(origin);}catch(GitException){remoteNameBox.Clear();}
+   await ShowSelectedDiff();
+  }
+  string RemoteName(string origin){
+   Uri uri;if(Uri.TryCreate(origin,UriKind.Absolute,out uri)&&(uri.Scheme=="http"||uri.Scheme=="https")){var parts=uri.AbsolutePath.Trim('/').Split('/');if(parts.Length>=2)return parts[parts.Length-2]+"/"+parts[parts.Length-1].Replace(".git","");}
+   return remoteNameBox.Text;
+  }
+  async void Refresh_Click(object sender,EventArgs e){if(repository!=null)await Work("Refreshing",()=>Task.FromResult(0),true);}
+  async void Branch_Changed(object sender,EventArgs e){
+   if(rendering||repository==null)return;string target=Convert.ToString(branchBox.SelectedItem);
+   if(target.StartsWith("("))return;
+   await Work("Switching branch",()=>Task.Run(()=>{if(repository.Status().Count>0)throw new InvalidOperationException("Commit or stash your changes before switching branches.");repository.Execute("checkout",target);}),true);
+  }
+  async void File_Changed(object sender,EventArgs e){if(!rendering&&!busy)try{await ShowSelectedDiff();}catch(Exception ex){Error(ex);}}
+  ChangedFile SelectedFile {get{return fileList.SelectedItem as ChangedFile;}}
+  async Task ShowSelectedDiff(){
+   var file=SelectedFile;var repo=repository;if(file==null||repo==null){SetDiff("");return;}
+   string path=file.Path;var data=await Task.Run(()=>repo.Diff(path,false));
+   if(repository==repo&&SelectedFile!=null&&SelectedFile.Path==path){SetDiff(data);await ShowImages(repo,path);}
+  }
+  void SetDiff(string text){
+   var lines=(text??"").Replace("\r\n","\n").Split('\n');
+   string display=string.Join("\n",lines.Take(5000));if(lines.Length>5000)display+="\n[Preview truncated — open this file externally.]";
+   diffBox.Text=display;
+   var left=new StringBuilder();var right=new StringBuilder();
+   foreach(string line in lines.Take(5000)){
+    if(line.StartsWith("---")||line.StartsWith("+++")){left.AppendLine(line);right.AppendLine(line);}
+    else if(line.StartsWith("-")){left.AppendLine(line.Substring(1));right.AppendLine();}
+    else if(line.StartsWith("+")){right.AppendLine(line.Substring(1));left.AppendLine();}
+    else{left.AppendLine(line);right.AppendLine(line);}
+   }
+   oldDiffBox.Text=left.ToString();newDiffBox.Text=right.ToString();
+   int offset=0;bool dark=settings!=null&&ThemeProvider.IsDark(settings.Theme);
+   foreach(string line in display.Split('\n')){
+    if(line.Length>0&&(line[0]=='+'||line[0]=='-')){diffBox.Select(offset,line.Length);diffBox.SelectionColor=line[0]=='+'?(dark?Color.LightGreen:Color.DarkGreen):(dark?Color.Salmon:Color.Firebrick);}
+    offset+=line.Length+1;
+   }diffBox.Select(0,0);
+  }
+  async Task ShowImages(GitRepository repo,string path){
+   if(oldImage.Image!=null){oldImage.Image.Dispose();oldImage.Image=null;}if(newImage.Image!=null){newImage.Image.Dispose();newImage.Image=null;}
+   if(!new[]{".png",".jpg",".jpeg",".gif",".bmp"}.Contains(Path.GetExtension(path).ToLowerInvariant()))return;
+   try{
+    var images=await Task.Run(()=>{
+     byte[] previous=null,current=null;var before=repo.TryExecute(new[]{"show","HEAD:"+path},null,null);if(before.ExitCode==0)previous=before.Bytes;
+     string full=Path.Combine(repo.DirectoryPath,path);if(File.Exists(full)&&new FileInfo(full).Length<8*1024*1024)current=File.ReadAllBytes(full);
+     return new[]{previous,current};
+    });
+    if(SelectedFile==null||SelectedFile.Path!=path||repository!=repo)return;
+    oldImage.Image=DecodeImage(images[0]);newImage.Image=DecodeImage(images[1]);
+   }catch(Exception ex){Log("Image preview: "+ex.Message);}
+  }
+  static Image DecodeImage(byte[] bytes){if(bytes==null)return null;using(var stream=new MemoryStream(bytes))using(var image=Image.FromStream(stream))return new Bitmap(image);}
+  void SelectAll_Click(object sender,EventArgs e){for(int i=0;i<fileList.Items.Count;i++)fileList.SetItemChecked(i,true);}
+  void SelectNone_Click(object sender,EventArgs e){for(int i=0;i<fileList.Items.Count;i++)fileList.SetItemChecked(i,false);}
+  async void Commit_Click(object sender,EventArgs e){
+   if(repository==null)return;string[] paths=fileList.CheckedItems.Cast<ChangedFile>().Select(x=>x.Path).ToArray();string summary=summaryBox.Text,body=descriptionBox.Text;
+   if(await Work("Committing selected files",()=>Task.Run(()=>repository.CommitSelected(paths,summary,body)),true)){summaryBox.Clear();descriptionBox.Clear();}
+  }
+  async void Partial_Click(object sender,EventArgs e){
+   try{
+    RequireRepository();var file=SelectedFile;if(file==null)throw new InvalidOperationException("Select a changed text file.");
+    if(string.IsNullOrWhiteSpace(summaryBox.Text))throw new InvalidOperationException("Enter a commit summary first.");
+    string path=file.Path,summary=summaryBox.Text,body=descriptionBox.Text;string patch=await Task.Run(()=>repository.Diff(path,false));
+    using(var form=new PatchForm()){
+     form.SetPatch(patch);if(ShowView(form)!=DialogResult.OK)return;string selection=form.SelectedPatch;
+     if(await Work("Committing selected hunks",()=>Task.Run(()=>repository.CommitPatch(path,selection,summary,body)),true)){summaryBox.Clear();descriptionBox.Clear();}
+    }
+   }catch(Exception ex){Error(ex);}
+  }
+  async void Stage_Click(object sender,EventArgs e){if(repository!=null&&SelectedFile!=null){string path=SelectedFile.Path;await Work("Staging file",()=>Task.Run(()=>repository.Execute("add","-A","--",path)),true);}}
+  async void Unstage_Click(object sender,EventArgs e){if(repository!=null&&SelectedFile!=null){string path=SelectedFile.Path;await Work("Unstaging file",()=>Task.Run(()=>repository.HasHead?repository.Execute("reset","HEAD","--",path):repository.Execute("rm","--cached","--",path)),true);}}
+  async void Discard_Click(object sender,EventArgs e){
+   var file=SelectedFile;if(file==null||repository==null)return;
+   if(!Confirm("Discard changes to "+file.Path+"?\nA recovery copy is saved before replacing/removing a file."))return;
+   string path=file.Path;
+   await Work("Discarding with recovery",()=>Task.Run(()=>{
+    if(file.OriginalPath!=null)throw new InvalidOperationException("Rename discard is not available in this development build. Use an external Git client; the file was preserved.");
+    string root=Path.Combine(store.Root,"recovery",DateTime.UtcNow.ToString("yyyyMMdd-HHmmss")+"-"+Guid.NewGuid().ToString("N"));
+    string full=Path.Combine(repository.DirectoryPath,repository.ValidatePath(path));string saved=Path.Combine(root,path);Directory.CreateDirectory(Path.GetDirectoryName(saved));
+    if(File.Exists(full)){if((File.GetAttributes(full)&FileAttributes.ReparsePoint)!=0)throw new InvalidOperationException("Discard of linked files requires an external Git client.");File.Copy(full,saved);}
+    var index=repository.TryExecute(new[]{"show",":"+path},null,null);if(index.ExitCode==0)File.WriteAllBytes(saved+".staged",index.Bytes);
+    if(file.State=="??"){if(File.Exists(full))File.Delete(full);}else repository.Execute("restore","--source=HEAD","--staged","--worktree","--",path);
+    Log("Recovery copy: "+root);
+   }),true);
+  }
+  void RenderHistory(){historyList.Items.Clear();foreach(var item in history.Where(x=>(x.Subject+" "+x.Author+" "+x.Sha).IndexOf(historySearch.Text,StringComparison.OrdinalIgnoreCase)>=0))historyList.Items.Add(item);}
+  void HistorySearch_Changed(object sender,EventArgs e){if(!rendering)RenderHistory();}
+  async void History_Changed(object sender,EventArgs e){
+   if(rendering||busy||repository==null||historyList.SelectedItem==null)return;var commit=(CommitInfo)historyList.SelectedItem;
+   try{historyBox.Text=await Task.Run(()=>repository.Execute("show","--no-ext-diff","--no-textconv","--stat","--patch",commit.Sha));}catch(Exception ex){Error(ex);}
+  }
+  async void MoreHistory_Click(object sender,EventArgs e){historyLimit=Math.Min(2000,historyLimit+200);await Work("Loading history",()=>Task.FromResult(0),true);}
+  async void Compare_Click(object sender,EventArgs e){
+   try{RequireRepository();var selected=historyList.SelectedItems.Cast<CommitInfo>().ToArray();if(selected.Length!=2)throw new InvalidOperationException("Select two commits using Ctrl, then Compare.");string a=selected[1].Sha,b=selected[0].Sha;await Work("Comparing commits",async()=>{historyBox.Text=await Task.Run(()=>repository.Execute("diff","--no-ext-diff","--no-textconv",a,b,"--"));},false);}catch(Exception ex){Error(ex);}
+  }
+  async void AddRepository_Click(object sender,EventArgs e){await RepositoryDialogFlow(0);}
+  async void NewRepository_Click(object sender,EventArgs e){await RepositoryDialogFlow(1);}
+  async void CloneRepository_Click(object sender,EventArgs e){await RepositoryDialogFlow(2);}
+  async Task RepositoryDialogFlow(int mode){
+   using(var dialog=new RepositoryDialog{Mode=mode}){
+    if(api!=null)dialog.LoadRepositories=()=>api.RepositoriesAsync();
+    if(ShowView(dialog)!=DialogResult.OK)return;string path=dialog.TargetPath,url=dialog.RemoteUrl,profile=dialog.Profile;int chosen=dialog.Mode;
+    bool made=await Work(chosen>=2?"Cloning repository":"Preparing repository",async()=>{
+     await Task.Run(()=>{
+      if(chosen==1){GitRepository.Create(path);if(profile!=null)EngineeringProfiles.Apply(path,profile);}
+      else if(chosen>=2){
+       using(var broker=CreateBroker(url)){
+        var environment=broker==null?null:broker.EnvironmentFor(AskPassPath);
+        GitRepository.Clone(url,path,new GitRunner(GitPath),environment,operation.Token);
+       }
+      }else if(!Directory.Exists(path))throw new DirectoryNotFoundException("Selected folder is missing.");
+     });
+    },false);
+    if(made)await OpenRepository(path);
+   }
+  }
+  string AskPassPath {get{return Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"DqtGit.AskPass.exe");}}
+  CredentialBroker CreateBroker(string url){
+   Uri uri;
+   if(credential!=null&&Uri.TryCreate(url,UriKind.Absolute,out uri)&&(uri.Scheme=="http"||uri.Scheme=="https"))return new CredentialBroker(credential,url);
+   return null;
+  }
+  async Task<bool> NetworkOperation(string name,string[] args){
+   if(repository==null)return false;
+   return await Work(name,()=>Task.Run(()=>{
+    string url=repository.Execute("remote","get-url","origin").Trim();GitRepository.ValidateRemote(url);
+    using(var broker=CreateBroker(url)){
+     repository.NetworkEnvironment=broker==null?null:broker.EnvironmentFor(AskPassPath);
+     try{Log(repository.Network(args));}finally{repository.NetworkEnvironment=null;}
+    }
+   }),true);
+  }
+  async void Fetch_Click(object sender,EventArgs e){await NetworkOperation("Fetching",new[]{"fetch","--prune","origin"});}
+  async void Pull_Click(object sender,EventArgs e){await NetworkOperation("Pulling (fast-forward only)",new[]{"pull","--ff-only","origin"});}
+  async void Push_Click(object sender,EventArgs e){
+   if(repository==null)return;
+   string branch=repository.CurrentBranch;
+   if(branch==""){MessageBox.Show(this,"Create or switch to a branch before pushing.");return;}
+   if((branch=="main"||branch=="master")&&!Confirm("Push directly to "+branch+" on origin?\nYour server's branch protection still applies."))return;
+   await NetworkOperation("Pushing",new[]{"push","--set-upstream","origin","HEAD"});
+  }
+  async void Publish_Click(object sender,EventArgs e){
+   try{
+    RequireRepository();RequireAccount();string name=Prompt("Publish repository","Repository name (the new Gitea repository will be private):",Path.GetFileName(repository.DirectoryPath));
+    if(string.IsNullOrWhiteSpace(name))return;
+    if(!Confirm("Create a private Gitea repository named "+name.Trim()+" and set this repository's origin to it?"))return;
+    await Work("Creating remote repository",async()=>{var created=await api.CreateRepositoryAsync(name.Trim(),true);await Task.Run(()=>{var current=repository.TryExecute(new[]{"remote","get-url","origin"},null,null);if(current.ExitCode==0)throw new InvalidOperationException("Origin already exists. Remote repository was created; change origin explicitly in Git actions if intended.");repository.Execute("remote","add","origin",created.clone_url);});},true);
+   }catch(Exception ex){Error(ex);}
+  }
+  void Account_Click(object sender,EventArgs e){
+   if(credential!=null){
+    if(!Confirm("Sign out of "+credential.Username+" on this computer?\nAn issued token remains valid on Gitea until revoked in Gitea Settings > Applications."))return;
+    credentialStore.Clear();credential=null;if(api!=null)api.Dispose();api=null;accountButton.Text="Sign in to Gitea";return;
+   }
+   using(var dialog=new LoginForm{ServerUrl=settings.ServerUrl}){
+    if(ShowView(dialog)!=DialogResult.OK)return;credential=dialog.Credential;api=new GiteaClient(credential);settings.ServerUrl=credential.ServerUrl;store.Save(settings);
+    if(dialog.Remember)credentialStore.Save(credential);accountButton.Text=credential.Username+" / Sign out";SetStatus("Signed in to Gitea as "+credential.Username);
+   }
+  }
+  void Settings_Click(object sender,EventArgs e){
+   using(var dialog=new SettingsForm()){dialog.SetSettings(settings);if(ShowView(dialog)!=DialogResult.OK)return;settings=dialog.Value;store.Save(settings);Theme.Apply(this,settings.Theme,PaletteDirectory);}
+  }
+  async void Actions_Click(object sender,EventArgs e){
+   try{
+    RequireRepository();
+    using(var dialog=new ActionDialog()){
+     var selected=historyList.SelectedItem as CommitInfo;dialog.Target=workspaceTabs.SelectedTab==historyTab&&selected!=null?selected.Sha:"";
+     if(ShowView(dialog)!=DialogResult.OK)return;
+     string action=dialog.Operation,target=dialog.Target,extra=dialog.Extra;
+     if(action=="Push tags"){await NetworkOperation("Pushing tags",new[]{"push","origin","--tags"});return;}
+     if(action=="Open shell"){Process.Start(new ProcessStartInfo("cmd.exe"){WorkingDirectory=repository.DirectoryPath,UseShellExecute=true});return;}
+     if(action=="Engineering profile"){string profile=Prompt("Engineering profile","Enter one profile exactly:\n"+string.Join("\n",EngineeringProfiles.Names),"CANoe / vTESTstudio");if(profile==null)return;string preview=EngineeringProfiles.Preview(profile.Trim());if(Confirm("Create engineering metadata and .gitignore?\n\n"+preview))await Work("Applying engineering profile",()=>Task.Run(()=>EngineeringProfiles.Apply(repository.DirectoryPath,profile.Trim())),true);return;}
+     if(action=="Edit ignore rules"){
+      string path=Path.Combine(repository.DirectoryPath,".gitignore"),current=File.Exists(path)?File.ReadAllText(path):"";
+      string updated=Prompt("Edit .gitignore","Review rules before saving. Source/config files should remain visible.",current);
+      if(updated!=null)await Work("Saving ignore rules",()=>Task.Run(()=>SettingsStore.WriteAtomic(path,updated)),true);return;
+     }
+     if(!Confirm("Run '"+action+"'?\nTarget: "+target+"\nInspect the resulting changes before pushing."))return;
+     await Work(action,async()=>{string output=await Task.Run(()=>RunAction(action,target,extra));if(!string.IsNullOrWhiteSpace(output)){historyBox.Text=output;workspaceTabs.SelectedTab=historyTab;}},true);
+    }
+   }catch(Exception ex){Error(ex);}
+  }
+  string RunAction(string action,string target,string extra){
+   switch(action){
+    case "Create branch":repository.Execute("check-ref-format","--branch",target);return repository.Execute("checkout","-b",target);
+    case "Rename current branch":repository.Execute("check-ref-format","--branch",target);return repository.Execute("branch","-m",target);
+    case "Delete local branch":return repository.Execute("branch","-d","--",target);
+    case "Merge branch":return repository.SafeHistory("merge",target);
+    case "Rebase onto branch":return repository.SafeHistory("rebase",target);
+    case "Continue merge":return repository.Execute("-c","core.editor=true","commit","--no-edit");
+    case "Abort merge":return repository.Execute("merge","--abort");
+    case "Continue rebase":return repository.Execute("-c","core.editor=true","rebase","--continue");
+    case "Abort rebase":return repository.Execute("rebase","--abort");
+    case "Cherry-pick commit":return repository.SafeHistory("cherry-pick",target);
+    case "Continue cherry-pick":return repository.Execute("-c","core.editor=true","cherry-pick","--continue");
+    case "Abort cherry-pick":return repository.Execute("cherry-pick","--abort");
+    case "Revert commit":return repository.SafeHistory("revert",target);
+    case "Undo last commit":return repository.SafeHistory("reset","HEAD^");
+    case "Reset to commit (mixed)":return repository.SafeHistory("reset",target);
+    case "Amend last message":
+     if(string.IsNullOrWhiteSpace(extra))throw new InvalidOperationException("Enter the amended commit message in the second value.");
+     if(repository.Status().Count>0)throw new InvalidOperationException("Commit or stash changes before amending.");
+     return repository.Execute("commit","--amend","--only","-m",extra);
+    case "Save stash":return repository.Execute("stash","push","--include-untracked","-m",string.IsNullOrWhiteSpace(extra)?"DQT work in progress":extra);
+    case "Apply stash":return repository.Execute("stash","apply",string.IsNullOrWhiteSpace(target)?"stash@{0}":target);
+    case "Pop stash":return repository.Execute("stash","pop",string.IsNullOrWhiteSpace(target)?"stash@{0}":target);
+    case "Drop stash":return repository.Execute("stash","drop",string.IsNullOrWhiteSpace(target)?"stash@{0}":target);
+    case "Create tag":return repository.Execute("tag","-a",target,"-m",string.IsNullOrWhiteSpace(extra)?target:extra);
+    case "Delete local tag":return repository.Execute("tag","-d","--",target);
+    case "Set origin URL":GitRepository.ValidateRemote(target);return repository.Execute("remote","set-url","origin",target);
+    case "Set Git identity":if(string.IsNullOrWhiteSpace(target)||string.IsNullOrWhiteSpace(extra))throw new InvalidOperationException("Target=name; second value=email.");repository.Execute("config","user.name",target);return repository.Execute("config","user.email",extra.Trim());
+    case "Show stashes":return repository.Execute("stash","list");
+    case "Show tags":return repository.Execute("tag","--list","-n");
+    case "Show remotes":return repository.Execute("remote","-v");
+    case "File history":return repository.Execute("log","--follow","--stat","--",repository.ValidatePath(target));
+    case "Check out commit":if(repository.Status().Count>0)throw new InvalidOperationException("Commit or stash first.");return repository.Execute("checkout","--detach",repository.Execute("rev-parse","--verify","--end-of-options",target+"^{commit}").Trim());
+    case "Show LFS status":return repository.Execute("lfs","status");
+    case "Initialize LFS for this repository":return repository.Execute("lfs","install","--local");
+    case "Update submodules":return repository.Network("submodule","update","--init","--recursive");
+    default:throw new InvalidOperationException("Action is unavailable.");
+   }
+  }
+  async void LoadPulls_Click(object sender,EventArgs e){try{RequireAccount();string name=remoteNameBox.Text.Trim();await Work("Loading pull requests",async()=>{pullList.DataSource=await api.PullRequestsAsync(name);},false);}catch(Exception ex){Error(ex);}}
+  async void CreatePull_Click(object sender,EventArgs e){
+   try{RequireRepository();RequireAccount();string name=remoteNameBox.Text.Trim(),head=repository.CurrentBranch;string target=Prompt("Pull request","Target branch:","main");if(string.IsNullOrWhiteSpace(target))return;string title=Prompt("Pull request","Pull request title:","");if(string.IsNullOrWhiteSpace(title))return;string body=Prompt("Pull request","Description:","");if(body==null)return;
+    await Work("Creating pull request",async()=>{var pr=await api.CreatePullRequestAsync(name,head,target.Trim(),title.Trim(),body);SetStatus("Created pull request #"+pr.number);},false);
+   }catch(Exception ex){Error(ex);}
+  }
+  async void CheckoutPull_Click(object sender,EventArgs e){
+   try{RequireRepository();var pr=pullList.SelectedItem as GiteaPullRequest;if(pr==null)return;if(repository.Status().Count>0)throw new InvalidOperationException("Commit or stash before checking out a pull request.");string branch="pr-"+pr.number;
+    if(await NetworkOperation("Fetching pull request",new[]{"fetch","origin","refs/pull/"+pr.number+"/head:refs/heads/"+branch}))
+     await Work("Checking out pull request",()=>Task.Run(()=>repository.Execute("checkout",branch)),true);
+   }catch(Exception ex){Error(ex);}
+  }
+  void OpenPull_Click(object sender,EventArgs e){var pr=pullList.SelectedItem as GiteaPullRequest;if(pr!=null)OpenWeb(pr.html_url);}
+  async void LoadReleases_Click(object sender,EventArgs e){try{RequireAccount();string name=remoteNameBox.Text.Trim();await Work("Loading releases",async()=>{releaseList.DataSource=await api.ReleasesAsync(name);},false);}catch(Exception ex){Error(ex);}}
+  async void CreateRelease_Click(object sender,EventArgs e){
+   try{RequireAccount();string name=remoteNameBox.Text.Trim();string tag=Prompt("Draft release","Tag to release (push the tag first):","v1.0.0");if(string.IsNullOrWhiteSpace(tag))return;string title=Prompt("Draft release","Release title:",tag.Trim());if(title==null)return;string notes=Prompt("Draft release","Release notes:","");if(notes==null)return;await Work("Creating draft release",async()=>{await api.CreateReleaseAsync(name,tag.Trim(),title,notes,true);},false);}catch(Exception ex){Error(ex);}
+  }
+  void OpenRelease_Click(object sender,EventArgs e){var release=releaseList.SelectedItem as GiteaRelease;if(release!=null)OpenWeb(release.html_url);}
+  void OpenWeb(string url){try{var uri=new Uri(url);if((uri.Scheme!="http"&&uri.Scheme!="https")||uri.UserInfo!="")throw new InvalidOperationException("Invalid web URL.");Process.Start(new ProcessStartInfo(uri.AbsoluteUri){UseShellExecute=true});}catch(Exception ex){Error(ex);}}
+  void OpenFolder_Click(object sender,EventArgs e){try{RequireRepository();Process.Start(new ProcessStartInfo("explorer.exe",GitRunner.Quote(repository.DirectoryPath)){UseShellExecute=true});}catch(Exception ex){Error(ex);}}
+  void OpenEditor_Click(object sender,EventArgs e){try{RequireRepository();OpenEditor(repository.DirectoryPath);}catch(Exception ex){Error(ex);}}
+  void OpenFile_Click(object sender,EventArgs e){try{RequireRepository();if(SelectedFile!=null)OpenEditor(Path.Combine(repository.DirectoryPath,repository.ValidatePath(SelectedFile.Path)));}catch(Exception ex){Error(ex);}}
+  void OpenEditor(string path){
+   if(string.IsNullOrWhiteSpace(settings.EditorPath)){Process.Start(new ProcessStartInfo(path){UseShellExecute=true});return;}
+   Process.Start(new ProcessStartInfo(settings.EditorPath,GitRunner.Quote(path)){UseShellExecute=false,WorkingDirectory=repository.DirectoryPath});
+  }
+  void Diagnostics_Click(object sender,EventArgs e){
+   using(var dialog=new SaveFileDialog{Filter="Diagnostic report (*.txt)|*.txt",FileName="DQTGit-diagnostics-"+DateTime.Now.ToString("yyyyMMdd-HHmmss")+".txt"}){
+    if(dialog.ShowDialog(this)!=DialogResult.OK)return;
+    var report=new StringBuilder("DQT Git Manager "+UpdateService.CurrentVersion+"\r\nOS: "+Environment.OSVersion+"\r\nCLR: "+Environment.Version+"\r\n");
+    try{report.AppendLine("Git: "+new GitRunner(GitPath).Run(Environment.CurrentDirectory,new[]{"--version"},null,CancellationToken.None).Output.Trim());}catch(Exception ex){report.AppendLine(ex.Message);}
+    report.AppendLine("Account session: "+(credential==null?"signed out":"present; secret excluded"));report.AppendLine(string.Join("\r\n",log));string text=report.ToString();if(credential!=null)text=text.Replace(credential.Secret,"[redacted]");File.WriteAllText(dialog.FileName,GitException.Redact(text),new UTF8Encoding(false));SetStatus("Diagnostic report saved.");
+   }
+  }
+  void CheckUpdates_Click(object sender,EventArgs e){CheckUpdates(true);}
+  async void CheckUpdates(bool manual){
+   try{
+    if(!sessionReady||busy)return;
+    if(string.IsNullOrWhiteSpace(settings.UpdateFeed)||string.IsNullOrWhiteSpace(settings.UpdatePublicKey)){if(manual)MessageBox.Show(this,"Update feed is not configured. Set a signed feed URL and trusted public key in Settings, or use a manual package.","Updates");return;}
+    var update=await UpdateService.CheckAsync(settings.UpdateFeed,settings.UpdatePublicKey);
+    if(UpdateService.CompareVersions(update.Manifest.Version,UpdateService.CurrentVersion)<=0){if(manual)MessageBox.Show(this,"You have the current configured version.");return;}
+    if(!manual&&!UpdateService.ShouldNotify(settings,update.Manifest.Version,DateTime.UtcNow))return;
+    if(!manual&&!UpdateService.CurrentVersion.Contains("-")&&update.Manifest.Version.Contains("-"))return;
+    using(var dialog=new UpdateForm()){
+     dialog.SetUpdate(update.Manifest);DialogResult answer=ShowView(dialog);
+     if(answer==DialogResult.No){settings.SnoozeUntilUtc=DateTime.UtcNow.AddHours(dialog.ReminderHours).ToString("o");store.Save(settings);}
+     else if(answer==DialogResult.Ignore){settings.SkippedVersion=update.Manifest.Version;store.Save(settings);}
+     else if(answer==DialogResult.Yes)await InstallUpdate(update);
+    }
+   }catch(Exception ex){Log("Update check failed: "+ex.Message);if(manual)Error(ex);}
+  }
+  async Task InstallUpdate(UpdateCheck update){
+   if(repository!=null&&repository.Status().Count>0){MessageBox.Show(this,"Commit or stash changes before updating. Your working files have not been modified.");return;}
+   bool ready=await Work("Downloading verified update",async()=>{
+    string root=Path.Combine(store.Root,"updates",Guid.NewGuid().ToString("N"));Directory.CreateDirectory(root);
+    string archive=Path.Combine(root,"package.zip"),manifest=Path.Combine(root,"manifest.json"),key=Path.Combine(root,"public-key.xml");
+    await UpdateService.DownloadAsync(update.Manifest,archive,operation.Token);
+    File.WriteAllText(manifest,update.Envelope);File.WriteAllText(key,settings.UpdatePublicKey);
+    string source=AppDomain.CurrentDomain.BaseDirectory;string updater=Path.Combine(root,"DqtGit.Updater.exe");
+    File.Copy(Path.Combine(source,"DqtGit.Updater.exe"),updater);File.Copy(Path.Combine(source,"DqtGit.Core.dll"),Path.Combine(root,"DqtGit.Core.dll"));
+    string arguments=string.Join(" ",new[]{archive,manifest,key,source,Process.GetCurrentProcess().Id.ToString(),store.Root}.Select(GitRunner.Quote));
+    Process.Start(new ProcessStartInfo(updater,arguments){UseShellExecute=false,CreateNoWindow=true,WorkingDirectory=root});
+   },false);
+   if(ready)Close();
+  }
+  void Cancel_Click(object sender,EventArgs e){if(operation!=null)operation.Cancel();}
+  void Exit_Click(object sender,EventArgs e){Close();}
+ }
+}

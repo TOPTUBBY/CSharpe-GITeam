@@ -1,0 +1,44 @@
+using System;
+using System.IO;
+using System.Text;
+using System.Collections.Generic;
+using System.Security.Cryptography;
+using System.Web.Script.Serialization;
+namespace DqtGit.Core {
+ public sealed class AppSettings {
+  public string Theme="System";public string GitPath="";public string ServerUrl="";public string EditorPath="";public string UpdateFeed="";public string UpdatePublicKey="";public string SkippedVersion="";public string SnoozeUntilUtc="";public string LastRepository="";
+  public List<string> Repositories=new List<string>();
+ }
+ public sealed class SettingsStore {
+  public string Root {get;private set;}
+  public SettingsStore(string root){Root=Path.GetFullPath(root);}
+  public AppSettings Load(){
+   string path=Path.Combine(Root,"settings.json");if(!File.Exists(path))return new AppSettings();
+   var settings=new JavaScriptSerializer().Deserialize<AppSettings>(File.ReadAllText(path,Encoding.UTF8));
+   if(settings==null)throw new InvalidDataException("Settings file is invalid.");
+   if(settings.Repositories==null)settings.Repositories=new List<string>();return settings;
+  }
+  public void Save(AppSettings settings){WriteAtomic(Path.Combine(Root,"settings.json"),new JavaScriptSerializer().Serialize(settings));}
+  public static void WriteAtomic(string path,string contents){
+   Directory.CreateDirectory(Path.GetDirectoryName(path));string temp=path+"."+Guid.NewGuid().ToString("N")+".tmp";
+   try{File.WriteAllText(temp,contents,new UTF8Encoding(false));if(File.Exists(path))File.Replace(temp,path,null);else File.Move(temp,path);}
+   finally{if(File.Exists(temp))File.Delete(temp);}
+  }
+ }
+ public sealed class SessionCredential {public string ServerUrl; public string Username; public string Secret; public bool IsToken;}
+ public sealed class CredentialStore {
+  readonly string path; static readonly byte[] Entropy=Encoding.UTF8.GetBytes("DQT Git Manager session v1");
+  public CredentialStore(string root){path=Path.Combine(root,"session.dat");}
+  public void Save(SessionCredential credential){
+   if(credential==null||!credential.IsToken)throw new InvalidOperationException("Only an access token can be remembered. Passwords are never stored.");
+   byte[] encrypted=ProtectedData.Protect(Encoding.UTF8.GetBytes(new JavaScriptSerializer().Serialize(credential)),Entropy,DataProtectionScope.CurrentUser);
+   SettingsStore.WriteAtomic(path,Convert.ToBase64String(encrypted));
+  }
+  public SessionCredential Load(){
+   if(!File.Exists(path))return null;
+   byte[] raw=ProtectedData.Unprotect(Convert.FromBase64String(File.ReadAllText(path)),Entropy,DataProtectionScope.CurrentUser);
+   return new JavaScriptSerializer().Deserialize<SessionCredential>(Encoding.UTF8.GetString(raw));
+  }
+  public void Clear(){if(File.Exists(path))File.Delete(path);}
+ }
+}

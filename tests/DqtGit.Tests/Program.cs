@@ -9,7 +9,7 @@ namespace DqtGit.Tests {
   public static void True(bool v,string message){if(!v)throw new Exception(message);}
   public static void Throws(Action action){try{action();}catch{return;}throw new Exception("Expected rejection");}
   public static void Test(string name,Action test){try{test();Console.WriteLine("PASS "+name);passed++;}catch(SkipTest ex){Console.WriteLine("SKIP "+name+": "+ex.Message);skipped++;}catch(Exception ex){Console.WriteLine("FAIL "+name+": "+ex.Message);failed++;}}
-  [STAThread] static int Main(){GitTests.Run();Console.WriteLine(passed+" passed, "+failed+" failed, "+skipped+" skipped");return failed==0?0:1;}
+  [STAThread] static int Main(string[] args){if(args.Length==0||args[0]=="git")GitTests.Run();if(args.Length==0||args[0]=="account")AccountTests.Run();if(args.Length==0||args[0]=="release")ReleaseTests.Run();if(args.Length==0||args[0]=="ui")UiTests.Run();Console.WriteLine(passed+" passed, "+failed+" failed, "+skipped+" skipped");return failed==0?0:1;}
  }
  internal sealed class SkipTest:Exception{public SkipTest(string reason):base(reason){}}
  internal sealed class Fixture : IDisposable {

@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Replace console-encoded stdin writers with a private byte pipe so Git input is not prefixed with a BOM on UTF-8 Windows systems.
+- Add byte-exact process-input regression cases for EOF, empty input, ASCII, Thai, an intentional leading BOM, 64 KiB input and cancellation with a nonreading child.
+
 ## 1.0.0-dev.1 — 2026-11-02
 
 - First development implementation against the approved v1.0.0 design.

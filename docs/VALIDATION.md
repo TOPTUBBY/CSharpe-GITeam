@@ -37,7 +37,17 @@ Final counts and reviewer fixes are appended after the last full test run; inter
 - Designer48/net48: current build succeeded; UI group **4 passed, 0 failed**.
 - Process-tree cancellation regression passed with a real child process.
 - Markdown local links checked and valid.
-- GitHub Actions workflow supplied but not run; no push or shared ref change performed.
+- These local results preceded the first GitHub Actions run; see the CI investigation below.
+
+## First GitHub Actions run and stdin investigation
+
+- Run [41440959105](https://github.com/TOPTUBBY/CSharpe-DQTGitManager/actions/runs/41440959105), commit `1a7b292`, on `windows-2022`: all projects compiled; tests finished with **33 passed, 1 failed, 0 skipped**.
+- The failure was `empty repository and unicode/option-looking filenames`: subject `Initial` unexpectedly started with U+FEFF. The local bare-remote transport test passed on this runner.
+- .NET Framework creates redirected stdin as a `StreamWriter` using `Console.InputEncoding`, then enables `AutoFlush`. With a BOM-bearing console encoding this emits a preamble even when the caller writes directly to `BaseStream`.
+- The candidate correction passes a private byte pipe through the owned helper to Git, avoiding text writers in both processes and exposing no inheritable input handle in the GUI process. The new echo fixture checks exact byte values and EOF, including preserving an intentional BOM in the supplied text.
+- A Mono C# 5 compilation check of all six source projects passed on Linux. This is not a Windows MSBuild, Designer, resource-build or runtime result.
+- Additional regression cases cover a 64 KiB transfer and bounded cancellation while supplying 1 MiB to a child that does not read stdin. The child-ready marker proves startup; it does not independently prove the writer had blocked before cancellation.
+- The correction requires a new Windows CI run before it can be reported as passing. The current Linux checkout cannot execute the Windows Job Object helper or the WinForms test suite.
 
 ## Portable package verification
 

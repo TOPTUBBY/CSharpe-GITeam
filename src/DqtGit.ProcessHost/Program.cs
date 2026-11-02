@@ -1,8 +1,11 @@
 using System;
 using System.ComponentModel;
 using System.Diagnostics;
+using System.IO;
+using System.IO.Pipes;
 using System.Linq;
 using System.Runtime.InteropServices;
+using System.Security.Principal;
 using System.Text;
 using System.Threading.Tasks;
 namespace DqtGit.ProcessHost {
@@ -19,23 +22,30 @@ namespace DqtGit.ProcessHost {
   [DllImport("kernel32.dll",SetLastError=true)] static extern bool SetInformationJobObject(IntPtr handle,int infoClass,ref ExtendedLimits limits,uint length);
   [DllImport("kernel32.dll",SetLastError=true)] static extern bool AssignProcessToJobObject(IntPtr handle,IntPtr process);
   [DllImport("kernel32.dll")] static extern IntPtr GetCurrentProcess();
+  [DllImport("kernel32.dll",SetLastError=true)] static extern bool SetStdHandle(int kind,IntPtr handle);
   static string Quote(string value){
    var b=new StringBuilder("\"");int n=0;foreach(char c in value){if(c=='\\'){n++;continue;}b.Append('\\',c=='"'?n*2+1:n);n=0;b.Append(c);}b.Append('\\',n*2);return b.Append('"').ToString();
   }
   static int Main(string[] args){
    try{
-    if(args.Length==0)throw new ArgumentException("Missing process executable.");
+    if(args.Length<2)throw new ArgumentException("Missing input pipe or process executable.");
     job=CreateJobObject(IntPtr.Zero,null);if(job==IntPtr.Zero)throw new Win32Exception(Marshal.GetLastWin32Error());
     var limits=new ExtendedLimits();limits.Basic.Flags=0x2000;
     if(!SetInformationJobObject(job,9,ref limits,(uint)Marshal.SizeOf(typeof(ExtendedLimits))))throw new Win32Exception(Marshal.GetLastWin32Error());
     // Assign before starting Git: every child inherits membership, eliminating
     // the race that occurs when a parent attaches a Job after Process.Start.
     if(!AssignProcessToJobObject(job,GetCurrentProcess()))throw new Win32Exception(Marshal.GetLastWin32Error());
-    using(var child=Process.Start(new ProcessStartInfo(args[0],string.Join(" ",args.Skip(1).Select(Quote))){UseShellExecute=false,CreateNoWindow=true,RedirectStandardInput=true,RedirectStandardOutput=true,RedirectStandardError=true})){
+    // The private pipe contains the exact UTF-8 bytes from GitRunner.
+    // Pass its read handle straight to Git; a redirected text writer here would
+    // add another console-encoding preamble on UTF-8 Windows installations.
+    using(var input=new NamedPipeClientStream(".",args[0],PipeDirection.In,PipeOptions.None,TokenImpersonationLevel.Anonymous,HandleInheritability.Inheritable)){
+    input.Connect(10000);
+    if(!SetStdHandle(-10,input.SafePipeHandle.DangerousGetHandle()))throw new Win32Exception(Marshal.GetLastWin32Error());
+    using(var child=Process.Start(new ProcessStartInfo(args[1],string.Join(" ",args.Skip(2).Select(Quote))){UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardError=true})){
      var output=Task.Run(()=>child.StandardOutput.BaseStream.CopyTo(Console.OpenStandardOutput()));
      var error=Task.Run(()=>child.StandardError.BaseStream.CopyTo(Console.OpenStandardError()));
-     var input=Task.Run(()=>{try{Console.OpenStandardInput().CopyTo(child.StandardInput.BaseStream);}finally{child.StandardInput.Close();}});
-     child.WaitForExit();Task.WaitAll(output,error,input);return child.ExitCode;
+     child.WaitForExit();Task.WaitAll(output,error);return child.ExitCode;
+    }
     }
    }catch(Exception ex){Console.Error.WriteLine("Cannot start an owned Git process: "+ex.Message);return 125;}
    // job deliberately stays open for the lifetime of this short-lived process.

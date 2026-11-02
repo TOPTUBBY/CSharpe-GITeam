@@ -5,6 +5,27 @@ using DqtGit.Core;
 namespace DqtGit.Tests {
  internal static class GitTests {
   public static void Run(){
+   Program.Test("owned process input preserves exact bytes and EOF without adding a BOM",()=>{
+    var runner=new GitRunner(System.Reflection.Assembly.GetExecutingAssembly().Location);
+    string[] inputs={null,"","Initial\n","ภาษาไทย\n","\uFEFFInitial\n",new string('x',65536)};
+    string[] expected={"","","SW5pdGlhbAo=","4Lig4Liy4Lip4Liy4LmE4LiX4LiiCg==","77u/SW5pdGlhbAo=",Convert.ToBase64String(Enumerable.Repeat((byte)0x78,65536).ToArray())};
+    for(int i=0;i<inputs.Length;i++){
+     var result=runner.Run(Environment.CurrentDirectory,new[]{"--fixture-echo-input"},inputs[i],System.Threading.CancellationToken.None);
+     Program.Equal(0,result.ExitCode);Program.Equal(expected[i],result.Output);
+    }
+   });
+   Program.Test("cancellation completes when the child never reads a large input",()=>{
+    string root=System.IO.Path.Combine(Environment.CurrentDirectory,"output","process-tests",Guid.NewGuid().ToString("N"));Directory.CreateDirectory(root);
+    var runner=new GitRunner(System.Reflection.Assembly.GetExecutingAssembly().Location);
+    using(var cancel=new System.Threading.CancellationTokenSource()){
+     var task=System.Threading.Tasks.Task.Run(()=>runner.Run(root,new[]{"--fixture-no-read-input"},new string('x',1024*1024),cancel.Token,new System.Collections.Generic.Dictionary<string,string>{{"DQT_PROCESS_FIXTURE",root}}));
+     try{Program.True(System.Threading.SpinWait.SpinUntil(()=>File.Exists(System.IO.Path.Combine(root,"ready")),5000),"Input fixture did not start");}
+     finally{cancel.Cancel();}
+     Program.True(System.Threading.SpinWait.SpinUntil(()=>task.IsCompleted,5000),"Cancelled input write did not finish");
+     bool cancelled=false;try{task.GetAwaiter().GetResult();}catch(OperationCanceledException){cancelled=true;}
+     Program.True(cancelled,"Expected operation cancellation");
+    }
+   });
    Program.Test("untrusted local clean filter cannot execute while inspecting status",()=>{using(var f=new Fixture()){f.Write("a.txt","base\n");f.Commit("base");f.Repo.Execute("config","filter.dqt.clean","DQT-invalid-clean-filter-fixture");f.Write(".gitattributes","a.txt filter=dqt\n");f.Write("a.txt","changed\n");Program.Throws(()=>f.Repo.Status());Program.Equal("changed\n",File.ReadAllText(System.IO.Path.Combine(f.Path,"a.txt")));}});
    Program.Test("cancellation terminates the entire owned process tree",()=>{string root=System.IO.Path.Combine(Environment.CurrentDirectory,"output","process-tests",Guid.NewGuid().ToString("N"));System.IO.Directory.CreateDirectory(root);var runner=new GitRunner(System.Reflection.Assembly.GetExecutingAssembly().Location);using(var cancel=new System.Threading.CancellationTokenSource()){var task=System.Threading.Tasks.Task.Run(()=>runner.Run(root,new[]{"--fixture-parent"},null,cancel.Token,new System.Collections.Generic.Dictionary<string,string>{{"DQT_PROCESS_FIXTURE",root}}));Program.True(System.Threading.SpinWait.SpinUntil(()=>System.IO.File.Exists(System.IO.Path.Combine(root,"ready")),5000),"Child did not start");cancel.Cancel();Program.Throws(()=>task.GetAwaiter().GetResult());System.Threading.Thread.Sleep(1000);Program.True(!System.IO.File.Exists(System.IO.Path.Combine(root,"survived")),"Cancelled helper child continued running");}});
    Program.Test("selected commit cannot prematurely finish a resolved merge",()=>{using(var f=new Fixture()){f.Write("a.txt","base\n");f.Write("b.txt","base\n");f.Commit("base");string first=f.Repo.CurrentBranch;f.Repo.Execute("checkout","-b","feature");f.Write("a.txt","feature\n");f.Write("b.txt","incoming\n");f.Commit("feature");f.Repo.Execute("checkout",first);f.Write("a.txt","main\n");f.Commit("main");Program.Throws(()=>f.Repo.Execute("merge","feature"));f.Write("a.txt","resolved\n");f.Repo.Execute("add","--","a.txt");string head=f.Repo.Execute("rev-parse","HEAD");Program.Throws(()=>f.Repo.CommitSelected(new[]{"a.txt"},"wrong subset",""));Program.Equal(head,f.Repo.Execute("rev-parse","HEAD"));f.Repo.Execute("commit","--no-edit");Program.Equal("incoming",f.Repo.Execute("show","HEAD:b.txt").Trim());}});

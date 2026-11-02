@@ -10,8 +10,10 @@ namespace DqtGit.Tests {
     f.Write("a.txt","after a\n");f.Write("b.txt","after b\n");f.Write("keep.txt","keep\n");
     string recovery=System.IO.Path.Combine(f.Path+"-recovery",Guid.NewGuid().ToString("N"));
     var result=f.Repo.DiscardWithRecovery(new[]{"a.txt","b.txt"},recovery);
-    Program.Equal("before a\n",File.ReadAllText(System.IO.Path.Combine(f.Path,"a.txt")));
-    Program.Equal("before b\n",File.ReadAllText(System.IO.Path.Combine(f.Path,"b.txt")));
+    // Git checkout honors core.autocrlf on Windows; verify restored content
+    // while keeping the recovery-copy assertions byte-exact below.
+    Program.Equal("before a\n",File.ReadAllText(System.IO.Path.Combine(f.Path,"a.txt")).Replace("\r\n","\n"));
+    Program.Equal("before b\n",File.ReadAllText(System.IO.Path.Combine(f.Path,"b.txt")).Replace("\r\n","\n"));
     Program.Equal("after a\n",File.ReadAllText(System.IO.Path.Combine(result.RecoveryDirectory,"a.txt")));
     Program.Equal("after b\n",File.ReadAllText(System.IO.Path.Combine(result.RecoveryDirectory,"b.txt")));
     Program.Equal(0,result.RemainingPaths.Count);Program.Equal("keep\n",File.ReadAllText(System.IO.Path.Combine(f.Path,"keep.txt")));

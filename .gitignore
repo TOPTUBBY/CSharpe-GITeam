@@ -1,0 +1,15 @@
+bin/
+obj/
+.vs/
+*.user
+*.suo
+*.log
+.env
+credentials*
+dist/
+output/
+.superpowers/
+TestResults/
+*.pfx
+*.key
+signing-private.xml

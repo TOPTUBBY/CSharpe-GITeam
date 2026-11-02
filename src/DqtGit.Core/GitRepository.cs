@@ -1,0 +1,115 @@
+using System;
+using System.Collections.Generic;
+using System.Collections.Concurrent;
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Threading;
+namespace DqtGit.Core {
+ public sealed class ChangedFile {
+  public string Path {get;set;} public string State {get;set;} public string OriginalPath {get;set;}
+  public bool IsConflict {get{return State.Contains("U")||State=="AA"||State=="DD";}}
+  public override string ToString(){return State+"  "+Path;}
+ }
+ public sealed class CommitInfo {
+  public string Sha {get;set;} public string Subject {get;set;} public string Author {get;set;} public string Date {get;set;}
+  public override string ToString(){return Sha.Substring(0,7)+"  "+Subject+"  ("+Author+")";}
+ }
+ public sealed class GitRepository {
+  static readonly ConcurrentDictionary<string,object> Locks=new ConcurrentDictionary<string,object>(StringComparer.OrdinalIgnoreCase);
+  public string DirectoryPath {get;private set;} public GitRunner Runner {get;private set;}
+  public CancellationToken Cancellation {get;set;} public IDictionary<string,string> NetworkEnvironment {get;set;}
+  object Gate {get{return Locks.GetOrAdd(DirectoryPath,x=>new object());}}
+  public GitRepository(string path):this(path,null){}
+  public GitRepository(string path,string git){DirectoryPath=Path.GetFullPath(path);Runner=new GitRunner(git);}
+  public static GitRepository Create(string path){Directory.CreateDirectory(path);var r=new GitRepository(path);r.Execute("init");return r;}
+  public static GitRepository Clone(string url,string path,GitRunner runner,IDictionary<string,string> environment,CancellationToken cancel){
+   ValidateRemote(url);string parent=Path.GetDirectoryName(Path.GetFullPath(path));Directory.CreateDirectory(parent);
+   var result=runner.Run(parent,new[]{"-c","credential.helper=","-c","http.followRedirects=false","clone","--",url,Path.GetFullPath(path)},null,cancel,environment);
+   if(result.ExitCode!=0)throw new GitException(result);return new GitRepository(path,runner.ExecutablePath);
+  }
+  public static void ValidateRemote(string url){
+   Uri uri;
+   if(Uri.TryCreate(url,UriKind.Absolute,out uri)&&(uri.Scheme=="http"||uri.Scheme=="https"))
+    if(!string.IsNullOrEmpty(uri.UserInfo)||!string.IsNullOrEmpty(uri.Query)||!string.IsNullOrEmpty(uri.Fragment))throw new ArgumentException("Remote URL must not contain credentials, query strings or fragments.");
+   if(string.IsNullOrWhiteSpace(url)||url.StartsWith("-")||url.IndexOf('\0')>=0)throw new ArgumentException("Invalid remote URL.");
+  }
+  public GitResult TryExecute(IEnumerable<string> args,string input,IDictionary<string,string> env){lock(Gate){return Runner.Run(DirectoryPath,args,input,Cancellation,env);}}
+  public string Execute(params string[] args){var r=TryExecute(args,null,null);if(r.ExitCode!=0)throw new GitException(r);return r.Output;}
+  public string Network(params string[] args){var r=TryExecute(new[]{"-c","credential.helper=","-c","http.followRedirects=false"}.Concat(args),null,NetworkEnvironment);if(r.ExitCode!=0)throw new GitException(r);return r.Output+r.Error;}
+  public bool HasHead {get{return TryExecute(new[]{"rev-parse","--verify","HEAD"},null,null).ExitCode==0;}}
+  public string CurrentBranch {get{return Execute("branch","--show-current").Trim();}}
+  public List<ChangedFile> Status(){
+   var fields=Execute("-c","core.quotepath=false","status","--porcelain=v1","-z","--untracked-files=all").Split('\0');var result=new List<ChangedFile>();
+   for(int i=0;i<fields.Length;i++){
+    if(fields[i].Length<4)continue;var f=new ChangedFile{State=fields[i].Substring(0,2),Path=fields[i].Substring(3)};
+    if(f.State.Contains("R")||f.State.Contains("C")){if(++i<fields.Length)f.OriginalPath=fields[i];}
+    result.Add(f);
+   }return result;
+  }
+  public string Diff(string path,bool staged){
+   var args=new List<string>{"diff","--no-ext-diff","--no-textconv","--no-color"};
+   if(staged)args.Add("--cached");else if(HasHead)args.Add("HEAD");args.Add("--");args.Add(ValidatePath(path));string diff=Execute(args.ToArray());
+   if(string.IsNullOrEmpty(diff)&&File.Exists(Path.Combine(DirectoryPath,path))&&Status().Any(x=>x.Path==path&&x.State=="??")){
+    var info=new FileInfo(Path.Combine(DirectoryPath,path));if(info.Length>1024*1024)return "Untracked file exceeds preview limit. Open in your editor.";
+    var bytes=File.ReadAllBytes(info.FullName);if(bytes.Contains((byte)0))return "Binary/untracked file. Open externally for preview.";
+    diff="Untracked file: "+path+"\n\n"+Encoding.UTF8.GetString(bytes);
+   }return diff;
+  }
+  public string ValidatePath(string path){
+   if(string.IsNullOrEmpty(path)||Path.IsPathRooted(path)||path.IndexOf('\0')>=0)throw new ArgumentException("Expected a repository-relative path.");
+   var full=Path.GetFullPath(Path.Combine(DirectoryPath,path));
+   if(!full.StartsWith(DirectoryPath.TrimEnd(Path.DirectorySeparatorChar)+Path.DirectorySeparatorChar,StringComparison.OrdinalIgnoreCase))throw new ArgumentException("Path leaves repository.");
+   return path;
+  }
+  public string CommitSelected(IEnumerable<string> paths,string summary,string body){
+   lock(Gate){
+    var chosen=paths.Select(ValidatePath).Distinct().ToList();
+    if(chosen.Count==0||string.IsNullOrWhiteSpace(summary))throw new ArgumentException("Select files and enter a commit summary.");
+    var status=Status();if(status.Any(x=>x.IsConflict))throw new InvalidOperationException("Resolve conflicts before committing.");
+    foreach(var f in status.Where(x=>chosen.Contains(x.Path)&&x.OriginalPath!=null))chosen.Add(f.OriginalPath);
+    return WithAlternateIndex(summary,body,env=>Checked(new[]{"add","-A","--"}.Concat(chosen).ToArray(),null,env),chosen);
+   }
+  }
+  string WithAlternateIndex(string summary,string body,Action<IDictionary<string,string>> stage,List<string> resetPaths){
+   string index=Path.Combine(Execute("rev-parse","--absolute-git-dir").Trim(),"dqt-index-"+Guid.NewGuid().ToString("N"));var env=new Dictionary<string,string>{{"GIT_INDEX_FILE",index}};
+   try{
+    Checked(HasHead?new[]{"read-tree","HEAD"}:new[]{"read-tree","--empty"},null,env);stage(env);
+    var diff=TryExecute(new[]{"diff","--cached","--quiet"},null,env);
+    if(diff.ExitCode==0)throw new InvalidOperationException("No selected changes to commit.");if(diff.ExitCode!=1)throw new GitException(diff);
+    Checked(new[]{"commit","--file=-"},summary.Trim()+(string.IsNullOrWhiteSpace(body)?"\n":"\n\n"+body+"\n"),env);
+    string sha=Execute("rev-parse","HEAD").Trim();Checked(new[]{"reset","-q","HEAD","--"}.Concat(resetPaths).ToArray(),null,null);return sha;
+   }finally{if(File.Exists(index))File.Delete(index);if(File.Exists(index+".lock"))File.Delete(index+".lock");}
+  }
+  void Checked(string[] args,string input,IDictionary<string,string> env){var r=TryExecute(args,input,env);if(r.ExitCode!=0)throw new GitException(r);}
+  public List<CommitInfo> History(int limit){
+   if(!HasHead)return new List<CommitInfo>();var fields=Execute("log","-"+Math.Max(1,Math.Min(limit,2000)),"--format=%H%x00%s%x00%an%x00%aI%x00").Split('\0');var result=new List<CommitInfo>();
+   for(int i=0;i+3<fields.Length;i+=4)result.Add(new CommitInfo{Sha=fields[i].Trim(),Subject=fields[i+1],Author=fields[i+2],Date=fields[i+3]});return result;
+  }
+  public string CommitPatch(string path,string patch,string summary,string body){
+   lock(Gate){
+    ValidatePath(path);if(!HasHead||string.IsNullOrWhiteSpace(summary))throw new InvalidOperationException("A partial commit requires an existing commit and summary.");
+    if(Status().Any(x=>x.IsConflict))throw new InvalidOperationException("Resolve conflicts first.");
+    if(!string.IsNullOrWhiteSpace(Execute("diff","--cached","--name-only","--",path)))throw new InvalidOperationException("Unstage this file before a partial commit. Its staged snapshot has been preserved.");
+    if(string.IsNullOrWhiteSpace(patch))throw new ArgumentException("Select a patch.");
+    return WithAlternateIndex(summary,body,env=>{
+     var check=TryExecute(new[]{"apply","--numstat","-z"},patch,env);if(check.ExitCode!=0)throw new GitException(check);
+     var entries=check.Output.Split(new[]{'\0'},StringSplitOptions.RemoveEmptyEntries);
+     if(entries.Length!=1||!entries[0].EndsWith("\t"+path,StringComparison.Ordinal))throw new ArgumentException("Partial patch must change only the selected file.");
+     Checked(new[]{"apply","--cached","--unidiff-zero","--whitespace=nowarn"},patch,env);
+    },new List<string>{path});
+   }
+  }
+  public string SafeHistory(string operation,string target){
+   lock(Gate){
+    if(Status().Count>0)throw new InvalidOperationException("Commit or stash all changes before modifying history.");
+    if(!new[]{"reset","revert","cherry-pick","rebase"}.Contains(operation))throw new ArgumentException("Unknown history operation.");
+    if(string.IsNullOrWhiteSpace(target)||target.StartsWith("-"))throw new ArgumentException("Select a valid commit or branch.");
+    string sha=Execute("rev-parse","--verify","--end-of-options",target+"^{commit}").Trim();
+    Execute("update-ref","refs/dqt/recovery/"+DateTime.UtcNow.ToString("yyyyMMddHHmmss")+"-"+Guid.NewGuid().ToString("N"),Execute("rev-parse","HEAD").Trim());
+    return operation=="reset"?Execute("reset","--mixed",sha):Execute(operation,sha);
+   }
+  }
+  public List<string> Branches(){return Execute("for-each-ref","--format=%(refname:short)","refs/heads").Split(new[]{'\r','\n'},StringSplitOptions.RemoveEmptyEntries).ToList();}
+ }
+}

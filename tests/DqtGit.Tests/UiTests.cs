@@ -70,10 +70,10 @@ namespace DqtGit.Tests {
    Program.Test("completed operations replace stale receipts with a visible result",()=>{using(var form=new MainForm()){
     var work=typeof(MainForm).GetMethod("Work",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance);
     Func<System.Threading.Tasks.Task> action=()=>System.Threading.Tasks.Task.FromResult(0);
-    ((System.Threading.Tasks.Task<bool>)work.Invoke(form,new object[]{"Staging file",action,false})).GetAwaiter().GetResult();
+    ((System.Threading.Tasks.Task<bool>)work.Invoke(form,new object[]{"Staging file",action,false,false})).GetAwaiter().GetResult();
     var banner=(Label)form.Controls.Find("resultBannerLabel",true)[0];
     Program.True(banner.Text.Contains("Staging file")&&banner.Text.Contains("complete"),"First operation has no success result");
-    ((System.Threading.Tasks.Task<bool>)work.Invoke(form,new object[]{"Unstaging file",action,false})).GetAwaiter().GetResult();
+    ((System.Threading.Tasks.Task<bool>)work.Invoke(form,new object[]{"Unstaging file",action,false,false})).GetAwaiter().GetResult();
     Program.True(banner.Text.Contains("Unstaging file"),"Old success result stayed visible after another operation");
    }});
    Program.Test("auto refresh waits for quiet and does not redraw unchanged file list",()=>{

@@ -15,7 +15,7 @@ namespace DqtGit.App {
  public partial class MainForm:Form,IThemedView {
   public ThemeProvider Theme {get{return themeProvider;}}
   SettingsStore store;AppSettings settings;CredentialStore credentialStore;SessionCredential credential;GiteaClient api;
-  GitRepository repository;CancellationTokenSource operation;bool busy,rendering,sessionReady,refreshing;volatile bool refreshNeeded;
+  GitRepository repository;CancellationTokenSource operation;bool busy,rendering,sessionReady,refreshing,historyRefreshPending;volatile bool refreshNeeded;
   System.Windows.Forms.Timer watcherTimer,refreshAnimationTimer;FileSystemWatcher watcher;int historyLimit=200,diffVersion,historyVersion,refreshAngle,receiptVersion;
   List<CommitInfo> history=new List<CommitInfo>();readonly List<string> log=new List<string>();
   HashSet<string> recentlyDiscarded=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -90,7 +90,7 @@ namespace DqtGit.App {
   }
   void RequireRepository(){if(repository==null)throw new InvalidOperationException("Add or clone a repository first.");}
   void RequireAccount(){if(api==null)throw new InvalidOperationException("Sign in to Gitea first.");}
-  async Task<bool> Work(string message,Func<Task> action,bool refresh){
+  async Task<bool> Work(string message,Func<Task> action,bool refresh,bool loadHistory=false){
    if(busy)return false;busy=true;operation=new CancellationTokenSource();
    int previousReceipt=receiptVersion;
    if(repository!=null)repository.Cancellation=operation.Token;
@@ -103,7 +103,7 @@ namespace DqtGit.App {
     if(repository!=null)repository.Cancellation=CancellationToken.None;
     busy=false;cancelButton.Enabled=false;cancelButton.Visible=false;activityProgress.Visible=false;operationStatusLabel.Visible=false;SetOperationControls(true);resultDetailsButton.Enabled=true;operation.Dispose();operation=null;
    }
-   if(refresh&&repository!=null)try{await RefreshRepository(true,true);}catch(Exception ex){Error(ex);}
+   if(refresh&&repository!=null)try{await RefreshRepository(true,true,loadHistory||sidebarTabs.SelectedTab==sidebarHistoryTab);}catch(Exception ex){Error(ex);}
    if(success&&previousReceipt==receiptVersion)SetReceipt("Success",message+" complete",message+" completed successfully.",null);
    return success;
   }
@@ -181,7 +181,7 @@ namespace DqtGit.App {
   internal static bool AutoRefreshDue(long now,long lastChange,long lastRefresh){return now-lastChange>=TimeSpan.FromSeconds(5).Ticks&&now-lastRefresh>=TimeSpan.FromSeconds(15).Ticks;}
   async void Watcher_Tick(object sender,EventArgs e){
    if(!refreshNeeded||busy||refreshing||repository==null||!AutoRefreshDue(DateTime.UtcNow.Ticks,Interlocked.Read(ref lastWatchChangeTicks),Interlocked.Read(ref lastRepositoryRefreshTicks)))return;
-   refreshNeeded=false;try{await RefreshRepository(false);}catch(Exception ex){Log(ex.Message);}
+   refreshNeeded=false;try{await RefreshRepository(false,false,false);}catch(Exception ex){Log(ex.Message);}
   }
   void QueueRefresh(string fullPath,string root){
    if(repository==null||!string.Equals(repository.DirectoryPath,root,StringComparison.OrdinalIgnoreCase))return;
@@ -219,10 +219,16 @@ namespace DqtGit.App {
    if(!Directory.Exists(choice.Path)){SetStatus("Repository folder is missing. Use File > Locate saved repository.");return;}
    await OpenRepository(choice.Path);
   }
-  void SidebarTabs_Changed(object sender,EventArgs e){
+  async void SidebarTabs_Changed(object sender,EventArgs e){
    UpdateSidebarNav();
    if(sidebarTabs.SelectedTab==sidebarChangesTab)workspaceTabs.SelectedTab=changesTab;
-   else if(sidebarTabs.SelectedTab==sidebarHistoryTab)workspaceTabs.SelectedTab=historyTab;
+   else if(sidebarTabs.SelectedTab==sidebarHistoryTab){
+    workspaceTabs.SelectedTab=historyTab;
+    if(repository!=null){
+     if(busy||refreshing)historyRefreshPending=true;
+     else try{await RefreshRepository(false,false,true);}catch(Exception ex){Error(ex);}
+    }
+   }
   }
   void ChangesNav_Click(object sender,EventArgs e){sidebarTabs.SelectedTab=sidebarChangesTab;workspaceTabs.SelectedTab=changesTab;UpdateSidebarNav();}
   void HistoryNav_Click(object sender,EventArgs e){sidebarTabs.SelectedTab=sidebarHistoryTab;workspaceTabs.SelectedTab=historyTab;UpdateSidebarNav();}
@@ -250,7 +256,7 @@ namespace DqtGit.App {
     repository=opened;repository.Runner.AllowExecutableExtensions=settings.TrustedRepositories.Contains(opened.DirectoryPath,StringComparer.OrdinalIgnoreCase);settings.LastRepository=opened.DirectoryPath;
     if(!settings.Repositories.Contains(opened.DirectoryPath,StringComparer.OrdinalIgnoreCase))settings.Repositories.Add(opened.DirectoryPath);
     store.Save(settings);Watch(opened.DirectoryPath);RenderRepositoryList();
-   },true);
+   },true,true);
   }
   async void LocateRepository_Click(object sender,EventArgs e){
    var choice=repositoryPicker.SelectedItem as RepositoryChoice;
@@ -274,7 +280,7 @@ namespace DqtGit.App {
    }catch(Exception ex){Error(ex);}
   }
   void ClearActiveRepository(){
-   if(watcher!=null){watcher.Dispose();watcher=null;}refreshNeeded=false;repository=null;repositoryWebUrl=null;lastPreviewFingerprint=null;ClearReceipt();
+   if(watcher!=null){watcher.Dispose();watcher=null;}refreshNeeded=false;historyRefreshPending=false;repository=null;repositoryWebUrl=null;lastPreviewFingerprint=null;ClearReceipt();
    UpdateActiveTracking(null);
    rendering=true;
    try{
@@ -318,7 +324,7 @@ namespace DqtGit.App {
    using(var pen=new Pen(refreshing?Color.FromArgb(0,143,203):refreshButton.ForeColor,2F))e.Graphics.DrawArc(pen,new Rectangle(11,(refreshButton.Height-17)/2,17,17),refreshAngle,290F);
   }
   void ViewOnGitea_Click(object sender,EventArgs e){if(repositoryWebUrl!=null)OpenWeb(repositoryWebUrl);}
-  async Task RefreshRepository(bool includeHistory=true,bool reloadDiff=false){
+  async Task RefreshRepository(bool includeMetadata=true,bool reloadDiff=false,bool loadHistory=true){
    if(repository==null)return;
    if(refreshing)return;
    refreshing=true;var repo=repository;
@@ -326,9 +332,9 @@ namespace DqtGit.App {
    string previousHeading=changesLabel.Text;changesLabel.Text=previousHeading+"  |  Checking changes...";
    try{
    var snapshot=await Task.Run(()=>{
-    var files=repo.Status();string branch=includeHistory?repo.CurrentBranch:null;var branches=includeHistory?repo.Branches():null;var commits=includeHistory?repo.History(historyLimit):null;
-    var tracking=includeHistory?repo.TryExecute(new[]{"rev-list","--left-right","--count","HEAD...@{upstream}"},null,null):null;
-    var remote=includeHistory?repo.TryExecute(new[]{"remote","get-url","origin"},null,null):null;
+    var files=repo.Status();string branch=includeMetadata?repo.CurrentBranch:null;var branches=includeMetadata?repo.Branches():null;var commits=loadHistory?repo.History(historyLimit):null;
+    var tracking=includeMetadata?repo.TryExecute(new[]{"rev-list","--left-right","--count","HEAD...@{upstream}"},null,null):null;
+    var remote=includeMetadata?repo.TryExecute(new[]{"remote","get-url","origin"},null,null):null;
     return new {Files=files,Branch=branch,Branches=branches,History=commits,Tracking=tracking==null?null:tracking.ExitCode==0?tracking.Output.Trim():null,Origin=remote==null?null:remote.ExitCode==0?remote.Output.Trim():null};
    });
    if(repository!=repo||IsDisposed)return;
@@ -351,7 +357,7 @@ namespace DqtGit.App {
     }
     if(!Equals(branchBox.SelectedItem,shownBranch))branchBox.SelectedItem=shownBranch;
    }
-   if(snapshot.History!=null){history=snapshot.History;RenderHistory();}
+   if(snapshot.History!=null){history=snapshot.History;historyRefreshPending=false;RenderHistory();}
    if(fileList.SelectedIndex<0&&fileList.Items.Count>0)fileList.SelectedIndex=0;
    }finally{rendering=false;}
    if(snapshot.Branch!=null){var tracking=RepositoryTracking.Parse(snapshot.Tracking);UpdateActiveTracking(tracking);statusLabel.Text=repo.DirectoryPath+"  |  "+(snapshot.Branch==""?"detached HEAD":snapshot.Branch)+"  |  "+tracking.Label;}
@@ -360,7 +366,7 @@ namespace DqtGit.App {
     if(appeared>0)SetStatus(appeared+" file(s) changed again after discard. Check whether CANoe or another program is writing them.");
    }
    commitButton.Enabled=snapshot.Files.Count>0&&!snapshot.Files.Any(x=>x.IsConflict);
-   if(includeHistory){
+   if(includeMetadata){
     if(snapshot.Origin!=null)remoteNameBox.Text=RemoteName(snapshot.Origin);else remoteNameBox.Clear();
     Uri web;repositoryWebUrl=null;
     if(Uri.TryCreate(snapshot.Origin,UriKind.Absolute,out web)&&(web.Scheme=="http"||web.Scheme=="https")&&web.UserInfo==""){
@@ -375,7 +381,17 @@ namespace DqtGit.App {
    string fingerprint=current==null?null:PreviewFingerprint(repo.DirectoryPath,current);
    if(ShouldReloadPreview(selected,current,reloadDiff,lastPreviewFingerprint,fingerprint)){var preview=ShowSelectedDiff();}
    Interlocked.Exchange(ref lastRepositoryRefreshTicks,DateTime.UtcNow.Ticks);
-   }finally{refreshing=false;if(refreshAnimationTimer!=null)refreshAnimationTimer.Stop();refreshButton.Invalidate();if(repository==repo&&changesLabel.Text.EndsWith("  |  Checking changes...",StringComparison.Ordinal))changesLabel.Text=previousHeading;}
+   }finally{
+    refreshing=false;if(refreshAnimationTimer!=null)refreshAnimationTimer.Stop();refreshButton.Invalidate();
+    if(repository==repo&&changesLabel.Text.EndsWith("  |  Checking changes...",StringComparison.Ordinal))changesLabel.Text=previousHeading;
+    if(historyRefreshPending&&!busy&&repository==repo&&sidebarTabs.SelectedTab==sidebarHistoryTab){
+     historyRefreshPending=false;RefreshPendingHistory(repo);
+    }
+   }
+  }
+  async void RefreshPendingHistory(GitRepository repo){
+   if(repository!=repo||IsDisposed)return;
+   try{await RefreshRepository(false,false,true);}catch(Exception ex){Log("History refresh unavailable: "+ex.Message);}
   }
   string RemoteName(string origin){
    Uri uri;if(Uri.TryCreate(origin,UriKind.Absolute,out uri)&&(uri.Scheme=="http"||uri.Scheme=="https")){var parts=uri.AbsolutePath.Trim('/').Split('/');if(parts.Length>=2)return parts[parts.Length-2]+"/"+parts[parts.Length-1].Replace(".git","");}
@@ -385,7 +401,7 @@ namespace DqtGit.App {
   async void Branch_Changed(object sender,EventArgs e){
    if(rendering||repository==null)return;string target=Convert.ToString(branchBox.SelectedItem);
    if(target.StartsWith("("))return;
-   await Work("Switching branch",()=>Task.Run(()=>{if(repository.Status().Count>0)throw new InvalidOperationException("Commit or stash your changes before switching branches.");repository.Execute("checkout",target);}),true);
+   await Work("Switching branch",()=>Task.Run(()=>{if(repository.Status().Count>0)throw new InvalidOperationException("Commit or stash your changes before switching branches.");repository.Execute("checkout",target);}),true,true);
   }
   async void File_Changed(object sender,EventArgs e){if(!rendering&&!busy)try{await ShowSelectedDiff();}catch(Exception ex){Error(ex);}}
   ChangedFile SelectedFile {get{return fileList.SelectedItem as ChangedFile;}}
@@ -448,7 +464,7 @@ namespace DqtGit.App {
   async void Commit_Click(object sender,EventArgs e){
    if(repository==null)return;string[] paths=fileList.CheckedItems.Cast<ChangedFile>().Select(x=>x.Path).ToArray();string summary=summaryBox.Text,body=descriptionBox.Text;
    string sha=null;var repo=repository;
-   if(await Work("Committing selected files",()=>Task.Run(()=>{sha=repo.CommitSelected(paths,summary,body);}),true)){
+   if(await Work("Committing selected files",()=>Task.Run(()=>{sha=repo.CommitSelected(paths,summary,body);}),true,true)){
     summaryBox.Clear();descriptionBox.Clear();
     SetReceipt("Commit","Committed "+sha.Substring(0,7)+" - "+summary.Trim(),"Commit: "+sha+"\r\nSummary: "+summary.Trim()+"\r\nDescription: "+(string.IsNullOrWhiteSpace(body)?"(none)":body)+"\r\nFiles:\r\n"+string.Join("\r\n",paths),sha);
    }
@@ -461,7 +477,7 @@ namespace DqtGit.App {
     using(var form=new PatchForm()){
      form.SetPatch(patch);if(ShowView(form)!=DialogResult.OK)return;string selection=form.SelectedPatch;
      string sha=null;var repo=repository;
-     if(await Work("Committing selected hunks",()=>Task.Run(()=>{sha=repo.CommitPatch(path,selection,summary,body);}),true)){
+     if(await Work("Committing selected hunks",()=>Task.Run(()=>{sha=repo.CommitPatch(path,selection,summary,body);}),true,true)){
       summaryBox.Clear();descriptionBox.Clear();
       SetReceipt("Commit","Committed "+sha.Substring(0,7)+" - "+summary.Trim(),"Commit: "+sha+"\r\nSummary: "+summary.Trim()+"\r\nDescription: "+(string.IsNullOrWhiteSpace(body)?"(none)":body)+"\r\nFile: "+path,sha);
      }
@@ -495,7 +511,7 @@ namespace DqtGit.App {
     if(result.RemainingPaths.Count>0)SetStatus(result.RemainingPaths.Count+" file(s) remain changed after discard. Another program may be writing them; recovery: "+result.RecoveryDirectory);
     else SetStatus("Discarded "+paths.Length+" file(s). Recovery: "+result.RecoveryDirectory);
    }
-   if(repository==repo)try{await RefreshRepository(false,true);}catch(Exception ex){Error(ex);}
+   if(repository==repo)try{await RefreshRepository(false,true,false);}catch(Exception ex){Error(ex);}
   }
   void RenderHistory(){
    string selected=(historyList.SelectedItem as CommitInfo)==null?null:((CommitInfo)historyList.SelectedItem).Sha;
@@ -540,7 +556,7 @@ namespace DqtGit.App {
    try{string text=await Task.Run(()=>repo.Execute("show","--no-ext-diff","--no-textconv","--format=","--patch",sha,"--",repo.ValidatePath(path)));if(version==historyVersion&&repo==repository)SetHistoryContent(text);}
    catch(Exception ex){if(version==historyVersion)Error(ex);}
   }
-  async void MoreHistory_Click(object sender,EventArgs e){historyLimit=Math.Min(2000,historyLimit+200);await Work("Loading history",()=>Task.FromResult(0),true);}
+  async void MoreHistory_Click(object sender,EventArgs e){historyLimit=Math.Min(2000,historyLimit+200);await Work("Loading history",()=>Task.FromResult(0),true,true);}
   async void Compare_Click(object sender,EventArgs e){
    try{RequireRepository();var selected=historyList.SelectedItems.Cast<CommitInfo>().ToArray();if(selected.Length!=2)throw new InvalidOperationException("Select two commits using Ctrl, then Compare.");string a=selected[1].Sha,b=selected[0].Sha;await Work("Comparing commits",async()=>{SetHistoryContent(await Task.Run(()=>repository.Execute("diff","--no-ext-diff","--no-textconv",a,b,"--")));},false);}catch(Exception ex){Error(ex);}
   }
@@ -569,7 +585,7 @@ namespace DqtGit.App {
      repository.NetworkEnvironment=broker==null?null:broker.EnvironmentFor(AskPassPath);
      try{output=repo.Network(args);Log(output);}finally{repo.NetworkEnvironment=null;}
     }
-   }),true);
+   }),true,args.Length>0&&args[0]=="pull");
    if(success&&repository==repo){
     string kind=args.Length>0&&args[0]=="push"?"Push":name;
     string message=successMessage??name+" completed";

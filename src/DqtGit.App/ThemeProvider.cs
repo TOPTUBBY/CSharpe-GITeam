@@ -29,7 +29,7 @@ namespace DqtGit.App {
   }
   public void Apply(Control root,string theme,string paletteDirectory){
    bool dark=IsDark(theme);
-   var palette=new Dictionary<string,string>{{"Primary","#008FCB"},{"Background",dark?"#101923":"#F4F8FB"},{"Surface",dark?"#182532":"#FFFFFF"},{"Text",dark?"#E5EFF7":"#19354B"},{"Muted",dark?"#A9BAC8":"#526D82"},{"Success","#C7ED67"}};
+   var palette=new Dictionary<string,string>{{"Primary","#008FCB"},{"Background",dark?"#101923":"#F4F8FB"},{"Surface",dark?"#182532":"#FFFFFF"},{"Text",dark?"#E5EFF7":"#19354B"},{"Muted",dark?"#A9BAC8":"#526D82"},{"Success","#C7ED67"},{"Warning","#F7CF72"},{"Error","#E36C67"},{"Button",dark?"#294257":"#E7F2F9"},{"ButtonBorder",dark?"#52718A":"#A3C5D9"},{"ButtonHover",dark?"#365B76":"#D2EAF7"}};
    string file=paletteDirectory==null?null:Path.Combine(paletteDirectory,dark?"Dark.json":"Light.json");
    if(file!=null&&File.Exists(file)){
     var configured=new JavaScriptSerializer().Deserialize<Dictionary<string,string>>(File.ReadAllText(file));
@@ -39,15 +39,18 @@ namespace DqtGit.App {
   }
   void ApplyRecursive(Control control,Dictionary<string,string> p){
    if(GetUseThemeColors(control)){
-    string role=GetThemeRole(control);string background=role=="Canvas"?"Background":role=="Primary"?"Primary":role=="Success"?"Success":"Surface";
+    string role=GetThemeRole(control);string background=role=="Canvas"?"Background":role=="Primary"?"Primary":role=="Success"?"Success":role=="Warning"?"Warning":role=="Error"?"Error":"Surface";
     control.BackColor=SystemInformation.HighContrast?SystemColors.Control:ColorTranslator.FromHtml(p[background]);
-    control.ForeColor=SystemInformation.HighContrast?SystemColors.ControlText:role=="Primary"?Color.White:role=="Success"?Color.FromArgb(25,53,75):ColorTranslator.FromHtml(p[role=="Muted"?"Muted":"Text"]);
+    control.ForeColor=SystemInformation.HighContrast?SystemColors.ControlText:role=="Primary"||role=="Error"?Color.White:role=="Success"||role=="Warning"?Color.FromArgb(25,53,75):ColorTranslator.FromHtml(p[role=="Muted"?"Muted":"Text"]);
    }
    var button=control as Button;
    if(button!=null&&GetUseThemeColors(control)&&!SystemInformation.HighContrast){
     button.FlatStyle=FlatStyle.Flat;
-    button.FlatAppearance.BorderSize=0;
-    button.FlatAppearance.MouseOverBackColor=GetThemeRole(control)=="Primary"?ColorTranslator.FromHtml(p["Primary"]):ColorTranslator.FromHtml(p["Background"]);
+    string role=GetThemeRole(control);
+    if(role=="Surface"||role=="Muted")button.BackColor=ColorTranslator.FromHtml(p["Button"]);
+    button.FlatAppearance.BorderSize=role=="Primary"?0:1;
+    button.FlatAppearance.BorderColor=ColorTranslator.FromHtml(p["ButtonBorder"]);
+    button.FlatAppearance.MouseOverBackColor=role=="Primary"?ColorTranslator.FromHtml(p["Primary"]):ColorTranslator.FromHtml(p["ButtonHover"]);
    }
    var strip=control as ToolStrip;if(strip!=null)foreach(ToolStripItem item in strip.Items)ApplyItem(item,control.BackColor,control.ForeColor);
    foreach(Control child in control.Controls)ApplyRecursive(child,p);

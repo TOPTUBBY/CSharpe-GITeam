@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Reshape the Delta desktop around a repository and branch toolbar, Changes/History sidebar, commit history detail with per-file colored patches, and a no-local-changes page with editor, Explorer and Gitea actions.
+- Give Fetch origin its own action and animate only the circular repository refresh while scanning; reserve the operation progress bar for Git commands and show their outcomes in a persistent colored banner.
+- Limit file-watcher status checks and preserve the selected diff during background refresh so active file reviews stay readable.
 - Highlight removed and added lines in Split diff, separate Git operation progress from diff preview, and debounce watcher refresh while editors keep writing.
 - Keep a visible Commit/Push result with View commit/details and add a What next? workflow guide.
 - Refresh the changed-file list from the verified discard result immediately; show operation activity while keeping the workspace readable.

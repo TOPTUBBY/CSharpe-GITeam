@@ -16,12 +16,12 @@ namespace DqtGit.App {
   public ThemeProvider Theme {get{return themeProvider;}}
   SettingsStore store;AppSettings settings;CredentialStore credentialStore;SessionCredential credential;GiteaClient api;
   GitRepository repository;CancellationTokenSource operation;bool busy,rendering,sessionReady,refreshing;volatile bool refreshNeeded;
-  System.Windows.Forms.Timer watcherTimer,refreshAnimationTimer;FileSystemWatcher watcher;int historyLimit=200,diffVersion,historyVersion,refreshAngle;
+  System.Windows.Forms.Timer watcherTimer,refreshAnimationTimer;FileSystemWatcher watcher;int historyLimit=200,diffVersion,historyVersion,refreshAngle,receiptVersion;
   List<CommitInfo> history=new List<CommitInfo>();readonly List<string> log=new List<string>();
   HashSet<string> recentlyDiscarded=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
   readonly Dictionary<Control,bool> operationControls=new Dictionary<Control,bool>();
   long lastWatchChangeTicks,lastRepositoryRefreshTicks;
-  string lastReceiptDetails,lastReceiptKind,lastCommitSha,repositoryWebUrl,historyFullText,historySha;
+  string lastReceiptDetails,lastReceiptKind,lastCommitSha,repositoryWebUrl,historyFullText,historySha,lastPreviewFingerprint;
   public string InitialRepository {get;set;}
   public MainForm(){InitializeComponent();}
   public void InitializeSession(SettingsStore settingsStore){
@@ -46,6 +46,7 @@ namespace DqtGit.App {
   }
   void SetStatus(string text){statusLabel.Text=text;Log(text);}
   void SetReceipt(string kind,string message,string details,string sha){
+   receiptVersion++;
    lastReceiptKind=kind;lastReceiptDetails=details;lastCommitSha=sha;
    string role=kind=="Error"?"Error":kind=="Warning"?"Warning":"Success";
    Theme.SetThemeRole(resultBanner,role);Theme.SetThemeRole(resultBannerLabel,role);Theme.SetThemeRole(resultDismissButton,role);
@@ -91,6 +92,7 @@ namespace DqtGit.App {
   void RequireAccount(){if(api==null)throw new InvalidOperationException("Sign in to Gitea first.");}
   async Task<bool> Work(string message,Func<Task> action,bool refresh){
    if(busy)return false;busy=true;operation=new CancellationTokenSource();
+   int previousReceipt=receiptVersion;
    if(repository!=null)repository.Cancellation=operation.Token;
    SetOperationControls(false);resultDetailsButton.Enabled=false;cancelButton.Enabled=true;cancelButton.Visible=true;operationStatusLabel.Text=message+"...";operationStatusLabel.Visible=true;activityProgress.Visible=true;SetStatus(message);
    bool success=false;
@@ -102,6 +104,7 @@ namespace DqtGit.App {
     busy=false;cancelButton.Enabled=false;cancelButton.Visible=false;activityProgress.Visible=false;operationStatusLabel.Visible=false;SetOperationControls(true);resultDetailsButton.Enabled=true;operation.Dispose();operation=null;
    }
    if(refresh&&repository!=null)try{await RefreshRepository(true,true);}catch(Exception ex){Error(ex);}
+   if(success&&previousReceipt==receiptVersion)SetReceipt("Success",message+" complete",message+" completed successfully.",null);
    return success;
   }
   void SetOperationControls(bool enabled){
@@ -271,7 +274,7 @@ namespace DqtGit.App {
    }catch(Exception ex){Error(ex);}
   }
   void ClearActiveRepository(){
-   if(watcher!=null){watcher.Dispose();watcher=null;}refreshNeeded=false;repository=null;repositoryWebUrl=null;ClearReceipt();
+   if(watcher!=null){watcher.Dispose();watcher=null;}refreshNeeded=false;repository=null;repositoryWebUrl=null;lastPreviewFingerprint=null;ClearReceipt();
    UpdateActiveTracking(null);
    rendering=true;
    try{
@@ -288,7 +291,15 @@ namespace DqtGit.App {
    for(int i=0;i<previous.Count;i++)if(previous[i].Path!=current[i].Path||previous[i].State!=current[i].State||previous[i].OriginalPath!=current[i].OriginalPath)return false;
    return true;
   }
-  internal static bool ShouldReloadPreview(string previous,string current,bool explicitRefresh){return explicitRefresh||!string.Equals(previous,current,StringComparison.Ordinal);}
+  internal static string PreviewFingerprint(string root,string path){
+   if(string.IsNullOrEmpty(root)||string.IsNullOrEmpty(path))return null;
+   try{var file=new FileInfo(Path.Combine(root,path));return file.Exists?file.Length+":"+file.LastWriteTimeUtc.Ticks:"missing";}
+   catch(IOException){return null;}catch(UnauthorizedAccessException){return null;}
+  }
+  internal static bool ShouldReloadPreview(string previous,string current,bool explicitRefresh,string displayedFingerprint,string currentFingerprint){
+   return explicitRefresh||!string.Equals(previous,current,StringComparison.Ordinal)||
+    current!=null&&displayedFingerprint!=null&&currentFingerprint!=null&&!string.Equals(displayedFingerprint,currentFingerprint,StringComparison.Ordinal);
+  }
   void UpdateEmptyState(){
    bool empty=repository!=null&&fileList.Items.Count==0;
    emptyState.Visible=empty;diffTabs.Visible=!empty;diffToolbar.Visible=!empty;
@@ -361,7 +372,8 @@ namespace DqtGit.App {
    UpdateEmptyState();
    // Background status checks leave an open preview intact. Explicit operations reload it.
    string current=SelectedFile==null?null:SelectedFile.Path;
-   if(ShouldReloadPreview(selected,current,reloadDiff)){var preview=ShowSelectedDiff();}
+   string fingerprint=current==null?null:PreviewFingerprint(repo.DirectoryPath,current);
+   if(ShouldReloadPreview(selected,current,reloadDiff,lastPreviewFingerprint,fingerprint)){var preview=ShowSelectedDiff();}
    Interlocked.Exchange(ref lastRepositoryRefreshTicks,DateTime.UtcNow.Ticks);
    }finally{refreshing=false;if(refreshAnimationTimer!=null)refreshAnimationTimer.Stop();refreshButton.Invalidate();if(repository==repo&&changesLabel.Text.EndsWith("  |  Checking changes...",StringComparison.Ordinal))changesLabel.Text=previousHeading;}
   }
@@ -378,8 +390,8 @@ namespace DqtGit.App {
   async void File_Changed(object sender,EventArgs e){if(!rendering&&!busy)try{await ShowSelectedDiff();}catch(Exception ex){Error(ex);}}
   ChangedFile SelectedFile {get{return fileList.SelectedItem as ChangedFile;}}
   async Task ShowSelectedDiff(){
-   var file=SelectedFile;var repo=repository;if(file==null||repo==null){diffVersion++;SetDiff("");if(oldImage.Image!=null){oldImage.Image.Dispose();oldImage.Image=null;}if(newImage.Image!=null){newImage.Image.Dispose();newImage.Image=null;}return;}
-   string path=file.Path;int version=++diffVersion;SetDiff("Loading diff for "+path+"...");
+   var file=SelectedFile;var repo=repository;if(file==null||repo==null){diffVersion++;lastPreviewFingerprint=null;SetDiff("");if(oldImage.Image!=null){oldImage.Image.Dispose();oldImage.Image=null;}if(newImage.Image!=null){newImage.Image.Dispose();newImage.Image=null;}return;}
+   string path=file.Path;int version=++diffVersion;lastPreviewFingerprint=PreviewFingerprint(repo.DirectoryPath,path);SetDiff("Loading diff for "+path+"...");
    try{
     await Task.Delay(120);
     if(version!=diffVersion||repository!=repo||SelectedFile==null||SelectedFile.Path!=path)return;
@@ -485,7 +497,16 @@ namespace DqtGit.App {
    }
    if(repository==repo)try{await RefreshRepository(false,true);}catch(Exception ex){Error(ex);}
   }
-  void RenderHistory(){historyList.Items.Clear();foreach(var item in history.Where(x=>(x.Subject+" "+x.Author+" "+x.Sha).IndexOf(historySearch.Text,StringComparison.OrdinalIgnoreCase)>=0))historyList.Items.Add(item);}
+  void RenderHistory(){
+   string selected=(historyList.SelectedItem as CommitInfo)==null?null:((CommitInfo)historyList.SelectedItem).Sha;
+   bool wasRendering=rendering;rendering=true;
+   try{
+    historyList.BeginUpdate();try{
+     historyList.Items.Clear();foreach(var item in history.Where(x=>(x.Subject+" "+x.Author+" "+x.Sha).IndexOf(historySearch.Text,StringComparison.OrdinalIgnoreCase)>=0))historyList.Items.Add(item);
+     if(selected!=null)foreach(CommitInfo item in historyList.Items)if(item.Sha==selected){historyList.SelectedItem=item;break;}
+    }finally{historyList.EndUpdate();}
+   }finally{rendering=wasRendering;}
+  }
   void HistorySearch_Changed(object sender,EventArgs e){if(!rendering)RenderHistory();}
   void SetHistoryContent(string text){
    string normalized=(text??"").Replace("\r\n","\n");if(normalized.Length>256*1024)normalized=normalized.Substring(0,256*1024)+"\n[Preview truncated.]";

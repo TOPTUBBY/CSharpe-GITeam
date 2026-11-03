@@ -67,6 +67,15 @@ namespace DqtGit.Tests {
     Program.True(banner!=null&&message.Text.Contains("abc1234")&&banner.Controls.Find("resultDetailsButton",true).Length==1,"Successful operation banner is not available");
     Program.True(form.Controls.Find("guideButton",true).Length==1,"Workflow guide is missing");
    }});
+   Program.Test("completed operations replace stale receipts with a visible result",()=>{using(var form=new MainForm()){
+    var work=typeof(MainForm).GetMethod("Work",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance);
+    Func<System.Threading.Tasks.Task> action=()=>System.Threading.Tasks.Task.FromResult(0);
+    ((System.Threading.Tasks.Task<bool>)work.Invoke(form,new object[]{"Staging file",action,false})).GetAwaiter().GetResult();
+    var banner=(Label)form.Controls.Find("resultBannerLabel",true)[0];
+    Program.True(banner.Text.Contains("Staging file")&&banner.Text.Contains("complete"),"First operation has no success result");
+    ((System.Threading.Tasks.Task<bool>)work.Invoke(form,new object[]{"Unstaging file",action,false})).GetAwaiter().GetResult();
+    Program.True(banner.Text.Contains("Unstaging file"),"Old success result stayed visible after another operation");
+   }});
    Program.Test("auto refresh waits for quiet and does not redraw unchanged file list",()=>{
     long now=DateTime.UtcNow.Ticks;
     var due=typeof(MainForm).GetMethod("AutoRefreshDue",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Static);
@@ -79,9 +88,39 @@ namespace DqtGit.Tests {
     Program.True((bool)same.Invoke(null,new object[]{a,b}),"Identical status redraws file list");
     b[0].State="M ";Program.True(!(bool)same.Invoke(null,new object[]{a,b}),"Status change was ignored");
     var preview=typeof(MainForm).GetMethod("ShouldReloadPreview",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Static);
-    Program.True(!(bool)preview.Invoke(null,new object[]{"Configuration/CAPL/CSV.can","Configuration/CAPL/CSV.can",false}),"Background refresh restarts selected diff");
-    Program.True((bool)preview.Invoke(null,new object[]{"Configuration/CAPL/CSV.can","Configuration/CAPL/CSV.can",true}),"Manual refresh does not update diff");
+    Program.True(!(bool)preview.Invoke(null,new object[]{"Configuration/CAPL/CSV.can","Configuration/CAPL/CSV.can",false,"same","same"}),"Background refresh restarts selected diff");
+    Program.True((bool)preview.Invoke(null,new object[]{"Configuration/CAPL/CSV.can","Configuration/CAPL/CSV.can",true,"same","same"}),"Manual refresh does not update diff");
    });
+   Program.Test("background status refresh updates a changed selected preview only after it settles",()=>{
+    string root=System.IO.Path.Combine(System.IO.Path.GetTempPath(),"dqt-preview-"+Guid.NewGuid().ToString("N"));
+    System.IO.Directory.CreateDirectory(root);
+    try{
+     string path=System.IO.Path.Combine(root,"CSV.can");System.IO.File.WriteAllText(path,"before");
+     var stamp=typeof(MainForm).GetMethod("PreviewFingerprint",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Static);
+     var preview=typeof(MainForm).GetMethod("ShouldReloadPreview",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Static);
+     string before=(string)stamp.Invoke(null,new object[]{root,"CSV.can"});
+     Program.True(!(bool)preview.Invoke(null,new object[]{"CSV.can","CSV.can",false,before,before}),"Unchanged file restarts diff");
+     System.IO.File.WriteAllText(path,"after and longer");
+     string after=(string)stamp.Invoke(null,new object[]{root,"CSV.can"});
+     Program.True((bool)preview.Invoke(null,new object[]{"CSV.can","CSV.can",false,before,after}),"Changed selected file keeps stale diff");
+     Program.True(!(bool)preview.Invoke(null,new object[]{"CSV.can","CSV.can",false,after,after}),"Unrelated change restarts diff");
+    }finally{System.IO.File.Delete(System.IO.Path.Combine(root,"CSV.can"));System.IO.Directory.Delete(root);}
+   });
+   Program.Test("history refresh keeps selected commit and its current file diff",()=>{using(var form=new MainForm()){
+    var field=typeof(MainForm).GetField("history",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance);
+    var entries=new System.Collections.Generic.List<DqtGit.Core.CommitInfo>{
+     new DqtGit.Core.CommitInfo{Sha=new string('a',40),Subject="first",Author="tester"},
+     new DqtGit.Core.CommitInfo{Sha=new string('b',40),Subject="second",Author="tester"}};
+    field.SetValue(form,entries);
+    var render=typeof(MainForm).GetMethod("RenderHistory",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance);
+    var list=(ListBox)form.Controls.Find("historyList",true)[0];
+    render.Invoke(form,null);list.SelectedIndex=1;
+    var detail=(RichTextBox)form.Controls.Find("historyBox",true)[0];detail.Text="diff being read";
+    field.SetValue(form,new System.Collections.Generic.List<DqtGit.Core.CommitInfo>{entries[0],new DqtGit.Core.CommitInfo{Sha=entries[1].Sha,Subject=entries[1].Subject,Author="tester"}});
+    render.Invoke(form,null);
+    Program.Equal(entries[1].Sha,((DqtGit.Core.CommitInfo)list.SelectedItem).Sha);
+    Program.Equal("diff being read",detail.Text);
+   }});
    Program.Test("history shows commit metadata, files and colored patch",()=>{using(var form=new MainForm()){
     var sidebar=form.Controls.Find("sidebarHistoryTab",true)[0] as TabPage;
     var detail=form.Controls.Find("historyDetailSplit",true)[0] as SplitContainer;

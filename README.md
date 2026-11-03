@@ -46,7 +46,7 @@ Native Windows Git/Gitea client for engineering repositories, with Delta-inspire
 5. Set local author name/email using Git actions → Set Git identity before the first commit.
 6. Select files, enter a summary, commit and inspect before pushing.
 
-The development GitHub repository is separate from the Gitea server used by the app. A complete package includes Git/LFS; an application-only package requires an installed Git or a Git path selected in Settings. Portable packaging does not bypass IT software policy.
+The development GitHub repository is separate from the Gitea server used by the app. A complete package includes Git/LFS; an application-only package requires an installed Git or a Git path selected in Settings. Optional managed Git updates require a signed Git feed configured by the release maintainer. A custom Git path takes precedence and disables managed Git update prompts. Portable packaging does not bypass IT software policy.
 
 ## Build and Designer
 
@@ -76,6 +76,7 @@ Open the solution, select a configuration, right-click a Form → View Designer.
 | recovery/ | Supported discard recovery copies |
 | Themes/ | Editable palettes |
 | tools/git/ | Packaged Git/LFS distribution |
+| tools/git/ under the data folder | Independently updated per-user Git, if accepted |
 
 A custom settings folder can be selected with --data-dir followed by an absolute folder path. Do not put credentials in remote/feed URLs, source, process arguments or Git configuration. HTTP sign-in requires explicit acknowledgement for that server; HTTPS certificate validation remains enabled.
 

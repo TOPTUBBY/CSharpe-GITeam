@@ -9,6 +9,17 @@ namespace DqtGit.Tests {
    Program.Test("all owned forms construct without server or configuration",()=>{foreach(Type type in new[]{typeof(MainForm),typeof(InputDialog),typeof(LoginForm),typeof(SettingsForm),typeof(RepositoryDialog),typeof(ActionDialog),typeof(UpdateForm),typeof(PatchForm)})using(var form=(Form)Activator.CreateInstance(type)){Program.True(form.Controls.Count>0,"Empty designer surface: "+type.Name);}});
    Program.Test("theme respects designer color override and never moves controls",()=>{using(var form=new Form())using(var themed=new Panel())using(var manual=new Button()){form.Controls.Add(themed);form.Controls.Add(manual);manual.BackColor=Color.Magenta;manual.ForeColor=Color.Yellow;manual.Location=new Point(31,47);manual.Size=new Size(123,41);var provider=new ThemeProvider();provider.SetUseThemeColors(manual,false);provider.Apply(form,"Dark",null);Program.Equal(Color.Magenta,manual.BackColor);Program.Equal(Color.Yellow,manual.ForeColor);Program.Equal(new Point(31,47),manual.Location);Program.Equal(new Size(123,41),manual.Size);Program.True(themed.BackColor.GetBrightness()<0.3,"Dark theme not applied");provider.Apply(form,"Light",null);Program.True(themed.BackColor.GetBrightness()>0.8,"Light theme not applied");Program.Equal(Color.Magenta,manual.BackColor);}});
    Program.Test("main form design-time constructor needs no Git or network",()=>{using(var form=new MainForm()){Program.True(form.Controls.Count>0,"Designer did not create a usable form");}});
+   Program.Test("main layout exposes repository search and operation progress",()=>{using(var form=new MainForm()){
+    var search=form.Controls.Find("repositorySearch",true)[0] as TextBox;
+    var label=form.Controls.Find("repositorySearchLabel",true)[0] as Label;
+    Program.True(search!=null&&label!=null&&label.Text.Contains("Search"),"Repository filter has no visible label");
+    var status=form.Controls.Find("statusStrip",true)[0] as StatusStrip;
+    var progress=status.Items["activityProgress"] as ToolStripProgressBar;
+    Program.True(progress!=null&&progress.Style==ProgressBarStyle.Marquee&&!progress.Visible,"Activity indicator must begin hidden");
+    Program.True(form.MinimumSize.Width<1024,"Window cannot fit a 1024 pixel wide screen");
+    var buttons=form.Controls.Find("diffToolbar",true)[0] as FlowLayoutPanel;
+    foreach(Control button in buttons.Controls)Program.True(button.Height>=32,"Diff action is clipped vertically: "+button.Name);
+   }});
   }
  }
 }

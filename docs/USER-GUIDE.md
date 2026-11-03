@@ -23,6 +23,8 @@ Local diff/commit/history/branch ไม่ต้อง sign in หรือม�
 
 ข้อมูลส่วนบุคคลอยู่ที่ `%LOCALAPPDATA%\DQT\GitManager` โดย default หรือระบุ `--data-dir <absolute-folder>` เมื่อเปิด exe ไม่ใส่ credentials ใน repository, URL หรือ command line
 
+แพ็กเกจแบบเต็มมี Git Portable อยู่แล้ว ช่อง **Git executable** เว้นว่างเพื่อใช้ Git ที่แนบมา หากผู้ดูแลกำหนด **Signed Git update feed** และ public key โปรแกรมจะตรวจเวอร์ชัน Git ตอนเปิด และให้เลือก Update, Remind later หรือ Skip ก่อนติดตั้ง Git ใหม่ในโฟลเดอร์ข้อมูลผู้ใช้ หากระบุ path ของ Git เอง โปรแกรมจะใช้ path นั้นและไม่แจ้งอัปเดต Git ที่จัดการโดยโปรแกรม
+
 Sign out ล้าง session/token ที่บันทึกในเครื่อง หากต้องการ revoke token บน server ให้เข้า Gitea Settings → Applications แล้วลบ token ของ DQT device นั้น (native revoke UI ยังอยู่ในรายการพัฒนาต่อ)
 
 ## GUI สำหรับผู้ debug

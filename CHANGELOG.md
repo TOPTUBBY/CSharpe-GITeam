@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Refresh the changed-file list from the verified discard result immediately; show operation activity while keeping the workspace readable.
+- Label repository search, allow compact/scrollable views on smaller screens, enlarge action buttons, and soften dark theme button borders.
+- Add optional independently signed portable Git updates with per-user installation and rollback; a custom Git path always takes precedence.
 - Discard now applies to checked files together, saves worktree/index recovery copies before changing them, and reports files that change again; staged additions and empty repositories are handled.
 - Avoid repeated history loading on filesystem watcher refresh, bound diff rendering, and enlarge the toolbar/sidebar controls for readable layout.
 - Replace console-encoded stdin writers with a private byte pipe so Git input is not prefixed with a BOM on UTF-8 Windows systems.

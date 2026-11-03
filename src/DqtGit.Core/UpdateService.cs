@@ -65,7 +65,7 @@ namespace DqtGit.Core {
   }
   public static async Task DownloadAsync(UpdateManifest manifest,string destination,CancellationToken cancellation){
    ValidateUrl(manifest.PackageUrl);Directory.CreateDirectory(Path.GetDirectoryName(destination));
-   using(var client=new HttpClient(new HttpClientHandler{AllowAutoRedirect=false}){Timeout=TimeSpan.FromSeconds(30)})
+   using(var client=new HttpClient(new HttpClientHandler{AllowAutoRedirect=false}){Timeout=TimeSpan.FromMinutes(5)})
    using(var response=await client.GetAsync(manifest.PackageUrl,HttpCompletionOption.ResponseHeadersRead,cancellation).ConfigureAwait(false)){
     response.EnsureSuccessStatusCode();
     using(var source=await response.Content.ReadAsStreamAsync().ConfigureAwait(false))

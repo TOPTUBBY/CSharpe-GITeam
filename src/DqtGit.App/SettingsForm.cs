@@ -10,7 +10,7 @@ namespace DqtGit.App {
   public SettingsForm(){InitializeComponent();themeBox.SelectedIndex=0;}
   public void SetSettings(AppSettings settings){
    Value=new JavaScriptSerializer().Deserialize<AppSettings>(new JavaScriptSerializer().Serialize(settings));
-   themeBox.SelectedItem=Value.Theme;serverBox.Text=Value.ServerUrl;gitBox.Text=Value.GitPath;editorBox.Text=Value.EditorPath;feedBox.Text=Value.UpdateFeed;keyBox.Text=Value.UpdatePublicKey;
+   themeBox.SelectedItem=Value.Theme;serverBox.Text=Value.ServerUrl;gitBox.Text=Value.GitPath;gitFeedBox.Text=Value.GitUpdateFeed;editorBox.Text=Value.EditorPath;feedBox.Text=Value.UpdateFeed;keyBox.Text=Value.UpdatePublicKey;
   }
   void Browse(TextBox target){using(var dialog=new OpenFileDialog{Filter="Executable (*.exe)|*.exe"})if(dialog.ShowDialog(this)==DialogResult.OK)target.Text=dialog.FileName;}
   void GitBrowse_Click(object sender,EventArgs e){Browse(gitBox);}
@@ -19,7 +19,7 @@ namespace DqtGit.App {
    try{
     if(!string.IsNullOrWhiteSpace(serverBox.Text))GiteaClient.ValidateServer(serverBox.Text);
     if(!string.IsNullOrWhiteSpace(gitBox.Text)&&!File.Exists(gitBox.Text))throw new InvalidOperationException("Git executable does not exist.");
-    Value=Value??new AppSettings();Value.Theme=Convert.ToString(themeBox.SelectedItem);Value.ServerUrl=serverBox.Text.Trim();Value.GitPath=gitBox.Text.Trim();Value.EditorPath=editorBox.Text.Trim();Value.UpdateFeed=feedBox.Text.Trim();Value.UpdatePublicKey=keyBox.Text.Trim();
+    Value=Value??new AppSettings();Value.Theme=Convert.ToString(themeBox.SelectedItem);Value.ServerUrl=serverBox.Text.Trim();Value.GitPath=gitBox.Text.Trim();Value.GitUpdateFeed=gitFeedBox.Text.Trim();Value.EditorPath=editorBox.Text.Trim();Value.UpdateFeed=feedBox.Text.Trim();Value.UpdatePublicKey=keyBox.Text.Trim();
     DialogResult=DialogResult.OK;Close();
    }catch(Exception ex){MessageBox.Show(this,ex.Message,"Settings",MessageBoxButtons.OK,MessageBoxIcon.Warning);}
   }

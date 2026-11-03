@@ -6,7 +6,7 @@ using System.Security.Cryptography;
 using System.Web.Script.Serialization;
 namespace DqtGit.Core {
  public sealed class AppSettings {
-  public string Theme="System";public string GitPath="";public string ServerUrl="";public string EditorPath="";public string UpdateFeed="";public string UpdatePublicKey="";public string SkippedVersion="";public string SnoozeUntilUtc="";public string LastRepository="";
+  public string Theme="System";public string GitPath="";public string GitUpdateFeed="";public string GitSkippedVersion="";public string GitSnoozeUntilUtc="";public string ServerUrl="";public string EditorPath="";public string UpdateFeed="";public string UpdatePublicKey="";public string SkippedVersion="";public string SnoozeUntilUtc="";public string LastRepository="";
   public List<string> Repositories=new List<string>();
   public List<string> TrustedRepositories=new List<string>();
   public void RemoveSavedRepository(string path){

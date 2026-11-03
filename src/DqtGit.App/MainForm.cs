@@ -19,10 +19,12 @@ namespace DqtGit.App {
   System.Windows.Forms.Timer watcherTimer;FileSystemWatcher watcher;int historyLimit=200,diffVersion;
   List<CommitInfo> history=new List<CommitInfo>();readonly List<string> log=new List<string>();
   HashSet<string> recentlyDiscarded=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+  readonly Dictionary<Control,bool> operationControls=new Dictionary<Control,bool>();
   public string InitialRepository {get;set;}
   public MainForm(){InitializeComponent();}
   public void InitializeSession(SettingsStore settingsStore){
    store=settingsStore;settings=store.Load();credentialStore=new CredentialStore(store.Root);
+   try{PortableGitInstaller.Recover(store.Root);}catch(Exception ex){Log("Portable Git recovery unavailable: "+ex.Message);}
    try{credential=credentialStore.Load();if(credential!=null){api=new GiteaClient(credential);accountButton.Text=credential.Username+" (saved)";}}
    catch(Exception ex){Log("Saved sign-in unavailable: "+ex.Message);}
    Theme.Apply(this,settings.Theme,PaletteDirectory);
@@ -30,7 +32,11 @@ namespace DqtGit.App {
    SystemEvents.UserPreferenceChanged+=PreferenceChanged;sessionReady=true;RenderRepositoryList();
   }
   string PaletteDirectory {get{return Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"Themes");}}
-  string GitPath {get{return string.IsNullOrWhiteSpace(settings.GitPath)?null:settings.GitPath;}}
+  string GitPath {get{
+   if(!string.IsNullOrWhiteSpace(settings.GitPath))return settings.GitPath;
+   string managed=PortableGitInstaller.Executable(store.Root);
+   return File.Exists(managed)?managed:null;
+  }}
   void Log(string text){
    text=GitException.Redact(text);if(credential!=null&&!string.IsNullOrEmpty(credential.Secret))text=text.Replace(credential.Secret,"[redacted]");
    log.Add(DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss")+"  "+text);if(log.Count>300)log.RemoveAt(0);
@@ -40,6 +46,12 @@ namespace DqtGit.App {
   bool Confirm(string text){return MessageBox.Show(this,text,"Confirm Git operation",MessageBoxButtons.YesNo,MessageBoxIcon.Question)==DialogResult.Yes;}
   DialogResult ShowView(Form form){
    var themed=form as IThemedView;if(themed!=null)themed.Theme.Apply(form,settings==null?"System":settings.Theme,PaletteDirectory);
+   // Modal Designer forms retain their editable coordinates; on smaller screens
+   // scrolling keeps their action buttons reachable instead of clipping them.
+   var area=Screen.FromControl(this).WorkingArea;
+   form.AutoScroll=true;
+   form.MinimumSize=Size.Empty;
+   form.Size=new Size(Math.Min(form.Width,area.Width-24),Math.Min(form.Height,area.Height-24));
    return form.ShowDialog(this);
   }
   string Prompt(string title,string prompt,string initial){
@@ -50,24 +62,80 @@ namespace DqtGit.App {
   async Task<bool> Work(string message,Func<Task> action,bool refresh){
    if(busy)return false;busy=true;operation=new CancellationTokenSource();
    if(repository!=null)repository.Cancellation=operation.Token;
-   workspaceSplit.Enabled=false;toolbar.Enabled=false;mainMenu.Enabled=false;accountButton.Enabled=false;cancelButton.Enabled=true;SetStatus(message);
+   SetOperationControls(false);cancelButton.Enabled=true;activityProgress.Visible=true;SetStatus(message);
    bool success=false;
    try{await action();success=true;SetStatus(message+" — done");}
    catch(OperationCanceledException){SetStatus("Operation cancelled. Refresh to inspect repository state.");}
    catch(Exception ex){Error(ex);}
    finally{
     if(repository!=null)repository.Cancellation=CancellationToken.None;
-    busy=false;cancelButton.Enabled=false;workspaceSplit.Enabled=true;toolbar.Enabled=true;mainMenu.Enabled=true;accountButton.Enabled=true;operation.Dispose();operation=null;
+    busy=false;cancelButton.Enabled=false;activityProgress.Visible=false;SetOperationControls(true);operation.Dispose();operation=null;
    }
    if(refresh&&repository!=null)try{await RefreshRepository();}catch(Exception ex){Error(ex);}
    return success;
+  }
+  void SetOperationControls(bool enabled){
+   Control[] controls={branchBox,fetchButton,pullButton,pushButton,refreshButton,actionsButton,
+    addButton,newButton,cloneButton,locateButton,removeButton,selectAllButton,selectNoneButton,
+    openFileButton,partialButton,stageButton,unstageButton,discardButton,commitButton,
+    moreHistoryButton,compareButton,historyActionButton,loadPullsButton,createPullButton,
+    checkoutPullButton,openPullButton,loadReleasesButton,createReleaseButton,openReleaseButton,accountButton};
+   foreach(Control control in controls){
+    if(!enabled){operationControls[control]=control.Enabled;control.Enabled=false;}
+    else{bool wasEnabled;if(operationControls.TryGetValue(control,out wasEnabled))control.Enabled=wasEnabled;}
+   }
+   if(enabled)operationControls.Clear();
+   mainMenu.Enabled=enabled;
   }
   async void MainForm_Shown(object sender,EventArgs e){
    if(!sessionReady)return;
    string path=InitialRepository??settings.LastRepository;
    if(!string.IsNullOrWhiteSpace(path)&&Directory.Exists(path))await OpenRepository(path);
    else if(!string.IsNullOrWhiteSpace(path)){SetStatus("Saved repository folder is missing. Select it and use Locate... or Remove.");SelectSavedRepository(path);}
+   await CheckPortableGitUpdates();
    CheckUpdates(false);
+  }
+  async Task CheckPortableGitUpdates(){
+   if(!string.IsNullOrWhiteSpace(settings.GitPath)||string.IsNullOrWhiteSpace(settings.GitUpdateFeed)||string.IsNullOrWhiteSpace(settings.UpdatePublicKey))return;
+   try{
+    activityProgress.Visible=true;statusLabel.Text="Checking portable Git updates...";
+    var update=await UpdateService.CheckAsync(settings.GitUpdateFeed,settings.UpdatePublicKey);
+    string current=await Task.Run(()=>{
+     var runner=new GitRunner(GitPath);
+     string output=runner.Run(Environment.CurrentDirectory,new[]{"--version"},null,CancellationToken.None).Output;
+     var match=System.Text.RegularExpressions.Regex.Match(output,@"\d+\.\d+\.\d+");
+     if(!match.Success)throw new InvalidDataException("Cannot read the installed Git version.");
+     return match.Value;
+    });
+    if(UpdateService.CompareVersions(update.Manifest.Version,current)<=0||settings.GitSkippedVersion==update.Manifest.Version)return;
+    DateTime snooze;
+    if(DateTime.TryParse(settings.GitSnoozeUntilUtc,out snooze)&&snooze.ToUniversalTime()>DateTime.UtcNow)return;
+    using(var dialog=new UpdateForm()){
+     dialog.SetPortableGitUpdate(current,update.Manifest);
+     var answer=ShowView(dialog);
+     if(answer==DialogResult.No){settings.GitSnoozeUntilUtc=DateTime.UtcNow.AddHours(dialog.ReminderHours).ToString("o");store.Save(settings);}
+     else if(answer==DialogResult.Ignore){settings.GitSkippedVersion=update.Manifest.Version;store.Save(settings);}
+     else if(answer==DialogResult.Yes){
+      string currentRepository=repository==null?null:repository.DirectoryPath;
+      bool installed=await Work("Updating portable Git",async()=>{
+       string folder=Path.Combine(store.Root,"updates",Guid.NewGuid().ToString("N"));
+       Directory.CreateDirectory(folder);
+       string archive=Path.Combine(folder,"git.zip");
+       try{
+        await UpdateService.DownloadAsync(update.Manifest,archive,operation.Token);
+        await Task.Run(()=>PortableGitInstaller.Install(archive,store.Root,update.Manifest.Version,exe=>{
+         string output=new GitRunner(exe).Run(Environment.CurrentDirectory,new[]{"--version"},null,CancellationToken.None).Output;
+         return System.Text.RegularExpressions.Regex.IsMatch(output,@"\b"+System.Text.RegularExpressions.Regex.Escape(update.Manifest.Version)+@"(?:\.|\b)");
+        }));
+       }finally{if(File.Exists(archive))File.Delete(archive);if(Directory.Exists(folder))Directory.Delete(folder);}
+      },false);
+      if(installed){SetStatus("Portable Git updated to "+update.Manifest.Version);
+       if(currentRepository!=null)await OpenRepository(currentRepository);
+      }
+     }
+    }
+   }catch(Exception ex){Log("Portable Git update check failed: "+ex.Message);}
+   finally{if(!busy)activityProgress.Visible=false;}
   }
   void MainForm_Closing(object sender,FormClosingEventArgs e){
    if(busy){e.Cancel=true;statusLabel.Text="Cancel the current operation before closing.";return;}
@@ -150,6 +218,8 @@ namespace DqtGit.App {
    if(repository==null)return;
    if(refreshing){refreshNeeded=true;return;}
    refreshing=true;var repo=repository;
+   bool showActivity=!activityProgress.Visible;
+   if(showActivity){activityProgress.Visible=true;statusLabel.Text="Refreshing repository...";}
    try{
    var snapshot=await Task.Run(()=>{
     var files=repo.Status();string branch=repo.CurrentBranch;var branches=repo.Branches();var commits=includeHistory?repo.History(historyLimit):null;
@@ -177,8 +247,9 @@ namespace DqtGit.App {
    }
    commitButton.Enabled=!snapshot.Files.Any(x=>x.IsConflict);
    if(snapshot.Origin!=null)remoteNameBox.Text=RemoteName(snapshot.Origin);else remoteNameBox.Clear();
+   // The file list is already current; diff generation can continue independently.
    await ShowSelectedDiff();
-   }finally{refreshing=false;}
+   }finally{refreshing=false;if(showActivity&&!busy)activityProgress.Visible=false;}
   }
   string RemoteName(string origin){
    Uri uri;if(Uri.TryCreate(origin,UriKind.Absolute,out uri)&&(uri.Scheme=="http"||uri.Scheme=="https")){var parts=uri.AbsolutePath.Trim('/').Split('/');if(parts.Length>=2)return parts[parts.Length-2]+"/"+parts[parts.Length-1].Replace(".git","");}
@@ -193,7 +264,7 @@ namespace DqtGit.App {
   async void File_Changed(object sender,EventArgs e){if(!rendering&&!busy)try{await ShowSelectedDiff();}catch(Exception ex){Error(ex);}}
   ChangedFile SelectedFile {get{return fileList.SelectedItem as ChangedFile;}}
   async Task ShowSelectedDiff(){
-   var file=SelectedFile;var repo=repository;if(file==null||repo==null){SetDiff("");return;}
+   var file=SelectedFile;var repo=repository;if(file==null||repo==null){diffVersion++;SetDiff("");if(oldImage.Image!=null){oldImage.Image.Dispose();oldImage.Image=null;}if(newImage.Image!=null){newImage.Image.Dispose();newImage.Image=null;}return;}
    string path=file.Path;int version=++diffVersion;SetDiff("Loading diff for "+path+"...");
    try{
     await Task.Delay(120);
@@ -271,13 +342,22 @@ namespace DqtGit.App {
    if(paths.Length>10)shown+="\n... and "+(paths.Length-10)+" more";
    if(!Confirm("Discard changes in "+paths.Length+" file(s)?\n\n"+shown+"\n\nRecovery copies are saved before any file is replaced or removed."))return;
    var repo=repository;DiscardResult result=null;
-   bool succeeded=await Work("Discarding "+paths.Length+" file(s) with recovery",()=>Task.Run(()=>{result=repo.DiscardWithRecovery(paths,Path.Combine(store.Root,"recovery",DateTime.UtcNow.ToString("yyyyMMdd-HHmmss")+"-"+Guid.NewGuid().ToString("N")));}),true);
+   bool succeeded=await Work("Discarding "+paths.Length+" file(s) with recovery",()=>Task.Run(()=>{result=repo.DiscardWithRecovery(paths,Path.Combine(store.Root,"recovery",DateTime.UtcNow.ToString("yyyyMMdd-HHmmss")+"-"+Guid.NewGuid().ToString("N")));}),false);
    if(succeeded&&result!=null){
     Log("Recovery copy: "+result.RecoveryDirectory);
     recentlyDiscarded=new HashSet<string>(paths,StringComparer.OrdinalIgnoreCase);
+    // Show the operation's verified status immediately, while the full refresh runs.
+    var remaining=new HashSet<string>(result.RemainingPaths,StringComparer.OrdinalIgnoreCase);
+    rendering=true;
+    try{
+     for(int i=fileList.Items.Count-1;i>=0;i--){var changed=fileList.Items[i] as ChangedFile;if(changed!=null&&paths.Contains(changed.Path,StringComparer.OrdinalIgnoreCase)&&!remaining.Contains(changed.Path))fileList.Items.RemoveAt(i);}
+     changesLabel.Text=fileList.Items.Count+" changed files";
+     if(fileList.Items.Count==0){diffVersion++;SetDiff("");}
+    }finally{rendering=false;}
     if(result.RemainingPaths.Count>0)SetStatus(result.RemainingPaths.Count+" file(s) remain changed after discard. Another program may be writing them; recovery: "+result.RecoveryDirectory);
     else SetStatus("Discarded "+paths.Length+" file(s). Recovery: "+result.RecoveryDirectory);
    }
+   if(repository==repo)try{await RefreshRepository(false);}catch(Exception ex){Error(ex);}
   }
   void RenderHistory(){historyList.Items.Clear();foreach(var item in history.Where(x=>(x.Subject+" "+x.Author+" "+x.Sha).IndexOf(historySearch.Text,StringComparison.OrdinalIgnoreCase)>=0))historyList.Items.Add(item);}
   void HistorySearch_Changed(object sender,EventArgs e){if(!rendering)RenderHistory();}
@@ -461,6 +541,7 @@ namespace DqtGit.App {
    try{
     if(!sessionReady||busy)return;
     if(string.IsNullOrWhiteSpace(settings.UpdateFeed)||string.IsNullOrWhiteSpace(settings.UpdatePublicKey)){if(manual)MessageBox.Show(this,"Update feed is not configured. Set a signed feed URL and trusted public key in Settings, or use a manual package.","Updates");return;}
+    activityProgress.Visible=true;statusLabel.Text="Checking for updates...";
     var update=await UpdateService.CheckAsync(settings.UpdateFeed,settings.UpdatePublicKey);
     if(UpdateService.CompareVersions(update.Manifest.Version,UpdateService.CurrentVersion)<=0){if(manual)MessageBox.Show(this,"You have the current configured version.");return;}
     if(!manual&&!UpdateService.ShouldNotify(settings,update.Manifest.Version,DateTime.UtcNow))return;
@@ -472,6 +553,7 @@ namespace DqtGit.App {
      else if(answer==DialogResult.Yes)await InstallUpdate(update);
     }
    }catch(Exception ex){Log("Update check failed: "+ex.Message);if(manual)Error(ex);}
+   finally{if(!busy)activityProgress.Visible=false;}
   }
   async Task InstallUpdate(UpdateCheck update){
    if(!UpdateService.AutomaticInstallationEnabled)throw new InvalidOperationException("Automatic installation is disabled in this preview. Use the manual package.");

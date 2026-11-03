@@ -1,0 +1,33 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
+using System.Windows.Forms;
+using DqtGit.Core;
+namespace DqtGit.App {
+ public partial class CloneRepositoryDialog:Form,IThemedView {
+  GiteaRepository[] repositories=new GiteaRepository[0];
+  public ThemeProvider Theme {get{return themeProvider;}}
+  public Func<Task<GiteaRepository[]>> LoadRepositories {get;set;}
+  public string RemoteUrl {get{return urlBox.Text.Trim();}}
+  public string TargetPath {get{return Path.Combine(pathBox.Text.Trim(),RemoteFolderName(RemoteUrl));}}
+  public CloneRepositoryDialog(){InitializeComponent();}
+  public static string RemoteFolderName(string url){
+   GitRepository.ValidateRemote(url);Uri uri;
+   string value=Uri.TryCreate(url,UriKind.Absolute,out uri)&&(uri.Scheme=="http"||uri.Scheme=="https")?uri.AbsolutePath:url;
+   value=value.TrimEnd('/','\\');string name=value.Substring(Math.Max(value.LastIndexOf('/'),value.LastIndexOf(':'))+1);
+   if(name.EndsWith(".git",StringComparison.OrdinalIgnoreCase))name=name.Substring(0,name.Length-4);
+   if(name.Length==0||name=="."||name==".."||name.EndsWith(".")||name.IndexOfAny(Path.GetInvalidFileNameChars())>=0||name.IndexOfAny(new[]{'/', '\\', ':'})>=0)throw new ArgumentException("Remote URL has no valid repository name.");
+   return name;
+  }
+  void Browse_Click(object sender,EventArgs e){using(var folder=new FolderBrowserDialog{Description="Choose the parent folder for the clone",ShowNewFolderButton=true})if(folder.ShowDialog(this)==DialogResult.OK)pathBox.Text=folder.SelectedPath;}
+  async void Load_Click(object sender,EventArgs e){
+   if(LoadRepositories==null){MessageBox.Show(this,"Sign in to Gitea first, or enter a URL.","Clone",MessageBoxButtons.OK,MessageBoxIcon.Information);return;}
+   try{loadButton.Enabled=false;repositories=await LoadRepositories();Filter_Changed(sender,e);}catch(Exception ex){MessageBox.Show(this,ex.Message,"Gitea",MessageBoxButtons.OK,MessageBoxIcon.Warning);}finally{loadButton.Enabled=true;}
+  }
+  void Filter_Changed(object sender,EventArgs e){string filter=filterBox.Text.Trim();remoteList.BeginUpdate();try{remoteList.Items.Clear();foreach(var r in repositories.Where(x=>(x.full_name??"").IndexOf(filter,StringComparison.OrdinalIgnoreCase)>=0))remoteList.Items.Add(r);}finally{remoteList.EndUpdate();}}
+  void Remote_Changed(object sender,EventArgs e){var selected=remoteList.SelectedItem as GiteaRepository;if(selected!=null)urlBox.Text=selected.clone_url;}
+  void Url_Changed(object sender,EventArgs e){try{targetLabel.Text="Will create: "+TargetPath;}catch{targetLabel.Text="Enter a remote URL and local parent folder.";}}
+  void Ok_Click(object sender,EventArgs e){try{string path=TargetPath;if(!Directory.Exists(pathBox.Text.Trim()))throw new DirectoryNotFoundException("Choose an existing local parent folder.");if(Directory.Exists(path)||File.Exists(path))throw new IOException("Destination already exists: "+path);DialogResult=DialogResult.OK;Close();}catch(Exception ex){MessageBox.Show(this,ex.Message,"Clone",MessageBoxButtons.OK,MessageBoxIcon.Warning);}}
+ }
+}

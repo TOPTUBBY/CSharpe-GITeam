@@ -105,7 +105,7 @@ namespace DqtGit.App {
    return success;
   }
   void SetOperationControls(bool enabled){
-   Control[] controls={repositoryPicker,branchBox,fetchButton,pullButton,pushButton,refreshButton,actionsButton,guideButton,
+   Control[] controls={repositoryPicker,repositoryAddButton,branchBox,fetchButton,pullButton,pushButton,refreshButton,actionsButton,guideButton,
     addButton,newButton,cloneButton,locateButton,removeButton,selectAllButton,selectNoneButton,
     openFileButton,partialButton,stageButton,unstageButton,commitButton,discardButton,emptyEditorButton,emptyExplorerButton,emptyGiteaButton,
     moreHistoryButton,compareButton,historyActionButton,loadPullsButton,createPullButton,
@@ -122,6 +122,7 @@ namespace DqtGit.App {
    string path=InitialRepository??settings.LastRepository;
    if(!string.IsNullOrWhiteSpace(path)&&Directory.Exists(path))await OpenRepository(path);
    else if(!string.IsNullOrWhiteSpace(path)){SetStatus("Saved repository folder is missing. Select it and use Locate... or Remove.");SelectSavedRepository(path);}
+   ScanSavedRepositories();
    await CheckPortableGitUpdates();
    CheckUpdates(false);
   }
@@ -193,12 +194,14 @@ namespace DqtGit.App {
    watcher.Error+=(s,e)=>{if(repository!=null&&string.Equals(repository.DirectoryPath,path,StringComparison.OrdinalIgnoreCase)){Interlocked.Exchange(ref lastWatchChangeTicks,DateTime.UtcNow.Ticks);refreshNeeded=true;}};watcher.EnableRaisingEvents=true;
   }
   sealed class RepositoryChoice {
-   public string Path;public override string ToString(){return System.IO.Path.GetFileName(Path)+(Directory.Exists(Path)?"":" (missing)");}
+   public string Path;public RepositoryTracking Tracking;
+   public override string ToString(){return System.IO.Path.GetFileName(Path)+(Directory.Exists(Path)?"":" (missing)")+(Tracking==null||!Tracking.HasUpstream?"":"  |  "+Tracking.Label);}
   }
   void RenderRepositoryList(){
    if(settings==null)return;rendering=true;repositoryList.Items.Clear();repositoryPicker.Items.Clear();
    foreach(string path in settings.Repositories.Where(x=>x.IndexOf(repositorySearch.Text,StringComparison.OrdinalIgnoreCase)>=0)){
-    var choice=new RepositoryChoice{Path=path};repositoryList.Items.Add(choice);repositoryPicker.Items.Add(choice);
+    RepositoryTracking tracking;trackedRepositories.TryGetValue(path,out tracking);
+    var choice=new RepositoryChoice{Path=path,Tracking=tracking};repositoryList.Items.Add(choice);repositoryPicker.Items.Add(choice);
     if(repository!=null&&string.Equals(path,repository.DirectoryPath,StringComparison.OrdinalIgnoreCase)){repositoryList.SelectedItem=choice;repositoryPicker.SelectedItem=choice;}
    }rendering=false;
   }
@@ -269,6 +272,7 @@ namespace DqtGit.App {
   }
   void ClearActiveRepository(){
    if(watcher!=null){watcher.Dispose();watcher=null;}refreshNeeded=false;repository=null;repositoryWebUrl=null;ClearReceipt();
+   UpdateActiveTracking(null);
    rendering=true;
    try{
     fileList.Items.Clear();history.Clear();historyList.Items.Clear();historyBox.Clear();historyFilesList.Items.Clear();historySubjectLabel.Text="";historyMetaLabel.Text="";historyFullText=null;historySha=null;historyVersion++;
@@ -295,7 +299,7 @@ namespace DqtGit.App {
    emptyActions.Padding=new Padding(Math.Max(0,(emptyActions.ClientSize.Width-width)/2),0,0,0);
   }
   void Toolbar_Resize(object sender,EventArgs e){
-   int height=toolbar.Width<1150?98:52;
+   int height=toolbar.Width<1370?98:52;
    if(toolbar.Height!=height)toolbar.Height=height;
   }
   void RefreshButton_Paint(object sender,PaintEventArgs e){
@@ -314,7 +318,7 @@ namespace DqtGit.App {
     var files=repo.Status();string branch=includeHistory?repo.CurrentBranch:null;var branches=includeHistory?repo.Branches():null;var commits=includeHistory?repo.History(historyLimit):null;
     var tracking=includeHistory?repo.TryExecute(new[]{"rev-list","--left-right","--count","HEAD...@{upstream}"},null,null):null;
     var remote=includeHistory?repo.TryExecute(new[]{"remote","get-url","origin"},null,null):null;
-    return new {Files=files,Branch=branch,Branches=branches,History=commits,Tracking=tracking==null?null:tracking.ExitCode==0?tracking.Output.Trim().Replace("\t"," ahead / ")+" behind":"No upstream",Origin=remote==null?null:remote.ExitCode==0?remote.Output.Trim():null};
+    return new {Files=files,Branch=branch,Branches=branches,History=commits,Tracking=tracking==null?null:tracking.ExitCode==0?tracking.Output.Trim():null,Origin=remote==null?null:remote.ExitCode==0?remote.Output.Trim():null};
    });
    if(repository!=repo||IsDisposed)return;
    string selected=(fileList.SelectedItem as ChangedFile)==null?null:((ChangedFile)fileList.SelectedItem).Path;
@@ -339,7 +343,7 @@ namespace DqtGit.App {
    if(snapshot.History!=null){history=snapshot.History;RenderHistory();}
    if(fileList.SelectedIndex<0&&fileList.Items.Count>0)fileList.SelectedIndex=0;
    }finally{rendering=false;}
-   if(snapshot.Branch!=null)statusLabel.Text=repo.DirectoryPath+"  |  "+(snapshot.Branch==""?"detached HEAD":snapshot.Branch)+"  |  "+snapshot.Tracking;
+   if(snapshot.Branch!=null){var tracking=RepositoryTracking.Parse(snapshot.Tracking);UpdateActiveTracking(tracking);statusLabel.Text=repo.DirectoryPath+"  |  "+(snapshot.Branch==""?"detached HEAD":snapshot.Branch)+"  |  "+tracking.Label;}
    if(recentlyDiscarded.Count>0){
     int appeared=snapshot.Files.Count(x=>recentlyDiscarded.Contains(x.Path));recentlyDiscarded.Clear();
     if(appeared>0)SetStatus(appeared+" file(s) changed again after discard. Check whether CANoe or another program is writing them.");
@@ -519,27 +523,16 @@ namespace DqtGit.App {
   async void Compare_Click(object sender,EventArgs e){
    try{RequireRepository();var selected=historyList.SelectedItems.Cast<CommitInfo>().ToArray();if(selected.Length!=2)throw new InvalidOperationException("Select two commits using Ctrl, then Compare.");string a=selected[1].Sha,b=selected[0].Sha;await Work("Comparing commits",async()=>{SetHistoryContent(await Task.Run(()=>repository.Execute("diff","--no-ext-diff","--no-textconv",a,b,"--")));},false);}catch(Exception ex){Error(ex);}
   }
-  async void AddRepository_Click(object sender,EventArgs e){await RepositoryDialogFlow(0);}
-  async void NewRepository_Click(object sender,EventArgs e){await RepositoryDialogFlow(1);}
-  async void CloneRepository_Click(object sender,EventArgs e){await RepositoryDialogFlow(2);}
-  async Task RepositoryDialogFlow(int mode){
-   using(var dialog=new RepositoryDialog{Mode=mode}){
-    if(api!=null)dialog.LoadRepositories=()=>api.RepositoriesAsync();
-    if(ShowView(dialog)!=DialogResult.OK)return;string path=dialog.TargetPath,url=dialog.RemoteUrl,profile=dialog.Profile;int chosen=dialog.Mode;
-    bool made=await Work(chosen>=2?"Cloning repository":"Preparing repository",async()=>{
-     await Task.Run(()=>{
-      if(chosen==1){GitRepository.Create(path,GitPath);if(profile!=null)EngineeringProfiles.Apply(path,profile);}
-      else if(chosen>=2){
-       using(var broker=CreateBroker(url)){
-        var environment=broker==null?null:broker.EnvironmentFor(AskPassPath);
-        GitRepository.Clone(url,path,new GitRunner(GitPath),environment,operation.Token);
-       }
-      }else if(!Directory.Exists(path))throw new DirectoryNotFoundException("Selected folder is missing.");
-     });
-    },false);
-    if(made)await OpenRepository(path);
-   }
-  }
+  async void AddRepository_Click(object sender,EventArgs e){using(var dialog=new RepositoryDialog()){if(ShowView(dialog)==DialogResult.OK)await OpenRepository(dialog.TargetPath);}}
+  async void NewRepository_Click(object sender,EventArgs e){using(var dialog=new CreateRepositoryDialog()){
+   if(ShowView(dialog)!=DialogResult.OK)return;var options=dialog.Options;
+   if(await Work("Creating repository",()=>Task.Run(()=>RepositoryCreation.Create(options,GitPath)),false))await OpenRepository(Path.Combine(options.ParentPath,options.Name));
+  }}
+  async void CloneRepository_Click(object sender,EventArgs e){using(var dialog=new CloneRepositoryDialog()){
+   if(api!=null)dialog.LoadRepositories=()=>api.RepositoriesAsync();
+   if(ShowView(dialog)!=DialogResult.OK)return;string path=dialog.TargetPath,url=dialog.RemoteUrl;
+   if(await Work("Cloning repository",()=>Task.Run(()=>{using(var broker=CreateBroker(url)){var env=broker==null?null:broker.EnvironmentFor(AskPassPath);GitRepository.Clone(url,path,new GitRunner(GitPath),env,operation.Token);}}),false))await OpenRepository(path);
+  }}
   string AskPassPath {get{return Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"DqtGit.AskPass.exe");}}
   CredentialBroker CreateBroker(string url){
    Uri uri;

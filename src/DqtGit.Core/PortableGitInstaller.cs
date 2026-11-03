@@ -28,13 +28,18 @@ namespace DqtGit.Core {
    bool movedOld=false,movedNew=false;
    try{
     using(var zip=ZipFile.OpenRead(archive)){
-     long total=0;int count=0;
+     // Read central-directory attributes directly; ZipArchiveEntry.ExternalAttributes
+     // is not exposed by the .NET Framework 4.5 reference assemblies.
+     int[] attributes=ReadExternalAttributes(archive);
+     if(attributes.Length!=zip.Entries.Count)throw new InvalidDataException("Git archive directory is inconsistent.");
+     long total=0;int count=0,index=0;
      foreach(var entry in zip.Entries){
+      int unixMode=(attributes[index++]>>16)&0xF000;
       string name=entry.FullName.Replace('\\','/');
       if(!name.StartsWith("tools/git/",StringComparison.OrdinalIgnoreCase))throw new InvalidDataException("Git update must contain only tools/git files.");
       string relative=name.Substring("tools/git/".Length);
       if(relative.Length==0)continue;
-      if(relative.Split('/').Any(x=>x==""||x=="."||x=="..")||name.IndexOf(':')>=0||(entry.ExternalAttributes>>16&0xF000)==0xA000)throw new InvalidDataException("Unsafe Git archive entry.");
+      if(relative.Split('/').Any(x=>x==""||x=="."||x=="..")||name.IndexOf(':')>=0||unixMode==0xA000)throw new InvalidDataException("Unsafe Git archive entry.");
       string target=Path.GetFullPath(Path.Combine(stage,relative.Replace('/',Path.DirectorySeparatorChar)));
       if(!target.StartsWith(stage+Path.DirectorySeparatorChar,StringComparison.OrdinalIgnoreCase))throw new InvalidDataException("Git archive path escapes staging.");
       if(name.EndsWith("/")){Directory.CreateDirectory(target);continue;}
@@ -53,6 +58,29 @@ namespace DqtGit.Core {
     if(movedOld&&Directory.Exists(backup))Directory.Move(backup,destination);
     throw;
    }finally{if(Directory.Exists(stage))Directory.Delete(stage,true);}
+  }
+  static int[] ReadExternalAttributes(string archive){
+   using(var stream=File.OpenRead(archive))using(var reader=new BinaryReader(stream)){
+    // The end-of-central-directory record is in the last 65,557 bytes.
+    long start=Math.Max(0,stream.Length-65557L),end=stream.Length-22;
+    for(long offset=end;offset>=start;offset--){
+     stream.Position=offset;if(reader.ReadUInt32()!=0x06054b50)continue;
+     byte[] endRecord=reader.ReadBytes(18);if(endRecord.Length!=18)break;
+     int entries=BitConverter.ToUInt16(endRecord,6);
+     uint directory=BitConverter.ToUInt32(endRecord,12);
+     if(entries==65535||directory==uint.MaxValue||BitConverter.ToUInt16(endRecord,0)!=0||BitConverter.ToUInt16(endRecord,2)!=0)throw new InvalidDataException("Unsupported Git ZIP directory.");
+     long position=directory;var result=new int[entries];
+     for(int i=0;i<entries;i++){
+      if(position<0||position>stream.Length-46)throw new InvalidDataException("Invalid Git ZIP directory.");
+      stream.Position=position;byte[] record=reader.ReadBytes(46);
+      if(record.Length!=46||BitConverter.ToUInt32(record,0)!=0x02014b50)throw new InvalidDataException("Invalid Git ZIP entry.");
+      result[i]=BitConverter.ToInt32(record,38);
+      position+=46+BitConverter.ToUInt16(record,28)+BitConverter.ToUInt16(record,30)+BitConverter.ToUInt16(record,32);
+     }
+     return result;
+    }
+    throw new InvalidDataException("Git ZIP central directory is missing.");
+   }
   }
   static void RejectLinks(string path){
    for(string p=Path.GetFullPath(path);p!=null;p=Path.GetDirectoryName(p))

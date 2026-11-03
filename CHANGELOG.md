@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Separate Add existing, Create new, and Clone into Designer-editable Delta dialogs with relevant inputs; new repositories support README, optional engineering ignore rules, description, and MIT license.
+- Show per-repository Pull/Push counts in the repository picker and on the current repository toolbar using locally cached tracking refs; inspect other saved repositories in the background without running Git status or automatic network fetches.
+- Restore .NET Framework 4.5 build compatibility for portable Git ZIP inspection and keep Unix symlink rejection on both targets.
 - Reshape the Delta desktop around a repository and branch toolbar, Changes/History sidebar, commit history detail with per-file colored patches, and a no-local-changes page with editor, Explorer and Gitea actions.
 - Give Fetch origin its own action and animate only the circular repository refresh while scanning; reserve the operation progress bar for Git commands and show their outcomes in a persistent colored banner.
 - Limit file-watcher status checks and preserve the selected diff during background refresh so active file reviews stay readable.

@@ -5,6 +5,17 @@ using DqtGit.Core;
 namespace DqtGit.Tests {
  internal static class GitTests {
   public static void Run(){
+   Program.Test("new repository creates only requested templates",()=>{
+    string parent=Path.Combine(Environment.CurrentDirectory,"output","new-repo",Guid.NewGuid().ToString("N"));Directory.CreateDirectory(parent);
+    var options=new RepositoryCreationOptions{Name="Example",ParentPath=parent,Description="Test project",InitializeReadme=true,IgnoreTemplate="C# / .NET",License="None"};
+    Program.Throws(()=>RepositoryCreation.Create(new RepositoryCreationOptions{Name="../escape",ParentPath=parent},null));
+    var repo=RepositoryCreation.Create(options,Environment.GetEnvironmentVariable("DQT_TEST_GIT_EXE"));
+    Program.True(repo.Execute("rev-parse","--is-inside-work-tree").Trim()=="true","New folder is not a Git repository");
+    Program.True(File.ReadAllText(Path.Combine(repo.DirectoryPath,"README.md")).Contains("Test project"),"Description missing from README");
+    Program.True(File.ReadAllText(Path.Combine(repo.DirectoryPath,".gitignore")).Contains("obj/"),"Selected ignore template missing");
+    Program.True(!File.Exists(Path.Combine(repo.DirectoryPath,"LICENSE")),"Unexpected license file");
+    Program.Throws(()=>RepositoryCreation.Create(options,Environment.GetEnvironmentVariable("DQT_TEST_GIT_EXE")));
+   });
    Program.Test("discard selected files restores tracked content and saves every original",()=>{using(var f=new Fixture()){
     f.Write("a.txt","before a\n");f.Write("b.txt","before b\n");f.Commit("base");
     f.Write("a.txt","after a\n");f.Write("b.txt","after b\n");f.Write("keep.txt","keep\n");

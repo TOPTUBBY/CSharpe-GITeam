@@ -29,6 +29,14 @@ namespace DqtGit.Tests {
    });
    Program.Test("failed health check restores old executable files",()=>{string root=Root();string install=Path.Combine(root,"app");Directory.CreateDirectory(install);File.WriteAllText(Path.Combine(install,"DqtGit.App.exe"),"old");string zip=Zip(root,"DqtGit.App.exe","new");Program.Throws(()=>PackageInstaller.Install(zip,install,()=>false));Program.Equal("old",File.ReadAllText(Path.Combine(install,"DqtGit.App.exe")));});
    Program.Test("engineering profile never overwrites existing ignore rules",()=>{string root=Root();File.WriteAllText(Path.Combine(root,".gitignore"),"my-existing-rule\n");Program.Throws(()=>EngineeringProfiles.Apply(root,"CANoe / vTESTstudio"));Program.Equal("my-existing-rule\n",File.ReadAllText(Path.Combine(root,".gitignore")));Program.True(EngineeringProfiles.Preview("CANoe / vTESTstudio").Contains("output/"),"No generated output profile");});
+   Program.Test("portable Git archive rejects Unix symbolic links on both .NET targets",()=>{
+    string root=Root(),zip=Zip(root,"tools/git/cmd/git.exe","link");byte[] data=File.ReadAllBytes(zip);int directory=-1;
+    for(int i=0;i<data.Length-46;i++)if(data[i]==0x50&&data[i+1]==0x4b&&data[i+2]==0x01&&data[i+3]==0x02){directory=i;break;}
+    Program.True(directory>=0,"Central directory not found in fixture");
+    data[directory+38]=0;data[directory+39]=0;data[directory+40]=0;data[directory+41]=0xa0;File.WriteAllBytes(zip,data);
+    Program.Throws(()=>PortableGitInstaller.Install(zip,root,"2.53.0",exe=>true));
+    Program.True(!File.Exists(PortableGitInstaller.Executable(root)),"A symlink was installed as Git");
+   });
   }
  }
 }

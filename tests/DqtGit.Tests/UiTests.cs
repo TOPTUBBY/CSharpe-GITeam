@@ -6,9 +6,36 @@ namespace DqtGit.Tests {
  internal static class UiTests {
   public static void Run(){
    Program.Test("preview cannot start automatic replacement before crash recovery is accepted",()=>{using(var form=new UpdateForm()){form.SetUpdate(new DqtGit.Core.UpdateManifest{Version="1.1.0",PackageUrl="https://updates.example.invalid/app.zip",Size=1});Program.True(!form.Controls.Find("updateButton",true)[0].Enabled,"Unsafe preview installer remains enabled");}});
-   Program.Test("all owned forms construct without server or configuration",()=>{foreach(Type type in new[]{typeof(MainForm),typeof(InputDialog),typeof(LoginForm),typeof(SettingsForm),typeof(RepositoryDialog),typeof(ActionDialog),typeof(UpdateForm),typeof(PatchForm)})using(var form=(Form)Activator.CreateInstance(type)){Program.True(form.Controls.Count>0,"Empty designer surface: "+type.Name);}});
+   Program.Test("all owned forms construct without server or configuration",()=>{foreach(Type type in new[]{typeof(MainForm),typeof(InputDialog),typeof(LoginForm),typeof(SettingsForm),typeof(RepositoryDialog),typeof(CreateRepositoryDialog),typeof(CloneRepositoryDialog),typeof(ActionDialog),typeof(UpdateForm),typeof(PatchForm)})using(var form=(Form)Activator.CreateInstance(type)){Program.True(form.Controls.Count>0,"Empty designer surface: "+type.Name);}});
    Program.Test("theme respects designer color override and never moves controls",()=>{using(var form=new Form())using(var themed=new Panel())using(var manual=new Button()){form.Controls.Add(themed);form.Controls.Add(manual);manual.BackColor=Color.Magenta;manual.ForeColor=Color.Yellow;manual.Location=new Point(31,47);manual.Size=new Size(123,41);var provider=new ThemeProvider();provider.SetUseThemeColors(manual,false);provider.Apply(form,"Dark",null);Program.Equal(Color.Magenta,manual.BackColor);Program.Equal(Color.Yellow,manual.ForeColor);Program.Equal(new Point(31,47),manual.Location);Program.Equal(new Size(123,41),manual.Size);Program.True(themed.BackColor.GetBrightness()<0.3,"Dark theme not applied");provider.Apply(form,"Light",null);Program.True(themed.BackColor.GetBrightness()>0.8,"Light theme not applied");Program.Equal(Color.Magenta,manual.BackColor);}});
    Program.Test("main form design-time constructor needs no Git or network",()=>{using(var form=new MainForm()){Program.True(form.Controls.Count>0,"Designer did not create a usable form");}});
+   Program.Test("add dialog contains only existing repository path",()=>{using(var form=new RepositoryDialog()){Program.True(form.Controls.Find("pathBox",true).Length==1&&form.Controls.Find("modeBox",true).Length==0&&form.Controls.Find("urlBox",true).Length==0,"Add dialog still mixes unrelated operations");}});
+   Program.Test("create and clone dialogs keep task-specific fields",()=>{using(var create=new CreateRepositoryDialog())using(var clone=new CloneRepositoryDialog()){
+    Program.True(create.Controls.Find("nameBox",true).Length==1&&create.Controls.Find("readmeCheck",true).Length==1&&create.Controls.Find("ignoreBox",true).Length==1&&create.Controls.Find("licenseBox",true).Length==1&&create.Controls.Find("urlBox",true).Length==0,"Create dialog fields are incorrect");
+    Program.True(clone.Controls.Find("urlBox",true).Length==1&&clone.Controls.Find("pathBox",true).Length==1&&clone.Controls.Find("nameBox",true).Length==0,"Clone dialog fields are incorrect");
+    Program.Equal("Project",CloneRepositoryDialog.RemoteFolderName("https://git.example.invalid/team/Project.git"));
+    Program.Equal("Project",CloneRepositoryDialog.RemoteFolderName("git@git.example.invalid:team/Project.git"));
+    Program.Throws(()=>CloneRepositoryDialog.RemoteFolderName("https://git.example.invalid/team/../"));
+   }});
+   Program.Test("tracking counts show pull and push directions without reversing Git output",()=>{
+    var state=DqtGit.Core.RepositoryTracking.Parse("2\t7");
+    Program.Equal(2,state.Ahead);Program.Equal(7,state.Behind);
+    Program.Equal("Pull 7 / Push 2",state.Label);
+    Program.Equal("Up to date",DqtGit.Core.RepositoryTracking.Parse("0\t0").Label);
+    Program.Equal("No upstream",DqtGit.Core.RepositoryTracking.Parse(null).Label);
+    Program.Throws(()=>DqtGit.Core.RepositoryTracking.Parse("oops"));
+   });
+   Program.Test("repository picker and toolbar surface tracking status",()=>{using(var form=new MainForm()){
+    var picker=(ComboBox)form.Controls.Find("repositoryPicker",true)[0];
+    Program.Equal(DrawMode.OwnerDrawFixed,picker.DrawMode);
+    typeof(MainForm).GetMethod("UpdateActiveTracking",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance).Invoke(form,new object[]{DqtGit.Core.RepositoryTracking.Parse("2\t7")});
+    Program.True(form.Controls.Find("pullButton",true)[0].Text.Contains("7"),"Pull count missing");
+    Program.True(form.Controls.Find("pushButton",true)[0].Text.Contains("2"),"Push count missing");
+   }});
+   Program.Test("repository toolbar offers add create and clone actions",()=>{using(var form=new MainForm()){
+    var button=form.Controls.Find("repositoryAddButton",true)[0] as Button;
+    Program.True(button!=null&&button.ContextMenuStrip!=null&&button.ContextMenuStrip.Items.Count==3,"Repository menu is missing actions");
+   }});
    Program.Test("desktop layout separates repository controls, preview and operation progress",()=>{using(var form=new MainForm()){
     var picker=form.Controls.Find("repositoryPicker",true)[0] as ComboBox;
     var sidebar=form.Controls.Find("sidebarTabs",true)[0] as TabControl;

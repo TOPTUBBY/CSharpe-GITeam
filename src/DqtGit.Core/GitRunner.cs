@@ -66,7 +66,9 @@ namespace DqtGit.Core {
   public GitResult Run(string dir,IEnumerable<string> args,string input,CancellationToken cancel,IDictionary<string,string> environment){
    var actual=args.ToArray();string command="";
    for(int i=0;i<actual.Length;i++){if(actual[i]=="-c"||actual[i]=="-C"){i++;continue;}if(actual[i].StartsWith("-"))continue;command=actual[i];break;}
-   var prefix=new List<string>{"--literal-pathspecs","-c","core.fsmonitor=false"};
+   // Keep Windows Git's long-path support scoped to this application; users need
+   // no machine-wide Git setting to commit deeply nested engineering projects.
+   var prefix=new List<string>{"--literal-pathspecs","-c","core.fsmonitor=false","-c","core.longpaths=true"};
    if(!AllowExecutableExtensions)prefix.AddRange(new[]{"-c","core.hooksPath="+disabledHooks});
    if(!AllowExecutableExtensions&&new[]{"status","diff","add","commit","checkout","switch","reset","restore","merge","rebase","cherry-pick","stash","read-tree","fetch","pull","push","submodule"}.Contains(command)){
     var extensions=RunOwned(dir,prefix.Concat(new[]{"config","--local","--includes","--name-only","--get-regexp",@"^(filter\..*\.(clean|smudge|process)|merge\..*\.driver|core\.sshcommand|core\.gitproxy)$"}),null,cancel,null);

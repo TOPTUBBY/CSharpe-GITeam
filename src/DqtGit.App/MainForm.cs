@@ -73,7 +73,20 @@ namespace DqtGit.App {
     "Choose a repository, review changed files and their diff, check the files to include, enter a summary, then Commit selected files. Review the result in History before Push.";
    MessageBox.Show(this,guidance,"DQT Git workflow",MessageBoxButtons.OK,MessageBoxIcon.Information);
   }
-  void Error(Exception ex){Log(ex.ToString());string message=GitException.Redact(ex.Message);SetReceipt("Error","Operation failed: "+message,message,null);MessageBox.Show(this,message,"DQT Git Manager",MessageBoxButtons.OK,MessageBoxIcon.Warning);}
+  internal static string ErrorGuidance(Exception ex){
+    string message=ex.Message??"";
+    if(ex is PathTooLongException||message.IndexOf("filename or extension is too long",StringComparison.OrdinalIgnoreCase)>=0||message.IndexOf("filename too long",StringComparison.OrdinalIgnoreCase)>=0)
+     return "The full file path is too long. Move the repository closer to the drive root (for example D:\\Git) or shorten nested folder names, then retry. On Windows, enable long paths if your PC permits it.";
+    if(message.IndexOf("no upstream",StringComparison.OrdinalIgnoreCase)>=0||message.IndexOf("no tracking information",StringComparison.OrdinalIgnoreCase)>=0)
+     return "This branch has no upstream. Publish or set its upstream branch, then retry.";
+    if(message.IndexOf("conflict",StringComparison.OrdinalIgnoreCase)>=0||message.IndexOf("unmerged",StringComparison.OrdinalIgnoreCase)>=0)
+     return "Resolve the conflicting files, stage them, then continue the merge or rebase.";
+    if(message.IndexOf("authentication",StringComparison.OrdinalIgnoreCase)>=0||message.IndexOf("401",StringComparison.OrdinalIgnoreCase)>=0||message.IndexOf("403",StringComparison.OrdinalIgnoreCase)>=0)
+     return "Check your Gitea sign-in and repository permissions, then retry.";
+    if(ex is FileNotFoundException)return "Check the Git path in Settings and make sure the portable Git package is complete.";
+    return "Open View details for the full error. Check the selected repository and retry.";
+  }
+  void Error(Exception ex){Log(ex.ToString());string message=GitException.Redact(ex.Message),guidance=ErrorGuidance(ex);SetReceipt("Error","Operation failed: "+message+"  |  "+guidance,message+Environment.NewLine+Environment.NewLine+"Suggested action: "+guidance,null);MessageBox.Show(this,message+Environment.NewLine+Environment.NewLine+"Suggested action: "+guidance,"DQT Git Manager",MessageBoxButtons.OK,MessageBoxIcon.Warning);}
   bool Confirm(string text){return MessageBox.Show(this,text,"Confirm Git operation",MessageBoxButtons.YesNo,MessageBoxIcon.Question)==DialogResult.Yes;}
   DialogResult ShowView(Form form){
    var themed=form as IThemedView;if(themed!=null)themed.Theme.Apply(form,settings==null?"System":settings.Theme,PaletteDirectory);
@@ -252,11 +265,17 @@ namespace DqtGit.App {
   async Task<bool> OpenRepository(string path){
    return await Work("Opening repository",async()=>{
     var opened=await Task.Run(()=>{if(!Directory.Exists(path))throw new DirectoryNotFoundException("Repository folder is missing: "+path);var candidate=new GitRepository(path,GitPath);string root=candidate.Execute("rev-parse","--show-toplevel").Trim();return new GitRepository(root,GitPath);});
-    if(repository==null||!string.Equals(repository.DirectoryPath,opened.DirectoryPath,StringComparison.OrdinalIgnoreCase))ClearReceipt();
+    if(repository==null||!string.Equals(repository.DirectoryPath,opened.DirectoryPath,StringComparison.OrdinalIgnoreCase)){
+     ClearReceipt();rendering=true;try{
+      fileList.Items.Clear();changesLabel.Text="Loading changes...";commitButton.Enabled=false;
+      history.Clear();historyList.Items.Clear();historyFilesList.Items.Clear();historyBox.Clear();historyVersion++;
+      SetDiff("");lastPreviewFingerprint=null;
+     }finally{rendering=false;}
+    }
     repository=opened;repository.Runner.AllowExecutableExtensions=settings.TrustedRepositories.Contains(opened.DirectoryPath,StringComparer.OrdinalIgnoreCase);settings.LastRepository=opened.DirectoryPath;
     if(!settings.Repositories.Contains(opened.DirectoryPath,StringComparer.OrdinalIgnoreCase))settings.Repositories.Add(opened.DirectoryPath);
     store.Save(settings);Watch(opened.DirectoryPath);RenderRepositoryList();
-   },true,true);
+   },true,sidebarTabs.SelectedTab==sidebarHistoryTab);
   }
   async void LocateRepository_Click(object sender,EventArgs e){
    var choice=repositoryPicker.SelectedItem as RepositoryChoice;

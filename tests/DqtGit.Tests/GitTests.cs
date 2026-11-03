@@ -5,6 +5,22 @@ using DqtGit.Core;
 namespace DqtGit.Tests {
  internal static class GitTests {
   public static void Run(){
+   Program.Test("selected commit accepts a deep Windows file path",()=>{using(var f=new Fixture()){
+    string relative=string.Join("/",Enumerable.Repeat("configuration_0123456789",12))+"/example.can";
+    string full=System.IO.Path.Combine(f.Path,relative.Replace('/',System.IO.Path.DirectorySeparatorChar));
+    Program.True(full.Length>260,"Fixture does not exercise a long path");
+    string windowsFull="\\\\?\\"+full;
+    Directory.CreateDirectory(System.IO.Path.GetDirectoryName(windowsFull));File.WriteAllText(windowsFull,"initial content");
+    Program.Equal(relative,f.Repo.ValidatePath(relative));
+    f.Repo.CommitSelected(new[]{relative},"Commit deep file","");
+    Program.True(f.Repo.Execute("ls-tree","-r","--name-only","HEAD").Contains(relative),"Deep path was not committed");
+   }});
+   Program.Test("selected commit accepts many long pathspecs without a Windows command line overflow",()=>{using(var f=new Fixture()){
+    var names=Enumerable.Range(0,180).Select(i=>"config_"+i.ToString("D4")+"_"+new string('x',165)+".can").ToArray();
+    foreach(string name in names)File.WriteAllText("\\\\?\\"+System.IO.Path.Combine(f.Path,name),"configuration");
+    f.Repo.CommitSelected(names,"Commit many configurations","");
+    Program.Equal(180,f.Repo.Execute("ls-tree","-r","--name-only","HEAD").Split(new[]{'\n'},StringSplitOptions.RemoveEmptyEntries).Length);
+   }});
    Program.Test("new repository creates only requested templates",()=>{
     string parent=Path.Combine(Environment.CurrentDirectory,"output","new-repo",Guid.NewGuid().ToString("N"));Directory.CreateDirectory(parent);
     var options=new RepositoryCreationOptions{Name="Example",ParentPath=parent,Description="Test project",InitializeReadme=true,IgnoreTemplate="C# / .NET",License="None"};

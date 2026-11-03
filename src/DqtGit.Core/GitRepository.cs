@@ -124,7 +124,7 @@ namespace DqtGit.Core {
     if(chosen.Count==0||string.IsNullOrWhiteSpace(summary))throw new ArgumentException("Select files and enter a commit summary.");
     var status=Status();if(status.Any(x=>x.IsConflict))throw new InvalidOperationException("Resolve conflicts before committing.");
     foreach(var f in status.Where(x=>chosen.Contains(x.Path)&&x.OriginalPath!=null))chosen.Add(f.OriginalPath);
-    return WithAlternateIndex(summary,body,env=>Checked(new[]{"add","-A","--"}.Concat(chosen).ToArray(),null,env),chosen);
+    return WithAlternateIndex(summary,body,env=>Checked(new[]{"add","-A","--pathspec-from-file=-","--pathspec-file-nul"},PathspecInput(chosen),env),chosen);
    }
   }
   string WithAlternateIndex(string summary,string body,Action<IDictionary<string,string>> stage,List<string> resetPaths){
@@ -134,9 +134,10 @@ namespace DqtGit.Core {
     var diff=TryExecute(new[]{"diff","--cached","--quiet"},null,env);
     if(diff.ExitCode==0)throw new InvalidOperationException("No selected changes to commit.");if(diff.ExitCode!=1)throw new GitException(diff);
     Checked(new[]{"commit","--file=-"},summary.Trim()+(string.IsNullOrWhiteSpace(body)?"\n":"\n\n"+body+"\n"),env);
-    string sha=Execute("rev-parse","HEAD").Trim();Checked(new[]{"reset","-q","HEAD","--"}.Concat(resetPaths).ToArray(),null,null);return sha;
+    string sha=Execute("rev-parse","HEAD").Trim();Checked(new[]{"reset","-q","HEAD","--pathspec-from-file=-","--pathspec-file-nul"},PathspecInput(resetPaths),null);return sha;
    }finally{if(File.Exists(index))File.Delete(index);if(File.Exists(index+".lock"))File.Delete(index+".lock");}
   }
+  static string PathspecInput(IEnumerable<string> paths){return string.Join("\0",paths)+"\0";}
   void Checked(string[] args,string input,IDictionary<string,string> env){var r=TryExecute(args,input,env);if(r.ExitCode!=0)throw new GitException(r);}
   public List<CommitInfo> History(int limit){
    if(!HasHead)return new List<CommitInfo>();var fields=Execute("log","-"+Math.Max(1,Math.Min(limit,2000)),"--format=%H%x00%s%x00%an%x00%aI%x00").Split('\0');var result=new List<CommitInfo>();

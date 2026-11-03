@@ -51,6 +51,13 @@ namespace DqtGit.Tests {
     var buttons=form.Controls.Find("diffToolbar",true)[0] as FlowLayoutPanel;
     foreach(Control button in buttons.Controls)Program.True(button.Height>=32,"Diff action is clipped vertically: "+button.Name);
    }});
+   Program.Test("result banner has room for Close and long path errors give a recovery step",()=>{using(var form=new MainForm()){
+    var banner=(TableLayoutPanel)form.Controls.Find("resultBanner",true)[0];
+    Program.True(banner.ColumnStyles[2].Width>=80,"Close action is clipped");
+    var guide=typeof(MainForm).GetMethod("ErrorGuidance",System.Reflection.BindingFlags.Static|System.Reflection.BindingFlags.NonPublic);
+    var advice=(string)guide.Invoke(null,new object[]{new System.IO.PathTooLongException("The filename or extension is too long")});
+    Program.True(advice.Contains("long")&&advice.Contains("path"),"Long path error has no actionable guidance");
+   }});
    Program.Test("split diff marks removed and added lines and keeps a result receipt",()=>{using(var form=new MainForm()){
     var setDiff=typeof(MainForm).GetMethod("SetDiff",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance);
     setDiff.Invoke(form,new object[]{"diff --git a/a b/a\n@@ -1 +1 @@\n-old line\n+new line\n"});

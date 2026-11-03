@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Highlight removed and added lines in Split diff, separate Git operation progress from diff preview, and debounce watcher refresh while editors keep writing.
+- Keep a visible Commit/Push result with View commit/details and add a What next? workflow guide.
 - Refresh the changed-file list from the verified discard result immediately; show operation activity while keeping the workspace readable.
 - Label repository search, allow compact/scrollable views on smaller screens, enlarge action buttons, and soften dark theme button borders.
 - Add optional independently signed portable Git updates with per-user installation and rollback; a custom Git path always takes precedence.

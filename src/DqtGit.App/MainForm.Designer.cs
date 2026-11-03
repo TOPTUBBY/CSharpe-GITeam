@@ -27,6 +27,7 @@ namespace DqtGit.App {
   private System.Windows.Forms.Button pushButton;
   private System.Windows.Forms.Button refreshButton;
   private System.Windows.Forms.Button actionsButton;
+  private System.Windows.Forms.Button guideButton;
   private System.Windows.Forms.SplitContainer workspaceSplit;
   private System.Windows.Forms.ListBox repositoryList;
   private System.Windows.Forms.TextBox repositorySearch;
@@ -94,6 +95,8 @@ namespace DqtGit.App {
   private System.Windows.Forms.StatusStrip statusStrip;
   private System.Windows.Forms.ToolStripStatusLabel statusLabel;
   private System.Windows.Forms.ToolStripProgressBar activityProgress;
+  private System.Windows.Forms.ToolStripStatusLabel receiptLabel;
+  private System.Windows.Forms.ToolStripButton receiptDetailsButton;
   private System.Windows.Forms.ToolStripButton cancelButton;
   protected override void Dispose(bool disposing){if(disposing&&components!=null)components.Dispose();base.Dispose(disposing);}
   private void InitializeComponent(){
@@ -124,6 +127,7 @@ namespace DqtGit.App {
    this.pushButton=new System.Windows.Forms.Button();this.pushButton.Name="pushButton";
    this.refreshButton=new System.Windows.Forms.Button();this.refreshButton.Name="refreshButton";
    this.actionsButton=new System.Windows.Forms.Button();this.actionsButton.Name="actionsButton";
+   this.guideButton=new System.Windows.Forms.Button();this.guideButton.Name="guideButton";
    this.workspaceSplit=new System.Windows.Forms.SplitContainer();this.workspaceSplit.Name="workspaceSplit";
    this.repositoryList=new System.Windows.Forms.ListBox();this.repositoryList.Name="repositoryList";
    this.repositorySearch=new System.Windows.Forms.TextBox();this.repositorySearch.Name="repositorySearch";
@@ -190,6 +194,8 @@ namespace DqtGit.App {
    this.releaseList=new System.Windows.Forms.ListBox();this.releaseList.Name="releaseList";
    this.statusStrip=new System.Windows.Forms.StatusStrip();this.statusStrip.Name="statusStrip";
    this.activityProgress=new System.Windows.Forms.ToolStripProgressBar();this.activityProgress.Name="activityProgress";
+   this.receiptLabel=new System.Windows.Forms.ToolStripStatusLabel();this.receiptLabel.Name="receiptLabel";
+   this.receiptDetailsButton=new System.Windows.Forms.ToolStripButton();this.receiptDetailsButton.Name="receiptDetailsButton";
    this.statusLabel=new System.Windows.Forms.ToolStripStatusLabel();this.statusLabel.Name="statusLabel";
    this.cancelButton=new System.Windows.Forms.ToolStripButton();this.cancelButton.Name="cancelButton";
    this.SuspendLayout();
@@ -226,7 +232,8 @@ namespace DqtGit.App {
    this.pushButton.Text="Push";this.pushButton.Width=100;this.pushButton.Height=34;this.pushButton.Click+=new System.EventHandler(this.Push_Click);this.themeProvider.SetThemeRole(this.pushButton,"Primary");
    this.refreshButton.Text="Refresh";this.refreshButton.Width=90;this.refreshButton.Height=34;this.refreshButton.Click+=new System.EventHandler(this.Refresh_Click);
    this.actionsButton.Text="Git actions";this.actionsButton.Width=110;this.actionsButton.Height=34;this.actionsButton.Click+=new System.EventHandler(this.Actions_Click);
-   this.toolbar.Controls.AddRange(new System.Windows.Forms.Control[]{this.branchLabel,this.branchBox,this.fetchButton,this.pullButton,this.pushButton,this.refreshButton,this.actionsButton});
+   this.guideButton.Text="What next?";this.guideButton.Width=110;this.guideButton.Height=34;this.guideButton.Click+=new System.EventHandler(this.Guide_Click);
+   this.toolbar.Controls.AddRange(new System.Windows.Forms.Control[]{this.branchLabel,this.branchBox,this.fetchButton,this.pullButton,this.pushButton,this.refreshButton,this.actionsButton,this.guideButton});
    this.workspaceSplit.Dock=System.Windows.Forms.DockStyle.Fill;this.workspaceSplit.Size=new System.Drawing.Size(1260,620);this.workspaceSplit.SplitterDistance=230;this.workspaceSplit.Panel1MinSize=180;this.workspaceSplit.Panel2MinSize=450;this.workspaceSplit.Panel1.Padding=new System.Windows.Forms.Padding(10);
    this.repositorySearch.Dock=System.Windows.Forms.DockStyle.Top;this.repositorySearch.Height=30;this.repositorySearch.AccessibleName="Search repositories";this.repositorySearch.TextChanged+=new System.EventHandler(this.RepositorySearch_Changed);
    this.repositorySearchLabel.Text="Search repositories";this.repositorySearchLabel.Dock=System.Windows.Forms.DockStyle.Top;this.repositorySearchLabel.Height=25;
@@ -292,7 +299,9 @@ namespace DqtGit.App {
    this.releaseList.Dock=System.Windows.Forms.DockStyle.Fill;this.releaseList.IntegralHeight=false;this.releasesTab.Controls.Add(this.releaseList);this.releasesTab.Controls.Add(this.releasesToolbar);
    this.statusLabel.Text="Add or clone a repository to get started.  |  1.0.0-dev.1";this.statusLabel.Spring=true;this.statusLabel.TextAlign=System.Drawing.ContentAlignment.MiddleLeft;
    this.activityProgress.Style=System.Windows.Forms.ProgressBarStyle.Marquee;this.activityProgress.MarqueeAnimationSpeed=25;this.activityProgress.Size=new System.Drawing.Size(110,16);this.activityProgress.Visible=false;
-   this.cancelButton.Text="Cancel operation";this.cancelButton.Enabled=false;this.cancelButton.Click+=new System.EventHandler(this.Cancel_Click);this.statusStrip.Items.AddRange(new System.Windows.Forms.ToolStripItem[]{this.statusLabel,this.activityProgress,this.cancelButton});this.statusStrip.Dock=System.Windows.Forms.DockStyle.Bottom;
+   this.receiptLabel.AutoSize=false;this.receiptLabel.Width=350;this.receiptLabel.TextAlign=System.Drawing.ContentAlignment.MiddleLeft;this.receiptLabel.Visible=false;
+   this.receiptDetailsButton.Text="View details";this.receiptDetailsButton.Visible=false;this.receiptDetailsButton.Click+=new System.EventHandler(this.ReceiptDetails_Click);
+   this.cancelButton.Text="Cancel operation";this.cancelButton.Enabled=false;this.cancelButton.Click+=new System.EventHandler(this.Cancel_Click);this.statusStrip.Items.AddRange(new System.Windows.Forms.ToolStripItem[]{this.statusLabel,this.activityProgress,this.cancelButton,this.receiptLabel,this.receiptDetailsButton});this.statusStrip.Dock=System.Windows.Forms.DockStyle.Bottom;
    this.Controls.Add(this.workspaceSplit);this.Controls.Add(this.toolbar);this.Controls.Add(this.header);this.Controls.Add(this.mainMenu);this.Controls.Add(this.statusStrip);
    this.MainMenuStrip=this.mainMenu;
    this.Text="DQT Git Manager  |  1.0.0-dev.1";

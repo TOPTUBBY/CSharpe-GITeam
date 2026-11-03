@@ -20,6 +20,21 @@ namespace DqtGit.Tests {
     var buttons=form.Controls.Find("diffToolbar",true)[0] as FlowLayoutPanel;
     foreach(Control button in buttons.Controls)Program.True(button.Height>=32,"Diff action is clipped vertically: "+button.Name);
    }});
+   Program.Test("split diff marks removed and added lines and keeps a result receipt",()=>{using(var form=new MainForm()){
+    var setDiff=typeof(MainForm).GetMethod("SetDiff",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance);
+    setDiff.Invoke(form,new object[]{"diff --git a/a b/a\n@@ -1 +1 @@\n-old line\n+new line\n"});
+    var left=form.Controls.Find("oldDiffBox",true)[0] as RichTextBox;
+    var right=form.Controls.Find("newDiffBox",true)[0] as RichTextBox;
+    left.Select(left.Text.IndexOf("old line",StringComparison.Ordinal),3);right.Select(right.Text.IndexOf("new line",StringComparison.Ordinal),3);
+    Program.True(left.SelectionBackColor!=left.BackColor,"Removed line has no split highlight");
+    Program.True(right.SelectionBackColor!=right.BackColor,"Added line has no split highlight: "+right.SelectionBackColor+" / "+right.BackColor+" at "+right.SelectionStart+" in "+right.Text);
+    Program.True(left.SelectionBackColor!=right.SelectionBackColor,"Split changes have indistinguishable colors");
+    var setReceipt=typeof(MainForm).GetMethod("SetReceipt",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance);
+    setReceipt.Invoke(form,new object[]{"Commit","Committed abc1234 - example","Commit details","abc1234"});
+    var status=form.Controls.Find("statusStrip",true)[0] as StatusStrip;
+    Program.True(status.Items["receiptLabel"].Available&&status.Items["receiptDetailsButton"].Available,"Successful operation receipt is not available");
+    Program.True(form.Controls.Find("guideButton",true).Length==1,"Workflow guide is missing");
+   }});
   }
  }
 }

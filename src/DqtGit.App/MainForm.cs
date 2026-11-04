@@ -98,6 +98,30 @@ namespace DqtGit.App {
   static Exception MeaningfulError(Exception ex){var many=ex as AggregateException;return many==null?ex:many.Flatten().InnerExceptions.FirstOrDefault()??ex;}
   void Error(Exception ex){Log(ex.ToString());ex=MeaningfulError(ex);string message=GitException.Redact(ex.Message),guidance=ErrorGuidance(ex);SetReceipt("Error","Operation failed: "+message+"  |  "+guidance,message+Environment.NewLine+Environment.NewLine+"Suggested action: "+guidance,null);MessageBox.Show(this,message+Environment.NewLine+Environment.NewLine+"Suggested action: "+guidance,"DQT Git Manager",MessageBoxButtons.OK,MessageBoxIcon.Warning);}
   bool Confirm(string text){return MessageBox.Show(this,text,"Confirm Git operation",MessageBoxButtons.YesNo,MessageBoxIcon.Question)==DialogResult.Yes;}
+  void ShowOperationProgress(string label,int? completed=null,int? total=null,int maximum=1000){
+   if(!busy||IsDisposed)return;
+   operationLabel.Text=label;operationPanel.Visible=true;
+   if(completed.HasValue&&total.HasValue&&total.Value>0){
+    operationBar.Style=ProgressBarStyle.Continuous;
+    operationBar.Value=Math.Max(0,Math.Min(maximum,(int)(maximum*(double)completed.Value/total.Value)));
+   }else operationBar.Style=ProgressBarStyle.Marquee;
+  }
+  void ReportCommitProgress(CancellationTokenSource current,int completed,int total,string phase){
+   if(IsDisposed||!IsHandleCreated)return;
+   try{BeginInvoke((Action)(()=>{
+    if(operation!=current||!busy)return;
+    if(phase=="Preparing selected files")ShowOperationProgress("Commit · Preparing "+completed+"/"+total+" files ("+(100.0*completed/total).ToString("F1",System.Globalization.CultureInfo.InvariantCulture)+"%)",completed,total,900);
+    else ShowOperationProgress("Commit · "+phase,phase=="Updating index"?960:920,1000);
+   }));}catch(InvalidOperationException){}
+  }
+  void ReportTransferProgress(CancellationTokenSource current,GitTransferProgress update){
+   if(IsDisposed||!IsHandleCreated)return;
+   try{BeginInvoke((Action)(()=>{if(operation==current&&busy){
+    if(update.Phase=="Writing objects"&&update.Completed==update.Total)ShowOperationProgress("Push origin · Sent "+update.Display+" · Waiting for server");
+    else ShowOperationProgress("Push origin · "+update.Display,update.Completed,update.Total);
+   }}));}
+   catch(InvalidOperationException){}
+  }
   DialogResult ShowView(Form form){
    var themed=form as IThemedView;if(themed!=null)themed.Theme.Apply(form,settings==null?"System":settings.Theme,PaletteDirectory);
    // Modal Designer forms retain their editable coordinates; on smaller screens
@@ -117,14 +141,14 @@ namespace DqtGit.App {
    if(busy)return false;busy=true;operation=new CancellationTokenSource();
    int previousReceipt=receiptVersion;
    if(repository!=null)repository.Cancellation=operation.Token;
-   SetOperationControls(false);resultDetailsButton.Enabled=false;cancelButton.Enabled=true;cancelButton.Visible=true;operationStatusLabel.Text=message+"...";operationStatusLabel.Visible=true;activityProgress.Visible=true;SetStatus(message);
+   SetOperationControls(false);resultDetailsButton.Enabled=false;resultBanner.Visible=false;cancelButton.Enabled=true;cancelButton.Visible=true;operationStatusLabel.Text=message+"...";operationStatusLabel.Visible=false;activityProgress.Visible=false;ShowOperationProgress(message+"...");SetStatus(message);
    bool success=false;
    try{await action();success=true;SetStatus(message+" — done");}
    catch(OperationCanceledException){SetReceipt("Warning","Operation cancelled. Refresh to inspect repository state.",message,null);}
    catch(Exception ex){Error(ex);}
    finally{
     if(repository!=null)repository.Cancellation=CancellationToken.None;
-    busy=false;cancelButton.Enabled=false;cancelButton.Visible=false;activityProgress.Visible=false;operationStatusLabel.Visible=false;SetOperationControls(true);resultDetailsButton.Enabled=true;operation.Dispose();operation=null;
+    busy=false;cancelButton.Enabled=false;cancelButton.Visible=false;activityProgress.Visible=false;operationStatusLabel.Visible=false;operationPanel.Visible=false;SetOperationControls(true);resultDetailsButton.Enabled=true;operation.Dispose();operation=null;
    }
    if(refresh&&repository!=null)try{await RefreshRepository(true,true,loadHistory||sidebarTabs.SelectedTab==sidebarHistoryTab);}catch(Exception ex){Error(ex);}
    if(success&&previousReceipt==receiptVersion)SetReceipt("Success",message+" complete",message+" completed successfully.",null);
@@ -502,7 +526,7 @@ namespace DqtGit.App {
   async void Commit_Click(object sender,EventArgs e){
    if(repository==null)return;string[] paths=fileList.CheckedItems.Cast<ChangedFile>().Select(x=>x.Path).ToArray();string summary=summaryBox.Text,body=descriptionBox.Text;
    string sha=null;var repo=repository;
-   if(await Work("Committing selected files",()=>Task.Run(()=>{sha=repo.CommitSelected(paths,summary,body);}),true,true)){
+   if(await Work("Committing selected files",()=>Task.Run(()=>{var current=operation;sha=repo.CommitSelected(paths,summary,body,(done,total,phase)=>ReportCommitProgress(current,done,total,phase));}),true,true)){
     summaryBox.Clear();descriptionBox.Clear();
     SetReceipt("Commit","Committed "+sha.Substring(0,7)+" - "+summary.Trim(),"Commit: "+sha+"\r\nSummary: "+summary.Trim()+"\r\nDescription: "+(string.IsNullOrWhiteSpace(body)?"(none)":body)+"\r\nFiles:\r\n"+string.Join("\r\n",paths),sha);
    }
@@ -621,7 +645,18 @@ namespace DqtGit.App {
     string url=(args.Length>0&&args[0]=="push"?repository.Execute("remote","get-url","--push","origin"):repository.Execute("remote","get-url","origin")).Trim();GitRepository.ValidateRemote(url);
     using(var broker=CreateBroker(url)){
      repository.NetworkEnvironment=broker==null?null:broker.EnvironmentFor(AskPassPath);
-     try{output=repo.Network(args);Log(output);}finally{repo.NetworkEnvironment=null;}
+     try{
+      if(args.Length>0&&args[0]=="push"){
+       var current=operation;string lastPhase=null;int lastPercent=-1;
+       output=repo.NetworkWithProgress(new[]{"push","--progress"}.Concat(args.Skip(1)),line=>{
+        GitTransferProgress progress;if(!GitTransferProgress.TryParse(line,out progress))return;
+        int percent=(int)progress.Percent;
+        if(progress.Phase==lastPhase&&percent==lastPercent)return;
+        lastPhase=progress.Phase;lastPercent=percent;ReportTransferProgress(current,progress);
+       });
+      }else output=repo.Network(args);
+      Log(output);
+     }finally{repo.NetworkEnvironment=null;}
     }
    }),true,args.Length>0&&args[0]=="pull");
    if(success&&repository==repo){

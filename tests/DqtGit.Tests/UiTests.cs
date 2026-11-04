@@ -56,6 +56,11 @@ namespace DqtGit.Tests {
     Program.True(form.MinimumSize.Width<1024,"Window cannot fit a 1024 pixel wide screen");
     var buttons=form.Controls.Find("diffToolbar",true)[0] as FlowLayoutPanel;
     foreach(Control button in buttons.Controls)Program.True(button.Height>=32,"Diff action is clipped vertically: "+button.Name);
+    var selection=(FlowLayoutPanel)form.Controls.Find("changeSelection",true)[0];
+    var changeLayout=(TableLayoutPanel)selection.Parent;
+    foreach(Control button in selection.Controls)Program.True(button.Height+button.Margin.Vertical+selection.Margin.Vertical<=changeLayout.RowStyles[1].Height,"Selection action is clipped vertically: "+button.Name);
+    var panel=(TableLayoutPanel)form.Controls.Find("operationPanel",true)[0];
+    Program.True(panel.Controls.Find("operationLabel",true).Length==1&&panel.Controls.Find("operationBar",true).Length==1,"Operation progress needs its own visible surface");
    }});
    Program.Test("result banner has room for Close and long path errors give a recovery step",()=>{using(var form=new MainForm()){
     var banner=(TableLayoutPanel)form.Controls.Find("resultBanner",true)[0];

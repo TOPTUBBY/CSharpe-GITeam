@@ -52,18 +52,26 @@ namespace DqtGit.Core {
    }
    b.Append('\\',slashes*2);return b.Append('"').ToString();
   }
-  byte[] Capture(Stream stream,int limit){
+  byte[] Capture(Stream stream,int limit,Action<string> progress=null){
    using(var memory=new MemoryStream()){
-    var buffer=new byte[8192];int count;bool large=false;
+    var buffer=new byte[8192];int count;bool large=false;var line=new StringBuilder();
     while((count=stream.Read(buffer,0,buffer.Length))>0){
      if(memory.Length+count<=limit)memory.Write(buffer,0,count);else large=true;
+     if(progress!=null)for(int i=0;i<count;i++){
+      char c=(char)buffer[i];
+      if(c=='\r'||c=='\n'){
+       if(line.Length>0){try{progress(line.ToString());}catch(Exception){}line.Clear();}
+      }else if(line.Length<4096)line.Append(c);
+     }
     }
+    if(progress!=null&&line.Length>0)try{progress(line.ToString());}catch(Exception){}
     if(large)throw new IOException("Git output exceeded the display limit. Narrow the selection or use an external Git tool.");
     return memory.ToArray();
    }
   }
   public GitResult Run(string dir,IEnumerable<string> args,string input,CancellationToken cancel){return Run(dir,args,input,cancel,null);}
-  public GitResult Run(string dir,IEnumerable<string> args,string input,CancellationToken cancel,IDictionary<string,string> environment){
+  public GitResult Run(string dir,IEnumerable<string> args,string input,CancellationToken cancel,IDictionary<string,string> environment){return Run(dir,args,input,cancel,environment,null);}
+  public GitResult Run(string dir,IEnumerable<string> args,string input,CancellationToken cancel,IDictionary<string,string> environment,Action<string> progress){
    var actual=args.ToArray();string command="";
    for(int i=0;i<actual.Length;i++){if(actual[i]=="-c"||actual[i]=="-C"){i++;continue;}if(actual[i].StartsWith("-"))continue;command=actual[i];break;}
    // Keep Windows Git's long-path support scoped to this application; users need
@@ -74,9 +82,9 @@ namespace DqtGit.Core {
     var extensions=RunOwned(dir,prefix.Concat(new[]{"config","--local","--includes","--name-only","--get-regexp",@"^(filter\..*\.(clean|smudge|process)|merge\..*\.driver|core\.sshcommand|core\.gitproxy)$"}),null,cancel,null);
     if(extensions.ExitCode==0)throw new InvalidOperationException("This repository configures external Git filters, merge drivers or transport commands. Review it, then explicitly trust repository extensions in Git actions before inspecting or changing files.");
    }
-   return RunOwned(dir,prefix.Concat(actual),input,cancel,environment);
+   return RunOwned(dir,prefix.Concat(actual),input,cancel,environment,progress);
   }
-  GitResult RunOwned(string dir,IEnumerable<string> args,string input,CancellationToken cancel,IDictionary<string,string> environment){
+  GitResult RunOwned(string dir,IEnumerable<string> args,string input,CancellationToken cancel,IDictionary<string,string> environment,Action<string> progress=null){
    string host=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"DqtGit.ProcessHost.exe");
    if(!File.Exists(host))throw new FileNotFoundException("DqtGit.ProcessHost.exe is missing. Keep all package helpers with the application.");
    // Process.StandardInput creates a text writer using Console.InputEncoding on
@@ -100,7 +108,7 @@ namespace DqtGit.Core {
     linked.CancelAfter(TimeoutMilliseconds);cancel.ThrowIfCancellationRequested();process.Start();
     using(linked.Token.Register(()=>{try{if(!process.HasExited)process.Kill();}catch(InvalidOperationException){}CloseInput(inputPipe);})){
      var output=Task.Run(()=>Capture(process.StandardOutput.BaseStream,OutputLimit));
-     var error=Task.Run(()=>Capture(process.StandardError.BaseStream,OutputLimit));
+     var error=Task.Run(()=>Capture(process.StandardError.BaseStream,OutputLimit,progress));
      var write=Task.Run(()=>{
       try{connection.GetAwaiter().GetResult();linked.Token.ThrowIfCancellationRequested();if(input!=null){var bytes=new UTF8Encoding(false).GetBytes(input);inputPipe.Write(bytes,0,bytes.Length);}}
       // A command with no input can exit before this task observes the pipe

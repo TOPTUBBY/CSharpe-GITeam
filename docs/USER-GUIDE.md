@@ -35,3 +35,7 @@ Sign out ล้าง session/token ที่บันทึกในเคร�
 ## ขอบเขต dev.1
 
 เริ่มทดลองกับ repo สำเนาหรือ repo ทดลองก่อน ดูรายการที่ทดสอบและยังไม่ทดสอบใน [VALIDATION.md](VALIDATION.md) และฟีเจอร์ที่ยังไม่ครบใน [PARITY.md](PARITY.md) รุ่นนี้ยังไม่ใช่ final v1.0.0
+
+# Operation progress
+
+Commit shows how many selected files Git has prepared in its temporary index. The commit is complete only after Git creates the commit and the success banner displays its hash. Push shows Git's current transfer step and object/delta counts when Git reports them; Git does not send a reliable per-file count during Push. The percentage applies to the named transfer step. If Git is waiting for authentication or the server response, the activity bar remains animated and the final success or failure appears in the result banner.

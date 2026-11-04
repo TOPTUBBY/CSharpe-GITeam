@@ -43,6 +43,12 @@ namespace DqtGit.Core {
   public GitResult TryExecute(IEnumerable<string> args,string input,IDictionary<string,string> env){lock(Gate){return Runner.Run(DirectoryPath,args,input,Cancellation,env);}}
   public string Execute(params string[] args){var r=TryExecute(args,null,null);if(r.ExitCode!=0)throw new GitException(r);return r.Output;}
   public string Network(params string[] args){var r=TryExecute(new[]{"-c","credential.helper=","-c","credential.useHttpPath=true","-c","http.followRedirects=false"}.Concat(args),null,NetworkEnvironment);if(r.ExitCode!=0)throw new GitException(r);return r.Output+r.Error;}
+  public string NetworkWithProgress(IEnumerable<string> args,Action<string> progress){
+   GitResult result;
+   lock(Gate){result=Runner.Run(DirectoryPath,new[]{"-c","credential.helper=","-c","credential.useHttpPath=true","-c","http.followRedirects=false"}.Concat(args),null,Cancellation,NetworkEnvironment,progress);}
+   if(result.ExitCode!=0)throw new GitException(result);
+   return result.Output+result.Error;
+  }
   public bool HasHead {get{return TryExecute(new[]{"rev-parse","--verify","HEAD"},null,null).ExitCode==0;}}
   public string CurrentBranch {get{return Execute("branch","--show-current").Trim();}}
   public List<ChangedFile> Status(){
@@ -118,23 +124,38 @@ namespace DqtGit.Core {
    if(!full.StartsWith(DirectoryPath.TrimEnd(Path.DirectorySeparatorChar)+Path.DirectorySeparatorChar,StringComparison.OrdinalIgnoreCase))throw new ArgumentException("Path leaves repository.");
    return path;
   }
-  public string CommitSelected(IEnumerable<string> paths,string summary,string body){
+  public string CommitSelected(IEnumerable<string> paths,string summary,string body){return CommitSelected(paths,summary,body,null);}
+  public string CommitSelected(IEnumerable<string> paths,string summary,string body,Action<int,int,string> progress){
    lock(Gate){
     EnsureOrdinaryCommit();
     var chosen=paths.Select(ValidatePath).Distinct().ToList();
     if(chosen.Count==0||string.IsNullOrWhiteSpace(summary))throw new ArgumentException("Select files and enter a commit summary.");
     var status=Status();if(status.Any(x=>x.IsConflict))throw new InvalidOperationException("Resolve conflicts before committing.");
-    foreach(var f in status.Where(x=>chosen.Contains(x.Path)&&x.OriginalPath!=null))chosen.Add(f.OriginalPath);
-    return WithAlternateIndex(summary,body,env=>Checked(new[]{"add","-A","--pathspec-from-file=-","--pathspec-file-nul"},PathspecInput(chosen),env),chosen);
+    var renames=status.Where(x=>x.OriginalPath!=null).ToDictionary(x=>x.Path,x=>x.OriginalPath);
+    int total=chosen.Count;
+    if(progress!=null)progress(0,total,"Preparing selected files");
+    var resetPaths=new List<string>(chosen);
+    foreach(string path in chosen){string original;if(renames.TryGetValue(path,out original))resetPaths.Add(ValidatePath(original));}
+    return WithAlternateIndex(summary,body,env=>{
+     if(progress==null)Checked(new[]{"add","-A","--pathspec-from-file=-","--pathspec-file-nul"},PathspecInput(resetPaths),env);
+     else for(int start=0;start<total;start+=128){
+      var selectedBatch=chosen.Skip(start).Take(128).ToList();var batch=new List<string>(selectedBatch);
+      foreach(string path in selectedBatch){string original;if(renames.TryGetValue(path,out original))batch.Add(ValidatePath(original));}
+      Checked(new[]{"add","-A","--pathspec-from-file=-","--pathspec-file-nul"},PathspecInput(batch),env);
+      progress(Math.Min(total,start+128),total,"Preparing selected files");
+     }
+    },resetPaths,progress==null?null:(Action<string>)(phase=>progress(total,total,phase)));
    }
   }
-  string WithAlternateIndex(string summary,string body,Action<IDictionary<string,string>> stage,List<string> resetPaths){
+  string WithAlternateIndex(string summary,string body,Action<IDictionary<string,string>> stage,List<string> resetPaths,Action<string> progress=null){
    string index=Path.Combine(Execute("rev-parse","--absolute-git-dir").Trim(),"dqt-index-"+Guid.NewGuid().ToString("N"));var env=new Dictionary<string,string>{{"GIT_INDEX_FILE",index}};
    try{
     Checked(HasHead?new[]{"read-tree","HEAD"}:new[]{"read-tree","--empty"},null,env);stage(env);
     var diff=TryExecute(new[]{"diff","--cached","--quiet"},null,env);
     if(diff.ExitCode==0)throw new InvalidOperationException("No selected changes to commit.");if(diff.ExitCode!=1)throw new GitException(diff);
+    if(progress!=null)progress("Creating commit");
     Checked(new[]{"commit","--file=-"},summary.Trim()+(string.IsNullOrWhiteSpace(body)?"\n":"\n\n"+body+"\n"),env);
+    if(progress!=null)progress("Updating index");
     string sha=Execute("rev-parse","HEAD").Trim();Checked(new[]{"reset","-q","HEAD","--pathspec-from-file=-","--pathspec-file-nul"},PathspecInput(resetPaths),null);return sha;
    }finally{if(File.Exists(index))File.Delete(index);if(File.Exists(index+".lock"))File.Delete(index+".lock");}
   }

@@ -5,6 +5,14 @@ using DqtGit.Core;
 namespace DqtGit.Tests {
  internal static class GitTests {
   public static void Run(){
+   Program.Test("push progress labels objects and deltas without presenting them as files",()=>{
+    GitTransferProgress progress;
+    Program.True(GitTransferProgress.TryParse("Writing objects:  42% (524/1235), 1.20 MiB | 10.00 KiB/s",out progress),"Git transfer percentage was not recognized");
+    Program.Equal("Writing objects: 524/1235 objects (42.4%)",progress.Display);
+    Program.True(GitTransferProgress.TryParse("remote: Resolving deltas: 100% (13/13), completed with 4 local objects.",out progress),"Remote deltas were not recognized");
+    Program.Equal("Resolving deltas: 13/13 deltas (100.0%)",progress.Display);
+    Program.True(!GitTransferProgress.TryParse("fatal: could not read Username",out progress),"Error output must not appear as progress");
+   });
    Program.Test("history of a large first commit lists files without loading an oversized patch",()=>{using(var f=new Fixture()){
     f.Write("large.can",new string('X',9*1024*1024));f.Write("small.txt","first commit\n");f.Commit("Initial configurations");
     string sha=f.Repo.Execute("rev-parse","HEAD").Trim();
@@ -25,7 +33,9 @@ namespace DqtGit.Tests {
    Program.Test("selected commit accepts many long pathspecs without a Windows command line overflow",()=>{using(var f=new Fixture()){
     var names=Enumerable.Range(0,180).Select(i=>"config_"+i.ToString("D4")+"_"+new string('x',165)+".can").ToArray();
     foreach(string name in names)File.WriteAllText("\\\\?\\"+System.IO.Path.Combine(f.Path,name),"configuration");
-    f.Repo.CommitSelected(names,"Commit many configurations","");
+    var progress=new System.Collections.Generic.List<string>();
+    f.Repo.CommitSelected(names,"Commit many configurations","",(completed,total,phase)=>progress.Add(phase+" "+completed+"/"+total));
+    Program.True(progress.Contains("Preparing selected files 128/180")&&progress.Contains("Preparing selected files 180/180")&&progress.Contains("Updating index 180/180"),"Commit progress did not follow verified staging batches");
     Program.Equal(180,f.Repo.Execute("ls-tree","-r","--name-only","HEAD").Split(new[]{'\n'},StringSplitOptions.RemoveEmptyEntries).Length);
    }});
    Program.Test("new repository creates only requested templates",()=>{

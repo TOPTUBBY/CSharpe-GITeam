@@ -123,6 +123,9 @@ namespace DqtGit.App {
   private System.Windows.Forms.ToolStripStatusLabel operationStatusLabel;
   private System.Windows.Forms.ToolStripProgressBar activityProgress;
   private System.Windows.Forms.ToolStripButton cancelButton;
+  private System.Windows.Forms.TableLayoutPanel operationPanel;
+  private System.Windows.Forms.Label operationLabel;
+  private System.Windows.Forms.ProgressBar operationBar;
   private System.Windows.Forms.TableLayoutPanel resultBanner;
   private System.Windows.Forms.Label resultBannerLabel;
   private System.Windows.Forms.Button resultDetailsButton;
@@ -255,6 +258,9 @@ namespace DqtGit.App {
    this.statusLabel=new System.Windows.Forms.ToolStripStatusLabel();this.statusLabel.Name="statusLabel";
    this.cancelButton=new System.Windows.Forms.ToolStripButton();this.cancelButton.Name="cancelButton";
    this.resultBanner=new System.Windows.Forms.TableLayoutPanel();this.resultBanner.Name="resultBanner";
+   this.operationPanel=new System.Windows.Forms.TableLayoutPanel();this.operationPanel.Name="operationPanel";
+   this.operationLabel=new System.Windows.Forms.Label();this.operationLabel.Name="operationLabel";
+   this.operationBar=new System.Windows.Forms.ProgressBar();this.operationBar.Name="operationBar";
    this.resultBannerLabel=new System.Windows.Forms.Label();this.resultBannerLabel.Name="resultBannerLabel";
    this.resultDetailsButton=new System.Windows.Forms.Button();this.resultDetailsButton.Name="resultDetailsButton";
    this.resultDismissButton=new System.Windows.Forms.Button();this.resultDismissButton.Name="resultDismissButton";
@@ -328,7 +334,7 @@ namespace DqtGit.App {
    this.changeLayout.Dock=System.Windows.Forms.DockStyle.Fill;this.changeLayout.Padding=new System.Windows.Forms.Padding(10);this.changeLayout.ColumnCount=1;this.changeLayout.RowCount=8;
    this.changeLayout.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent,100F));
    this.changeLayout.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute,26F));
-   this.changeLayout.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute,36F));
+   this.changeLayout.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute,52F));
    this.changeLayout.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent,100F));
    this.changeLayout.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute,24F));
    this.changeLayout.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute,34F));
@@ -336,7 +342,7 @@ namespace DqtGit.App {
    this.changeLayout.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute,70F));
    this.changeLayout.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute,42F));
    this.changesLabel.Text="Working tree";this.changesLabel.Dock=System.Windows.Forms.DockStyle.Fill;
-   this.changeSelection.Dock=System.Windows.Forms.DockStyle.Fill;this.selectAllButton.Text="Select all";this.selectAllButton.Width=90;this.selectAllButton.Height=34;this.selectAllButton.Click+=new System.EventHandler(this.SelectAll_Click);this.selectNoneButton.Text="Clear";this.selectNoneButton.Width=76;this.selectNoneButton.Height=34;this.selectNoneButton.Click+=new System.EventHandler(this.SelectNone_Click);this.changeSelection.Controls.AddRange(new System.Windows.Forms.Control[]{this.selectAllButton,this.selectNoneButton});
+   this.changeSelection.Dock=System.Windows.Forms.DockStyle.Fill;this.changeSelection.Margin=new System.Windows.Forms.Padding(0);this.selectAllButton.Text="Select all";this.selectAllButton.Width=90;this.selectAllButton.Height=34;this.selectAllButton.Click+=new System.EventHandler(this.SelectAll_Click);this.selectNoneButton.Text="Clear";this.selectNoneButton.Width=76;this.selectNoneButton.Height=34;this.selectNoneButton.Click+=new System.EventHandler(this.SelectNone_Click);this.changeSelection.Controls.AddRange(new System.Windows.Forms.Control[]{this.selectAllButton,this.selectNoneButton});
    this.fileList.Dock=System.Windows.Forms.DockStyle.Fill;this.fileList.CheckOnClick=true;this.fileList.IntegralHeight=false;this.fileList.HorizontalScrollbar=true;this.fileList.BorderStyle=System.Windows.Forms.BorderStyle.None;this.fileList.SelectedIndexChanged+=new System.EventHandler(this.File_Changed);
    this.summaryLabel.Text="Commit summary";this.summaryLabel.Dock=System.Windows.Forms.DockStyle.Fill;
    this.summaryBox.Dock=System.Windows.Forms.DockStyle.Fill;
@@ -399,7 +405,13 @@ namespace DqtGit.App {
    this.resultDismissButton.Text="Close";this.resultDismissButton.Dock=System.Windows.Forms.DockStyle.Fill;this.resultDismissButton.Click+=new System.EventHandler(this.DismissResult_Click);this.themeProvider.SetThemeRole(this.resultDismissButton,"Success");
    this.resultNextButton=new System.Windows.Forms.Button();this.resultNextButton.Name="resultNextButton";this.resultNextButton.Dock=System.Windows.Forms.DockStyle.Fill;this.resultNextButton.Visible=false;this.resultNextButton.Click+=new System.EventHandler(this.ResultNext_Click);this.themeProvider.SetThemeRole(this.resultNextButton,"Primary");
    this.resultBanner.Controls.Add(this.resultBannerLabel,0,0);this.resultBanner.Controls.Add(this.resultDetailsButton,1,0);this.resultBanner.Controls.Add(this.resultNextButton,2,0);this.resultBanner.Controls.Add(this.resultDismissButton,3,0);
-   this.Controls.Add(this.workspaceSplit);this.Controls.Add(this.toolbar);this.Controls.Add(this.header);this.Controls.Add(this.mainMenu);this.Controls.Add(this.resultBanner);this.Controls.Add(this.statusStrip);
+   this.operationPanel.Dock=System.Windows.Forms.DockStyle.Bottom;this.operationPanel.Height=58;this.operationPanel.Padding=new System.Windows.Forms.Padding(14,9,14,9);this.operationPanel.ColumnCount=2;this.operationPanel.RowCount=1;this.operationPanel.Visible=false;this.themeProvider.SetThemeRole(this.operationPanel,"Primary");
+   this.operationPanel.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent,100F));this.operationPanel.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Absolute,284F));
+   this.operationPanel.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent,100F));
+   this.operationLabel.Dock=System.Windows.Forms.DockStyle.Fill;this.operationLabel.TextAlign=System.Drawing.ContentAlignment.MiddleLeft;this.operationLabel.AutoEllipsis=true;this.operationLabel.Font=new System.Drawing.Font("Segoe UI",10F,System.Drawing.FontStyle.Bold);this.themeProvider.SetThemeRole(this.operationLabel,"Primary");
+   this.operationBar.Dock=System.Windows.Forms.DockStyle.Fill;this.operationBar.Margin=new System.Windows.Forms.Padding(10,8,4,8);this.operationBar.Maximum=1000;this.operationBar.Style=System.Windows.Forms.ProgressBarStyle.Marquee;
+   this.operationPanel.Controls.Add(this.operationLabel,0,0);this.operationPanel.Controls.Add(this.operationBar,1,0);
+   this.Controls.Add(this.workspaceSplit);this.Controls.Add(this.toolbar);this.Controls.Add(this.header);this.Controls.Add(this.mainMenu);this.Controls.Add(this.resultBanner);this.Controls.Add(this.operationPanel);this.Controls.Add(this.statusStrip);
    this.MainMenuStrip=this.mainMenu;
    this.Text="DQT Git Manager  |  1.0.0-dev.1";
    this.MinimumSize=new System.Drawing.Size(740,500);

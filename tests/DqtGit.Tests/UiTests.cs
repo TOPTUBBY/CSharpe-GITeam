@@ -7,7 +7,12 @@ namespace DqtGit.Tests {
  internal static class UiTests {
   public static void Run(){
    Program.Test("preview cannot start automatic replacement before crash recovery is accepted",()=>{using(var form=new UpdateForm()){form.SetUpdate(new DqtGit.Core.UpdateManifest{Version="1.1.0",PackageUrl="https://updates.example.invalid/app.zip",Size=1});Program.True(!form.Controls.Find("updateButton",true)[0].Enabled,"Unsafe preview installer remains enabled");}});
-   Program.Test("all owned forms construct without server or configuration",()=>{foreach(Type type in new[]{typeof(MainForm),typeof(InputDialog),typeof(LoginForm),typeof(SettingsForm),typeof(RepositoryDialog),typeof(CreateRepositoryDialog),typeof(CloneRepositoryDialog),typeof(ActionDialog),typeof(UpdateForm),typeof(PatchForm)})using(var form=(Form)Activator.CreateInstance(type)){Program.True(form.Controls.Count>0,"Empty designer surface: "+type.Name);}});
+   Program.Test("all owned forms construct without server or configuration",()=>{foreach(Type type in new[]{typeof(MainForm),typeof(InputDialog),typeof(LoginForm),typeof(SettingsForm),typeof(RepositoryDialog),typeof(CreateRepositoryDialog),typeof(CloneRepositoryDialog),typeof(PublishRepositoryDialog),typeof(ActionDialog),typeof(UpdateForm),typeof(PatchForm)})using(var form=(Form)Activator.CreateInstance(type)){Program.True(form.Controls.Count>0,"Empty designer surface: "+type.Name);}});
+   Program.Test("publish owner selection keeps unauthorized organizations unavailable",()=>{using(var dialog=new PublishRepositoryDialog()){
+    dialog.Configure("engineer","my-project",new DqtGit.Core.GiteaOrganization[0]);
+    Program.True(!dialog.Controls.Find("organizationRadio",true)[0].Enabled,"Cannot create in an unavailable organization");
+    Program.Equal("my-project",dialog.RepositoryName);
+   }});
    Program.Test("theme respects designer color override and never moves controls",()=>{using(var form=new Form())using(var themed=new Panel())using(var manual=new Button()){form.Controls.Add(themed);form.Controls.Add(manual);manual.BackColor=Color.Magenta;manual.ForeColor=Color.Yellow;manual.Location=new Point(31,47);manual.Size=new Size(123,41);var provider=new ThemeProvider();provider.SetUseThemeColors(manual,false);provider.Apply(form,"Dark",null);Program.Equal(Color.Magenta,manual.BackColor);Program.Equal(Color.Yellow,manual.ForeColor);Program.Equal(new Point(31,47),manual.Location);Program.Equal(new Size(123,41),manual.Size);Program.True(themed.BackColor.GetBrightness()<0.3,"Dark theme not applied");provider.Apply(form,"Light",null);Program.True(themed.BackColor.GetBrightness()>0.8,"Light theme not applied");Program.Equal(Color.Magenta,manual.BackColor);}});
    Program.Test("main form design-time constructor needs no Git or network",()=>{using(var form=new MainForm()){Program.True(form.Controls.Count>0,"Designer did not create a usable form");}});
    Program.Test("add dialog contains only existing repository path",()=>{using(var form=new RepositoryDialog()){Program.True(form.Controls.Find("pathBox",true).Length==1&&form.Controls.Find("modeBox",true).Length==0&&form.Controls.Find("urlBox",true).Length==0,"Add dialog still mixes unrelated operations");}});
@@ -54,7 +59,13 @@ namespace DqtGit.Tests {
    }});
    Program.Test("result banner has room for Close and long path errors give a recovery step",()=>{using(var form=new MainForm()){
     var banner=(TableLayoutPanel)form.Controls.Find("resultBanner",true)[0];
-    Program.True(banner.ColumnStyles[2].Width>=80,"Close action is clipped");
+    Program.True(banner.ColumnStyles[3].Width>=90,"Close action is clipped");
+    Program.Equal(0F,banner.ColumnStyles[2].Width);
+    var setReceipt=typeof(MainForm).GetMethod("SetReceipt",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic);
+    setReceipt.Invoke(form,new object[]{"Success","Done","details",null});
+    Program.Equal(0F,banner.ColumnStyles[2].Width);
+    setReceipt.Invoke(form,new object[]{"Commit","Committed","details","abc123"});
+    Program.True(banner.ColumnStyles[2].Width>=140,"Push next action needs its own space");
     var guide=typeof(MainForm).GetMethod("ErrorGuidance",System.Reflection.BindingFlags.Static|System.Reflection.BindingFlags.NonPublic);
     var advice=(string)guide.Invoke(null,new object[]{new System.IO.PathTooLongException("The filename or extension is too long")});
     Program.True(advice.Contains("long")&&advice.Contains("path"),"Long path error has no actionable guidance");

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Allow publishing a private repository either under the signed-in account or an organization where Gitea confirms repository creation permission; keep the new remote at `origin` and let the user push their existing branch afterward.
+- Keep result-banner actions together when the next-step button is hidden; widen Close and selection buttons and give small repository actions enough height to avoid clipped borders.
 - Separate Add existing, Create new, and Clone into Designer-editable Delta dialogs with relevant inputs; new repositories support README, optional engineering ignore rules, description, and MIT license.
 - Show per-repository Pull/Push counts in the repository picker and on the current repository toolbar using locally cached tracking refs; inspect other saved repositories in the background without running Git status or automatic network fetches.
 - Restore .NET Framework 4.5 build compatibility for portable Git ZIP inspection and keep Unix symlink rejection on both targets.

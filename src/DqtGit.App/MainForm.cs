@@ -53,8 +53,10 @@ namespace DqtGit.App {
    Theme.Apply(resultBanner,settings==null?"System":settings.Theme,PaletteDirectory);
    resultBannerLabel.Text=message;resultBannerLabel.AccessibleDescription=details;resultBanner.Visible=true;
    resultDetailsButton.Text=kind=="Commit"?"View commit":"View details";
-   resultNextButton.Visible=kind=="Commit"||kind=="Published";
+   bool showNext=kind=="Commit"||kind=="Published";
+   resultNextButton.Visible=showNext;
    resultNextButton.Text=kind=="Published"||repositoryHasOrigin?"Push now":"Publish to Gitea";
+   resultBanner.ColumnStyles[2].Width=showNext?150F:0F;
    SetStatus(message);
   }
   void ClearReceipt(){lastReceiptKind=null;lastReceiptDetails=null;lastCommitSha=null;resultBanner.Visible=false;}
@@ -643,11 +645,23 @@ namespace DqtGit.App {
   }
   async void Publish_Click(object sender,EventArgs e){
    try{
-    RequireRepository();RequireAccount();string name=Prompt("Publish repository","Repository name (the new Gitea repository will be private):",Path.GetFileName(repository.DirectoryPath));
-    if(string.IsNullOrWhiteSpace(name))return;
-    if(!Confirm("Create a private Gitea repository named "+name.Trim()+" and set this repository's origin to it?"))return;
+    RequireRepository();RequireAccount();
+    var remote=await Task.Run(()=>repository.TryExecute(new[]{"remote","get-url","origin"},null,null));
+    if(remote.ExitCode==0)throw new InvalidOperationException("Origin already exists. Change origin explicitly in Git actions before publishing.");
+    GiteaOrganization[] organizations;bool organizationsUnavailable=false;
+    try{organizations=await api.CreatableOrganizationsAsync();}
+    catch(Exception ex){Log("Could not verify organization permissions: "+ex.Message);organizations=new GiteaOrganization[0];organizationsUnavailable=true;}
+    string name,owner;
+    using(var dialog=new PublishRepositoryDialog()){
+     dialog.Configure(credential.Username,Path.GetFileName(repository.DirectoryPath),organizations);
+     if(organizationsUnavailable)dialog.SetOrganizationError();
+     Theme.Apply(dialog,settings.Theme,PaletteDirectory);
+     if(dialog.ShowDialog(this)!=DialogResult.OK)return;
+     name=dialog.RepositoryName;owner=dialog.Organization;
+    }
+    if(!Confirm("Create a private Gitea repository at "+(owner??credential.Username)+"/"+name+" and set this repository's origin to it?"))return;
      var repo=repository;GiteaRepository created=null;
-     if(await Work("Creating remote repository",async()=>{var current=await Task.Run(()=>repo.TryExecute(new[]{"remote","get-url","origin"},null,null));if(current.ExitCode==0)throw new InvalidOperationException("Origin already exists. Change origin explicitly in Git actions before publishing.");created=await api.CreateRepositoryAsync(name.Trim(),true);GitRepository.ValidateRemote(created.clone_url);await Task.Run(()=>repo.Execute("remote","add","origin",created.clone_url));},true)&&repo==repository){
+     if(await Work("Creating remote repository",async()=>{var current=await Task.Run(()=>repo.TryExecute(new[]{"remote","get-url","origin"},null,null));if(current.ExitCode==0)throw new InvalidOperationException("Origin already exists. Change origin explicitly in Git actions before publishing.");created=owner==null?await api.CreateRepositoryAsync(name,true):await api.CreateOrganizationRepositoryAsync(owner,name,true);GitRepository.ValidateRemote(created.clone_url);await Task.Run(()=>repo.Execute("remote","add","origin",created.clone_url));},true)&&repo==repository){
       repositoryHasOrigin=true;pushButton.Text="Push";pushButton.Width=100;
       SetReceipt("Published","Private Gitea repository created: "+created.full_name+"  |  Push your branch next.","Gitea repository: "+created.html_url+"\r\nOrigin: "+created.clone_url+"\r\nNext: Push your current branch.",null);
      }

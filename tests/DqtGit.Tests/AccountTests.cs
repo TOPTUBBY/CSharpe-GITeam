@@ -13,6 +13,22 @@ namespace DqtGit.Tests {
  internal static class AccountTests {
   static string Root(){return Path.Combine(Environment.CurrentDirectory,"output","account-tests",Guid.NewGuid().ToString("N"));}
   public static void Run(){
+   Program.Test("publish only offers organizations with create permission and posts to chosen owner",()=>{
+    var handler=new FixtureHandler{Reply=req=>{
+     string path=req.RequestUri.AbsolutePath;
+     if(path.EndsWith("/api/v1/user"))return new HttpResponseMessage(HttpStatusCode.OK){Content=new StringContent("{\"login\":\"engineer\"}")};
+     if(path.EndsWith("/api/v1/user/orgs"))return new HttpResponseMessage(HttpStatusCode.OK){Content=new StringContent("[{\"name\":\"lab\"},{\"username\":\"read-only\"}]")};
+     if(path.EndsWith("/orgs/lab/permissions"))return new HttpResponseMessage(HttpStatusCode.OK){Content=new StringContent("{\"can_create_repository\":true}")};
+     if(path.EndsWith("/orgs/read-only/permissions"))return new HttpResponseMessage(HttpStatusCode.OK){Content=new StringContent("{\"can_create_repository\":false}")};
+     if(path.EndsWith("/orgs/lab/repos")&&req.Method==HttpMethod.Post){Program.True(req.Content.ReadAsStringAsync().GetAwaiter().GetResult().Contains("\"private\":true"),"Published organization repo must be private");return new HttpResponseMessage(HttpStatusCode.Created){Content=new StringContent("{\"full_name\":\"lab/demo\",\"clone_url\":\"https://git.example.invalid/team/lab/demo.git\"}")};}
+     throw new Exception("Unexpected Gitea API path: "+path);
+    }};
+    using(var client=new GiteaClient(new SessionCredential{ServerUrl="https://git.example.invalid/team",Username="engineer",Secret="fixture-token",IsToken=true},handler)){
+     var orgs=client.CreatableOrganizationsAsync().GetAwaiter().GetResult();Program.Equal(1,orgs.Length);Program.Equal("lab",orgs[0].Login);
+     Program.Equal("lab/demo",client.CreateOrganizationRepositoryAsync(orgs[0].Login,"demo",true).GetAwaiter().GetResult().full_name);
+     Program.Throws(()=>client.CreateOrganizationRepositoryAsync("other/org","demo",true).GetAwaiter().GetResult());
+    }
+   });
    Program.Test("removing a saved repository keeps its files and clears its trust",()=>{
     string root=Root(),path=Path.Combine(root,"old"),other=Path.Combine(root,"other");
     Directory.CreateDirectory(path);File.WriteAllText(Path.Combine(path,"work.txt"),"untouched");

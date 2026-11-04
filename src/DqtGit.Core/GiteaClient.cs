@@ -9,6 +9,8 @@ using System.Threading.Tasks;
 using System.Web.Script.Serialization;
 namespace DqtGit.Core {
  public sealed class GiteaUser {public string login;public string full_name;public string email;}
+ public sealed class GiteaOrganization {public string name;public string username;public string full_name;public string Login {get{return !string.IsNullOrWhiteSpace(name)?name:username;}}public override string ToString(){return string.IsNullOrWhiteSpace(full_name)?Login:full_name+" ("+Login+")";}}
+ public sealed class GiteaOrganizationPermissions {public bool can_create_repository;}
  public sealed class GiteaRepository {public string name;public string full_name;public string clone_url;public string html_url;public string default_branch;public override string ToString(){return full_name;}}
  public sealed class GiteaPullRequest {public int number;public string title;public string html_url;public string state;public override string ToString(){return "#"+number+"  "+title+"  ["+state+"]";}}
  public sealed class GiteaRelease {public long id;public string tag_name;public string name;public string html_url;public override string ToString(){return tag_name+"  "+name;}}
@@ -53,11 +55,26 @@ namespace DqtGit.Core {
   }
   static string RepoPath(string full){var pieces=(full??"").Split('/');if(pieces.Length!=2||pieces.Any(string.IsNullOrWhiteSpace))throw new ArgumentException("Use owner/repository.");return Uri.EscapeDataString(pieces[0])+"/"+Uri.EscapeDataString(pieces[1]);}
   public Task<GiteaRepository[]> RepositoriesAsync(){return Pages<GiteaRepository>("user/repos");}
+  public async Task<GiteaOrganization[]> CreatableOrganizationsAsync(){
+   var user=await GetUserAsync().ConfigureAwait(false);
+   var organizations=await Pages<GiteaOrganization>("user/orgs").ConfigureAwait(false);
+   var allowed=new List<GiteaOrganization>();
+   foreach(var organization in organizations){
+    if(string.IsNullOrWhiteSpace(organization.Login))continue;
+    var permissions=await Request<GiteaOrganizationPermissions>(HttpMethod.Get,"users/"+Uri.EscapeDataString(user.login)+"/orgs/"+Uri.EscapeDataString(organization.Login)+"/permissions",null).ConfigureAwait(false);
+    if(permissions!=null&&permissions.can_create_repository)allowed.Add(organization);
+   }
+   return allowed.ToArray();
+  }
   public Task<GiteaPullRequest[]> PullRequestsAsync(string repo){return Pages<GiteaPullRequest>("repos/"+RepoPath(repo)+"/pulls?state=open");}
   public Task<GiteaPullRequest> CreatePullRequestAsync(string repo,string head,string target,string title,string body){return Request<GiteaPullRequest>(HttpMethod.Post,"repos/"+RepoPath(repo)+"/pulls",new{head=head,@base=target,title=title,body=body});}
   public Task<GiteaRelease[]> ReleasesAsync(string repo){return Pages<GiteaRelease>("repos/"+RepoPath(repo)+"/releases");}
   public Task<GiteaRelease> CreateReleaseAsync(string repo,string tag,string title,string body,bool draft){return Request<GiteaRelease>(HttpMethod.Post,"repos/"+RepoPath(repo)+"/releases",new{tag_name=tag,name=title,body=body,draft=draft});}
   public Task<GiteaRepository> CreateRepositoryAsync(string name,bool isPrivate){return Request<GiteaRepository>(HttpMethod.Post,"user/repos",new{name=name,@private=isPrivate,auto_init=false});}
+  public Task<GiteaRepository> CreateOrganizationRepositoryAsync(string organization,string name,bool isPrivate){
+   if(string.IsNullOrWhiteSpace(organization)||organization.Contains("/"))throw new ArgumentException("Select an organization from the available list.");
+   return Request<GiteaRepository>(HttpMethod.Post,"orgs/"+Uri.EscapeDataString(organization)+"/repos",new{name=name,@private=isPrivate,auto_init=false});
+  }
   public Task<GiteaToken> CreateDeviceTokenAsync(){return Request<GiteaToken>(HttpMethod.Post,"users/"+Uri.EscapeDataString(credential.Username)+"/tokens",new{name="DQTGitManager-"+Environment.MachineName+"-"+DateTime.UtcNow.ToString("yyyyMMddHHmmss"),scopes=new[]{"read:user","read:organization","write:repository","write:issue"}});}
   public void Dispose(){client.Dispose();}
  }

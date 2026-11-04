@@ -5,6 +5,13 @@ using DqtGit.Core;
 namespace DqtGit.Tests {
  internal static class GitTests {
   public static void Run(){
+   Program.Test("history of a large first commit lists files without loading an oversized patch",()=>{using(var f=new Fixture()){
+    f.Write("large.can",new string('X',9*1024*1024));f.Write("small.txt","first commit\n");f.Commit("Initial configurations");
+    string sha=f.Repo.Execute("rev-parse","HEAD").Trim();
+    var detail=f.Repo.LoadHistoryDetail(sha);
+    Program.True(detail.Text.Contains("Initial configurations"),"Commit message is missing");
+    Program.True(detail.Files.Contains("large.can")&&detail.Files.Contains("small.txt"),"First commit files are missing");
+   }});
    Program.Test("selected commit accepts a deep Windows file path",()=>{using(var f=new Fixture()){
     string relative=string.Join("/",Enumerable.Repeat("configuration_0123456789",12))+"/example.can";
     string full=System.IO.Path.Combine(f.Path,relative.Replace('/',System.IO.Path.DirectorySeparatorChar));

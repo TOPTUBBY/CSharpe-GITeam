@@ -1,5 +1,6 @@
 using System;
 using System.Drawing;
+using System.Linq;
 using System.Windows.Forms;
 using DqtGit.App;
 namespace DqtGit.Tests {
@@ -57,6 +58,20 @@ namespace DqtGit.Tests {
     var guide=typeof(MainForm).GetMethod("ErrorGuidance",System.Reflection.BindingFlags.Static|System.Reflection.BindingFlags.NonPublic);
     var advice=(string)guide.Invoke(null,new object[]{new System.IO.PathTooLongException("The filename or extension is too long")});
     Program.True(advice.Contains("long")&&advice.Contains("path"),"Long path error has no actionable guidance");
+   }});
+   Program.Test("commit receipt guides publishing before push and History buttons fit narrow sidebar",()=>{using(var form=new MainForm()){
+    var receipt=typeof(MainForm).GetMethod("SetReceipt",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic);
+    receipt.Invoke(form,new object[]{"Commit","Committed abc1234","details","abc1234"});
+    var next=(Button)form.Controls.Find("resultNextButton",true)[0];
+    Program.Equal("Publish to Gitea",next.Text);
+    typeof(MainForm).GetField("repositoryHasOrigin",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic).SetValue(form,true);
+    receipt.Invoke(form,new object[]{"Commit","Committed def5678","details","def5678"});
+    Program.Equal("Push now",next.Text);
+    var buttons=(FlowLayoutPanel)form.Controls.Find("historyButtons",true)[0];
+    Program.True(buttons.Controls.Count==3&&buttons.Controls.Cast<Control>().All(x=>x.Height>=32),"History actions are clipped vertically");
+    buttons.Width=220;Program.True(buttons.Height>=80,"History actions cannot wrap on a narrow sidebar");
+    var advice=(string)typeof(MainForm).GetMethod("ErrorGuidance",System.Reflection.BindingFlags.Static|System.Reflection.BindingFlags.NonPublic).Invoke(null,new object[]{new Exception("error: No such remote 'origin'")});
+    Program.True(advice.Contains("Publish to Gitea")&&advice.Contains("Set origin URL"),"Missing origin has no useful resolution");
    }});
    Program.Test("split diff marks removed and added lines and keeps a result receipt",()=>{using(var form=new MainForm()){
     var setDiff=typeof(MainForm).GetMethod("SetDiff",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance);

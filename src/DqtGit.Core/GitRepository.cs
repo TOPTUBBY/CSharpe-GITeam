@@ -15,6 +15,7 @@ namespace DqtGit.Core {
   public string Sha {get;set;} public string Subject {get;set;} public string Author {get;set;} public string Date {get;set;}
   public override string ToString(){return Sha.Substring(0,7)+"  "+Subject+"  ("+Author+")";}
  }
+ public sealed class HistoryDetail {public string Text {get;set;}public string[] Files {get;set;}}
  public sealed class DiscardResult {
   public string RecoveryDirectory {get;set;}
   public List<string> RemainingPaths {get;set;}
@@ -142,6 +143,12 @@ namespace DqtGit.Core {
   public List<CommitInfo> History(int limit){
    if(!HasHead)return new List<CommitInfo>();var fields=Execute("log","-"+Math.Max(1,Math.Min(limit,2000)),"--format=%H%x00%s%x00%an%x00%aI%x00").Split('\0');var result=new List<CommitInfo>();
    for(int i=0;i+3<fields.Length;i+=4)result.Add(new CommitInfo{Sha=fields[i].Trim(),Subject=fields[i+1],Author=fields[i+2],Date=fields[i+3]});return result;
+  }
+  public HistoryDetail LoadHistoryDetail(string sha){
+   if(string.IsNullOrWhiteSpace(sha)||sha.Length!=40||sha.Any(c=>!Uri.IsHexDigit(c)))throw new ArgumentException("Select a valid commit.");
+   string text=Execute("show","--no-patch","--format=fuller",sha);
+   string files=Execute("diff-tree","--root","--no-commit-id","--name-only","-z","-r",sha);
+   return new HistoryDetail{Text=text,Files=files.Split(new[]{'\0'},StringSplitOptions.RemoveEmptyEntries)};
   }
   public string CommitPatch(string path,string patch,string summary,string body){
    lock(Gate){

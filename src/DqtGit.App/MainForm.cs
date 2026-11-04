@@ -15,7 +15,7 @@ namespace DqtGit.App {
  public partial class MainForm:Form,IThemedView {
   public ThemeProvider Theme {get{return themeProvider;}}
   SettingsStore store;AppSettings settings;CredentialStore credentialStore;SessionCredential credential;GiteaClient api;
-  GitRepository repository;CancellationTokenSource operation;bool busy,rendering,sessionReady,refreshing,historyRefreshPending;volatile bool refreshNeeded;
+   GitRepository repository;CancellationTokenSource operation;bool busy,rendering,sessionReady,refreshing,historyRefreshPending,repositoryHasOrigin;volatile bool refreshNeeded;
   System.Windows.Forms.Timer watcherTimer,refreshAnimationTimer;FileSystemWatcher watcher;int historyLimit=200,diffVersion,historyVersion,refreshAngle,receiptVersion;
   List<CommitInfo> history=new List<CommitInfo>();readonly List<string> log=new List<string>();
   HashSet<string> recentlyDiscarded=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -53,10 +53,13 @@ namespace DqtGit.App {
    Theme.Apply(resultBanner,settings==null?"System":settings.Theme,PaletteDirectory);
    resultBannerLabel.Text=message;resultBannerLabel.AccessibleDescription=details;resultBanner.Visible=true;
    resultDetailsButton.Text=kind=="Commit"?"View commit":"View details";
+   resultNextButton.Visible=kind=="Commit"||kind=="Published";
+   resultNextButton.Text=kind=="Published"||repositoryHasOrigin?"Push now":"Publish to Gitea";
    SetStatus(message);
   }
   void ClearReceipt(){lastReceiptKind=null;lastReceiptDetails=null;lastCommitSha=null;resultBanner.Visible=false;}
-  void DismissResult_Click(object sender,EventArgs e){ClearReceipt();}
+   void DismissResult_Click(object sender,EventArgs e){ClearReceipt();}
+   void ResultNext_Click(object sender,EventArgs e){if(busy||repository==null)return;if(!repositoryHasOrigin)Publish_Click(sender,e);else Push_Click(sender,e);}
   async void ReceiptDetails_Click(object sender,EventArgs e){
    if(busy)return;
    if(lastReceiptKind=="Commit"&&repository!=null&&!string.IsNullOrEmpty(lastCommitSha)){
@@ -68,7 +71,7 @@ namespace DqtGit.App {
    MessageBox.Show(this,lastReceiptDetails??"No operation details available.",lastReceiptKind??"Details",MessageBoxButtons.OK,MessageBoxIcon.Information);
   }
   void Guide_Click(object sender,EventArgs e){
-   string guidance=lastReceiptKind=="Commit"?"Commit complete. Open View commit to review its message and changed lines. Then Push to send it to origin.":
+    string guidance=lastReceiptKind=="Commit"?(repositoryHasOrigin?"Commit complete. Open View commit to review its message and changed lines, then choose Push now.":"Commit complete. Choose Publish to Gitea to create a private remote repository, then push your branch."):
     lastReceiptKind=="Push"?"Push complete. Your commit is on origin. Fetch or Pull before your next work session.":
     "Choose a repository, review changed files and their diff, check the files to include, enter a summary, then Commit selected files. Review the result in History before Push.";
    MessageBox.Show(this,guidance,"DQT Git workflow",MessageBoxButtons.OK,MessageBoxIcon.Information);
@@ -77,6 +80,10 @@ namespace DqtGit.App {
     string message=ex.Message??"";
     if(ex is PathTooLongException||message.IndexOf("filename or extension is too long",StringComparison.OrdinalIgnoreCase)>=0||message.IndexOf("filename too long",StringComparison.OrdinalIgnoreCase)>=0)
      return "The full file path is too long. Move the repository closer to the drive root (for example D:\\Git) or shorten nested folder names, then retry. On Windows, enable long paths if your PC permits it.";
+    if(message.IndexOf("No such remote 'origin'",StringComparison.OrdinalIgnoreCase)>=0)
+     return "Choose File > Publish to Gitea to create a private repository, or use Git actions > Set origin URL for an existing remote, then Push.";
+    if(message.IndexOf("output exceeded the display limit",StringComparison.OrdinalIgnoreCase)>=0)
+     return "This diff is too large to display. Select a smaller file in History, or open it in your editor.";
     if(message.IndexOf("no upstream",StringComparison.OrdinalIgnoreCase)>=0||message.IndexOf("no tracking information",StringComparison.OrdinalIgnoreCase)>=0)
      return "This branch has no upstream. Publish or set its upstream branch, then retry.";
     if(message.IndexOf("conflict",StringComparison.OrdinalIgnoreCase)>=0||message.IndexOf("unmerged",StringComparison.OrdinalIgnoreCase)>=0)
@@ -86,7 +93,8 @@ namespace DqtGit.App {
     if(ex is FileNotFoundException)return "Check the Git path in Settings and make sure the portable Git package is complete.";
     return "Open View details for the full error. Check the selected repository and retry.";
   }
-  void Error(Exception ex){Log(ex.ToString());string message=GitException.Redact(ex.Message),guidance=ErrorGuidance(ex);SetReceipt("Error","Operation failed: "+message+"  |  "+guidance,message+Environment.NewLine+Environment.NewLine+"Suggested action: "+guidance,null);MessageBox.Show(this,message+Environment.NewLine+Environment.NewLine+"Suggested action: "+guidance,"DQT Git Manager",MessageBoxButtons.OK,MessageBoxIcon.Warning);}
+  static Exception MeaningfulError(Exception ex){var many=ex as AggregateException;return many==null?ex:many.Flatten().InnerExceptions.FirstOrDefault()??ex;}
+  void Error(Exception ex){Log(ex.ToString());ex=MeaningfulError(ex);string message=GitException.Redact(ex.Message),guidance=ErrorGuidance(ex);SetReceipt("Error","Operation failed: "+message+"  |  "+guidance,message+Environment.NewLine+Environment.NewLine+"Suggested action: "+guidance,null);MessageBox.Show(this,message+Environment.NewLine+Environment.NewLine+"Suggested action: "+guidance,"DQT Git Manager",MessageBoxButtons.OK,MessageBoxIcon.Warning);}
   bool Confirm(string text){return MessageBox.Show(this,text,"Confirm Git operation",MessageBoxButtons.YesNo,MessageBoxIcon.Question)==DialogResult.Yes;}
   DialogResult ShowView(Form form){
    var themed=form as IThemedView;if(themed!=null)themed.Theme.Apply(form,settings==null?"System":settings.Theme,PaletteDirectory);
@@ -299,7 +307,7 @@ namespace DqtGit.App {
    }catch(Exception ex){Error(ex);}
   }
   void ClearActiveRepository(){
-   if(watcher!=null){watcher.Dispose();watcher=null;}refreshNeeded=false;historyRefreshPending=false;repository=null;repositoryWebUrl=null;lastPreviewFingerprint=null;ClearReceipt();
+   if(watcher!=null){watcher.Dispose();watcher=null;}refreshNeeded=false;historyRefreshPending=false;repository=null;repositoryHasOrigin=false;repositoryWebUrl=null;lastPreviewFingerprint=null;ClearReceipt();
    UpdateActiveTracking(null);
    rendering=true;
    try{
@@ -337,6 +345,12 @@ namespace DqtGit.App {
   void Toolbar_Resize(object sender,EventArgs e){
    int height=toolbar.Width<1370?98:52;
    if(toolbar.Height!=height)toolbar.Height=height;
+  }
+  void HistoryButtons_Resize(object sender,EventArgs e){
+   if(historyButtons==null)return;
+   int required=historyButtons.Padding.Horizontal+historyButtons.Controls.Cast<Control>().Sum(button=>button.Width+button.Margin.Horizontal);
+   int height=historyButtons.ClientSize.Width<required?88:48;
+   if(historyButtons.Height!=height)historyButtons.Height=height;
   }
   void RefreshButton_Paint(object sender,PaintEventArgs e){
    e.Graphics.SmoothingMode=System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
@@ -385,7 +399,10 @@ namespace DqtGit.App {
     if(appeared>0)SetStatus(appeared+" file(s) changed again after discard. Check whether CANoe or another program is writing them.");
    }
    commitButton.Enabled=snapshot.Files.Count>0&&!snapshot.Files.Any(x=>x.IsConflict);
-   if(includeMetadata){
+    if(includeMetadata){
+     repositoryHasOrigin=snapshot.Origin!=null;
+     if(!repositoryHasOrigin){pushButton.Text="Publish to Gitea";pushButton.Width=160;}
+     else pushButton.Width=100;
     if(snapshot.Origin!=null)remoteNameBox.Text=RemoteName(snapshot.Origin);else remoteNameBox.Clear();
     Uri web;repositoryWebUrl=null;
     if(Uri.TryCreate(snapshot.Origin,UriKind.Absolute,out web)&&(web.Scheme=="http"||web.Scheme=="https")&&web.UserInfo==""){
@@ -560,20 +577,20 @@ namespace DqtGit.App {
    if(rendering||busy||repository==null||historyList.SelectedItem==null)return;var commit=(CommitInfo)historyList.SelectedItem;var repo=repository;int version=++historyVersion;
    historySubjectLabel.Text=commit.Subject;historyMetaLabel.Text=commit.Author+"  |  "+commit.Date+"  |  "+commit.Sha;
    try{
-    var detail=await Task.Run(()=>new{Text=repo.Execute("show","--no-ext-diff","--no-textconv","--stat","--patch",commit.Sha),Files=repo.Execute("show","--pretty=format:","--name-only","--no-renames",commit.Sha)});
+     var detail=await Task.Run(()=>repo.LoadHistoryDetail(commit.Sha));
     if(version!=historyVersion||repository!=repo||IsDisposed)return;
-    historySha=commit.Sha;historyFullText=detail.Text;rendering=true;
-    try{historyFilesList.Items.Clear();historyFilesList.Items.Add("All changed files");foreach(string path in detail.Files.Split(new[]{'\r','\n'},StringSplitOptions.RemoveEmptyEntries).Take(500))historyFilesList.Items.Add(path);historyFilesList.SelectedIndex=0;}
+     historySha=commit.Sha;historyFullText=detail.Text+"\r\n"+detail.Files.Length+" changed file(s). Select a file on the left to view its diff."+(detail.Files.Length>500?"\r\nShowing the first 500 files.":"");rendering=true;
+     try{historyFilesList.Items.Clear();historyFilesList.Items.Add("Commit details");foreach(string path in detail.Files.Take(500))historyFilesList.Items.Add(path);historyFilesList.SelectedIndex=0;}
     finally{rendering=false;}
-    SetHistoryContent(detail.Text);
+     SetHistoryContent(historyFullText);
    }catch(Exception ex){if(version==historyVersion)Error(ex);}
   }
   async void HistoryFiles_Changed(object sender,EventArgs e){
    if(rendering||repository==null||historyFilesList.SelectedIndex<0||historySha==null)return;
    if(historyFilesList.SelectedIndex==0){historyVersion++;SetHistoryContent(historyFullText);return;}
    string path=Convert.ToString(historyFilesList.SelectedItem),sha=historySha;var repo=repository;int version=++historyVersion;
-   try{string text=await Task.Run(()=>repo.Execute("show","--no-ext-diff","--no-textconv","--format=","--patch",sha,"--",repo.ValidatePath(path)));if(version==historyVersion&&repo==repository)SetHistoryContent(text);}
-   catch(Exception ex){if(version==historyVersion)Error(ex);}
+    try{string text=await Task.Run(()=>repo.Execute("show","--no-ext-diff","--no-textconv","--format=","--patch",sha,"--",repo.ValidatePath(path)));if(version==historyVersion&&repo==repository)SetHistoryContent(text);}
+    catch(Exception ex){if(version==historyVersion){ex=MeaningfulError(ex);if(ex.Message.IndexOf("output exceeded the display limit",StringComparison.OrdinalIgnoreCase)>=0){SetHistoryContent("This file's diff exceeds the display limit. Open it in your editor to inspect its contents.");Log(ex.Message);}else Error(ex);}}
   }
   async void MoreHistory_Click(object sender,EventArgs e){historyLimit=Math.Min(2000,historyLimit+200);await Work("Loading history",()=>Task.FromResult(0),true,true);}
   async void Compare_Click(object sender,EventArgs e){
@@ -617,6 +634,7 @@ namespace DqtGit.App {
   async void Pull_Click(object sender,EventArgs e){await NetworkOperation("Pulling (fast-forward only)",new[]{"pull","--ff-only","origin"});}
   async void Push_Click(object sender,EventArgs e){
    if(repository==null)return;
+    if(!repositoryHasOrigin){Publish_Click(sender,e);return;}
    string branch=repository.CurrentBranch;
    if(branch==""){MessageBox.Show(this,"Create or switch to a branch before pushing.");return;}
    if((branch=="main"||branch=="master")&&!Confirm("Push directly to "+branch+" on origin?\nYour server's branch protection still applies."))return;
@@ -628,7 +646,11 @@ namespace DqtGit.App {
     RequireRepository();RequireAccount();string name=Prompt("Publish repository","Repository name (the new Gitea repository will be private):",Path.GetFileName(repository.DirectoryPath));
     if(string.IsNullOrWhiteSpace(name))return;
     if(!Confirm("Create a private Gitea repository named "+name.Trim()+" and set this repository's origin to it?"))return;
-    await Work("Creating remote repository",async()=>{var current=await Task.Run(()=>repository.TryExecute(new[]{"remote","get-url","origin"},null,null));if(current.ExitCode==0)throw new InvalidOperationException("Origin already exists. Change origin explicitly in Git actions before publishing.");var created=await api.CreateRepositoryAsync(name.Trim(),true);await Task.Run(()=>repository.Execute("remote","add","origin",created.clone_url));},true);
+     var repo=repository;GiteaRepository created=null;
+     if(await Work("Creating remote repository",async()=>{var current=await Task.Run(()=>repo.TryExecute(new[]{"remote","get-url","origin"},null,null));if(current.ExitCode==0)throw new InvalidOperationException("Origin already exists. Change origin explicitly in Git actions before publishing.");created=await api.CreateRepositoryAsync(name.Trim(),true);GitRepository.ValidateRemote(created.clone_url);await Task.Run(()=>repo.Execute("remote","add","origin",created.clone_url));},true)&&repo==repository){
+      repositoryHasOrigin=true;pushButton.Text="Push";pushButton.Width=100;
+      SetReceipt("Published","Private Gitea repository created: "+created.full_name+"  |  Push your branch next.","Gitea repository: "+created.html_url+"\r\nOrigin: "+created.clone_url+"\r\nNext: Push your current branch.",null);
+     }
    }catch(Exception ex){Error(ex);}
   }
   void Account_Click(object sender,EventArgs e){
@@ -697,7 +719,7 @@ namespace DqtGit.App {
     case "Drop stash":return repository.Execute("stash","drop",string.IsNullOrWhiteSpace(target)?"stash@{0}":target);
     case "Create tag":return repository.Execute("tag","-a",target,"-m",string.IsNullOrWhiteSpace(extra)?target:extra);
     case "Delete local tag":return repository.Execute("tag","-d","--",target);
-    case "Set origin URL":GitRepository.ValidateRemote(target);return repository.Execute("remote","set-url","origin",target);
+     case "Set origin URL":GitRepository.ValidateRemote(target);return repository.TryExecute(new[]{"remote","get-url","origin"},null,null).ExitCode==0?repository.Execute("remote","set-url","origin",target):repository.Execute("remote","add","origin",target);
     case "Set Git identity":if(string.IsNullOrWhiteSpace(target)||string.IsNullOrWhiteSpace(extra))throw new InvalidOperationException("Target=name; second value=email.");repository.Execute("config","user.name",target);return repository.Execute("config","user.email",extra.Trim());
     case "Show stashes":return repository.Execute("stash","list");
     case "Show tags":return repository.Execute("tag","--list","-n");

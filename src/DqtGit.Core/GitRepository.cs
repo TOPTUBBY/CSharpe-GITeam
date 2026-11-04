@@ -138,6 +138,33 @@ namespace DqtGit.Core {
    if(!full.StartsWith(DirectoryPath.TrimEnd(Path.DirectorySeparatorChar)+Path.DirectorySeparatorChar,StringComparison.OrdinalIgnoreCase))throw new ArgumentException("Path leaves repository.");
    return path;
   }
+  // Keep the worktree and both index stages before replacing or staging a conflicted file.
+  public string ResolveConflict(string path,string choice,string recoveryDirectory){
+   lock(Gate){
+    path=ValidatePath(path);
+    if(choice!="ours"&&choice!="theirs"&&choice!="stage")throw new ArgumentException("Choose ours, theirs, or stage.","choice");
+    var file=Status().FirstOrDefault(x=>string.Equals(x.Path,path,StringComparison.Ordinal));
+    if(file==null||!file.IsConflict)throw new InvalidOperationException("This file no longer has a conflict. Refresh and select a conflicted file.");
+    if(string.IsNullOrWhiteSpace(recoveryDirectory))throw new ArgumentException("Recovery folder is required.","recoveryDirectory");
+    string full=Path.GetFullPath(Path.Combine(DirectoryPath,path));
+    string boundary=DirectoryPath.TrimEnd(Path.DirectorySeparatorChar,Path.AltDirectorySeparatorChar);
+    for(string part=full;part!=null&&!string.Equals(part.TrimEnd(Path.DirectorySeparatorChar,Path.AltDirectorySeparatorChar),boundary,StringComparison.OrdinalIgnoreCase);part=Path.GetDirectoryName(part)){
+     if(File.Exists(part)||Directory.Exists(part))
+      if((File.GetAttributes(part)&FileAttributes.ReparsePoint)!=0)throw new InvalidOperationException("Resolve linked files outside the application: "+path);
+    }
+    if(Directory.Exists(full))throw new InvalidOperationException("Resolve submodules outside the application: "+path);
+    string saved=Path.Combine(Path.GetFullPath(recoveryDirectory),path);
+    Directory.CreateDirectory(Path.GetDirectoryName(saved));
+    if(File.Exists(full))File.Copy(full,saved,true);
+    foreach(int stage in new[]{1,2,3}){
+     var version=TryExecute(new[]{"show",":"+stage+":"+path},null,null);
+     if(version.ExitCode==0)File.WriteAllBytes(saved+".stage"+stage,version.Bytes);
+    }
+    if(choice=="stage")Checked(new[]{"add","--pathspec-from-file=-","--pathspec-file-nul"},PathspecInput(new[]{path}),null);
+    else Checked(new[]{"checkout","--"+choice,"--pathspec-from-file=-","--pathspec-file-nul"},PathspecInput(new[]{path}),null);
+    return Path.GetFullPath(recoveryDirectory);
+   }
+  }
   public string CommitSelected(IEnumerable<string> paths,string summary,string body){return CommitSelected(paths,summary,body,null);}
   public string CommitSelected(IEnumerable<string> paths,string summary,string body,Action<int,int,string> progress){
    lock(Gate){

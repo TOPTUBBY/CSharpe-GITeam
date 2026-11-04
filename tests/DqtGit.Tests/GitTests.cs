@@ -7,6 +7,29 @@ using DqtGit.Core;
 namespace DqtGit.Tests {
  internal static class GitTests {
   public static void Run(){
+   Program.Test("conflict choices preserve both sides and only stage the selected file",()=>{using(var f=new Fixture()){
+    f.Write("a[1].txt","base\n");f.Write("a1.txt","keep\n");f.Commit("base");
+    string original=f.Repo.CurrentBranch;
+    f.Repo.Execute("checkout","-b","incoming");f.Write("a[1].txt","incoming\n");f.Commit("incoming");
+    f.Repo.Execute("checkout",original);f.Write("a[1].txt","current\n");f.Commit("current");
+    Program.Throws(()=>f.Repo.Execute("merge","incoming"));
+    string recovery=System.IO.Path.Combine(f.Path,"..","conflict-recovery-"+Guid.NewGuid().ToString("N"));
+    try{
+     Program.Throws(()=>f.Repo.ResolveConflict("a1.txt","ours",recovery));
+     Program.Throws(()=>f.Repo.ResolveConflict("a[1].txt","invalid",recovery));
+     f.Repo.ResolveConflict("a[1].txt","theirs",recovery);
+     Program.Equal("incoming",File.ReadAllText(System.IO.Path.Combine(f.Path,"a[1].txt")).Trim());
+     Program.Equal("current",File.ReadAllText(System.IO.Path.Combine(recovery,"a[1].txt.stage2")).Trim());
+     Program.Equal("incoming",File.ReadAllText(System.IO.Path.Combine(recovery,"a[1].txt.stage3")).Trim());
+     Program.True(f.Repo.Status().Any(x=>x.Path=="a[1].txt"&&x.IsConflict),"Choosing a side must allow review before staging");
+     f.Repo.ResolveConflict("a[1].txt","stage",recovery);
+     Program.True(!f.Repo.Status().Any(x=>x.IsConflict),"Selected conflict did not resolve");
+     Program.Equal("keep",File.ReadAllText(System.IO.Path.Combine(f.Path,"a1.txt")).Trim());
+     Program.Throws(()=>f.Repo.ResolveConflict("a[1].txt","ours",recovery));
+     f.Repo.Execute("commit","--no-edit");
+     Program.Equal("incoming",f.Repo.Execute("show","HEAD:a[1].txt").Trim());
+    }finally{if(Directory.Exists(recovery))Directory.Delete(recovery,true);}
+   }});
    Program.Test("line selection commits only chosen edits and preserves the other changes",()=>{using(var f=new Fixture()){
     f.Write("sample.txt","first\nsecond\nthird\nfourth\nfifth\n");f.Commit("base");
     f.Write("sample.txt","FIRST\nsecond\nTHIRD\nfourth\nfifth\n");

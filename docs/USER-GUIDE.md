@@ -39,3 +39,7 @@ Sign out ล้าง session/token ที่บันทึกในเคร�
 # Operation progress
 
 Commit shows how many selected files Git has prepared in its temporary index. The commit is complete only after Git creates the commit and the success banner displays its hash. Push shows Git's current transfer step and object/delta counts when Git reports them; Git does not send a reliable per-file count during Push. The percentage applies to the named transfer step. If Git is waiting for authentication or the server response, the activity bar remains animated and the final success or failure appears in the result banner.
+
+## Resolving a merge conflict
+
+Select a conflicted file in **Changes**, then choose **Resolve...**. **Open in editor** lets you merge manually. **Use Git ours (stage 2)** or **Use Git theirs (stage 3)** replaces only that file's working copy; review the result before choosing **Mark resolved after review** to stage it. During rebase, ours is the upstream side and theirs is the commit being replayed. The app saves the previous working file and available Git conflict stages in its recovery folder before replacing or staging the file. When all files are resolved, choose the matching **Continue merge/rebase/cherry-pick** action in Git actions. To abandon an operation, use its **Abort** action. If one side was deleted, choosing that side may be unavailable; resolve the file manually.

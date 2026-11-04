@@ -78,6 +78,7 @@ namespace DqtGit.App {
   private System.Windows.Forms.Button stageButton;
   private System.Windows.Forms.Button unstageButton;
   private System.Windows.Forms.Button discardButton;
+  private System.Windows.Forms.Button resolveButton;
   private System.Windows.Forms.TabControl diffTabs;
   private System.Windows.Forms.TabPage unifiedTab;
   private System.Windows.Forms.TabPage splitTab;
@@ -213,6 +214,7 @@ namespace DqtGit.App {
    this.stageButton=new System.Windows.Forms.Button();this.stageButton.Name="stageButton";
    this.unstageButton=new System.Windows.Forms.Button();this.unstageButton.Name="unstageButton";
    this.discardButton=new System.Windows.Forms.Button();this.discardButton.Name="discardButton";
+   this.resolveButton=new System.Windows.Forms.Button();this.resolveButton.Name="resolveButton";
    this.diffTabs=new System.Windows.Forms.TabControl();this.diffTabs.Name="diffTabs";
    this.unifiedTab=new System.Windows.Forms.TabPage();this.unifiedTab.Name="unifiedTab";
    this.splitTab=new System.Windows.Forms.TabPage();this.splitTab.Name="splitTab";
@@ -362,7 +364,8 @@ namespace DqtGit.App {
    this.stageButton.Text="Stage";this.stageButton.Width=70;this.stageButton.Height=34;this.stageButton.Click+=new System.EventHandler(this.Stage_Click);
    this.unstageButton.Text="Unstage";this.unstageButton.Width=80;this.unstageButton.Height=34;this.unstageButton.Click+=new System.EventHandler(this.Unstage_Click);
    this.discardButton.Text="Discard...";this.discardButton.Width=90;this.discardButton.Height=34;this.discardButton.Click+=new System.EventHandler(this.Discard_Click);
-   this.diffToolbar.Controls.AddRange(new System.Windows.Forms.Control[]{this.openFileButton,this.partialButton,this.stageButton,this.unstageButton,this.discardButton});
+   this.resolveButton.Text="Resolve...";this.resolveButton.Width=102;this.resolveButton.Height=34;this.resolveButton.Visible=false;this.resolveButton.Click+=new System.EventHandler(this.Resolve_Click);this.themeProvider.SetThemeRole(this.resolveButton,"Primary");
+   this.diffToolbar.Controls.AddRange(new System.Windows.Forms.Control[]{this.openFileButton,this.partialButton,this.stageButton,this.unstageButton,this.discardButton,this.resolveButton});
    this.hideWhitespaceCheck=new System.Windows.Forms.CheckBox();this.hideWhitespaceCheck.Name="hideWhitespaceCheck";this.hideWhitespaceCheck.Text="Hide whitespace";this.hideWhitespaceCheck.Width=150;this.hideWhitespaceCheck.Height=34;this.hideWhitespaceCheck.Margin=new System.Windows.Forms.Padding(10,3,3,3);this.hideWhitespaceCheck.CheckedChanged+=new System.EventHandler(this.DiffOptions_Changed);
    this.moreContextCheck=new System.Windows.Forms.CheckBox();this.moreContextCheck.Name="moreContextCheck";this.moreContextCheck.Text="More context";this.moreContextCheck.Width=140;this.moreContextCheck.Height=34;this.moreContextCheck.Margin=new System.Windows.Forms.Padding(10,3,3,3);this.moreContextCheck.CheckedChanged+=new System.EventHandler(this.DiffOptions_Changed);
    this.diffToolbar.Controls.AddRange(new System.Windows.Forms.Control[]{this.hideWhitespaceCheck,this.moreContextCheck});

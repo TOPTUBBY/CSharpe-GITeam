@@ -162,14 +162,14 @@ namespace DqtGit.App {
   void SetOperationControls(bool enabled){
    Control[] controls={repositoryPicker,repositoryAddButton,branchBox,fetchButton,pullButton,pushButton,refreshButton,actionsButton,guideButton,
     addButton,newButton,cloneButton,locateButton,removeButton,selectAllButton,selectNoneButton,
-    openFileButton,partialButton,stageButton,unstageButton,commitButton,discardButton,emptyEditorButton,emptyExplorerButton,emptyGiteaButton,
+    openFileButton,partialButton,stageButton,unstageButton,commitButton,discardButton,resolveButton,emptyEditorButton,emptyExplorerButton,emptyGiteaButton,
     moreHistoryButton,compareButton,historyActionButton,loadPullsButton,createPullButton,
     checkoutPullButton,openPullButton,loadReleasesButton,createReleaseButton,openReleaseButton,accountButton};
    foreach(Control control in controls){
     if(!enabled){operationControls[control]=control.Enabled;control.Enabled=false;}
     else{bool wasEnabled;if(operationControls.TryGetValue(control,out wasEnabled))control.Enabled=wasEnabled;}
    }
-   if(enabled){operationControls.Clear();partialButton.Enabled=!hideWhitespaceCheck.Checked;UpdateCommitButton();}
+   if(enabled){operationControls.Clear();partialButton.Enabled=!hideWhitespaceCheck.Checked;UpdateCommitButton();UpdateConflictControls();}
    mainMenu.Enabled=enabled;
   }
   async void MainForm_Shown(object sender,EventArgs e){
@@ -452,12 +452,14 @@ namespace DqtGit.App {
    if(snapshot.History!=null){history=snapshot.History;historyRefreshPending=false;RenderHistory();}
    if(fileList.SelectedIndex<0&&fileList.Items.Count>0)fileList.SelectedIndex=0;
    }finally{rendering=false;}
+   UpdateConflictControls();
    if(snapshot.Branch!=null){var tracking=RepositoryTracking.Parse(snapshot.Tracking);UpdateActiveTracking(tracking);statusLabel.Text=repo.DirectoryPath+"  |  "+(snapshot.Branch==""?"detached HEAD":snapshot.Branch)+"  |  "+tracking.Label;}
    if(recentlyDiscarded.Count>0){
     int appeared=snapshot.Files.Count(x=>recentlyDiscarded.Contains(x.Path));recentlyDiscarded.Clear();
     if(appeared>0)SetStatus(appeared+" file(s) changed again after discard. Check whether CANoe or another program is writing them.");
    }
    commitButton.Enabled=snapshot.Files.Count>0&&!snapshot.Files.Any(x=>x.IsConflict);
+   if(snapshot.Files.Any(x=>x.IsConflict))changesLabel.Text=snapshot.Files.Count+" changed files  |  "+snapshot.Files.Count(x=>x.IsConflict)+" conflicts: select a file and Resolve...";
     if(includeMetadata){
      repositoryHasOrigin=snapshot.Origin!=null;
      if(!repositoryHasOrigin){pushButton.Text="Publish to Gitea";pushButton.Width=160;}
@@ -498,7 +500,14 @@ namespace DqtGit.App {
    if(target.StartsWith("("))return;
    await Work("Switching branch",()=>Task.Run(()=>{if(repository.Status().Count>0)throw new InvalidOperationException("Commit or stash your changes before switching branches.");repository.Execute("checkout",target);}),true,true);
   }
-  async void File_Changed(object sender,EventArgs e){if(!rendering&&!busy)try{await ShowSelectedDiff();}catch(Exception ex){Error(ex);}}
+  void UpdateConflictControls(){
+   bool conflict=SelectedFile!=null&&SelectedFile.IsConflict;
+   resolveButton.Visible=conflict;
+   resolveButton.Enabled=conflict&&!busy;
+   stageButton.Enabled=!conflict&&!busy;
+   partialButton.Enabled=!conflict&&!busy&&!hideWhitespaceCheck.Checked;
+  }
+  async void File_Changed(object sender,EventArgs e){if(!rendering&&!busy)try{UpdateConflictControls();await ShowSelectedDiff();}catch(Exception ex){Error(ex);}}
   ChangedFile SelectedFile {get{return fileList.SelectedItem as ChangedFile;}}
   async Task ShowSelectedDiff(){
    var file=SelectedFile;var repo=repository;if(file==null||repo==null){diffVersion++;lastPreviewFingerprint=null;SetDiff("");if(oldImage.Image!=null){oldImage.Image.Dispose();oldImage.Image=null;}if(newImage.Image!=null){newImage.Image.Dispose();newImage.Image=null;}return;}
@@ -510,6 +519,7 @@ namespace DqtGit.App {
     var data=await Task.Run(()=>repo.Diff(path,false,hideWhitespace,moreContext?20:3));
     if(version==diffVersion&&repository==repo&&SelectedFile!=null&&SelectedFile.Path==path){
      if(data.Contains("Binary files ")&&data.Contains(" differ"))data="Binary file: a line-by-line code comparison is unavailable. Open the file externally.\n\n"+data;
+     if(file.IsConflict)data="CONFLICT: Review both sides before continuing the merge or rebase. Open the file in your editor, or choose Resolve... to keep one side. After reviewing, select Mark resolved.\n\n"+data;
      SetDiff(string.IsNullOrEmpty(data)?hideWhitespace?"No non-whitespace changes. Turn off Hide whitespace to review the full diff.":"No text diff available. This file may be changing again; refresh to inspect its current state.":data);
      await ShowImages(repo,path);
     }
@@ -583,6 +593,35 @@ namespace DqtGit.App {
   }
   async void Stage_Click(object sender,EventArgs e){if(repository!=null&&SelectedFile!=null){string path=SelectedFile.Path;await Work("Staging file",()=>Task.Run(()=>repository.Execute("add","-A","--",path)),true);}}
   async void Unstage_Click(object sender,EventArgs e){if(repository!=null&&SelectedFile!=null){string path=SelectedFile.Path;await Work("Unstaging file",()=>Task.Run(()=>repository.HasHead?repository.Execute("reset","HEAD","--",path):repository.Execute("rm","--cached","--",path)),true);}}
+  void Resolve_Click(object sender,EventArgs e){
+   if(repository==null||SelectedFile==null||!SelectedFile.IsConflict||busy)return;
+   var menu=new ContextMenuStrip();
+   foreach(var item in new[]{
+    new[]{"Open in editor and merge manually","open"},
+    new[]{"Use Git ours (stage 2)","ours"},
+    new[]{"Use Git theirs (stage 3)","theirs"},
+    new[]{"Mark resolved after review","stage"}}){
+    var option=new ToolStripMenuItem(item[0]){Tag=item[1]};option.Click+=ResolveChoice_Click;menu.Items.Add(option);
+   }
+   menu.Closed+=(source,args)=>BeginInvoke((Action)(()=>menu.Dispose()));
+   menu.Show(resolveButton,new Point(0,resolveButton.Height));
+  }
+  async void ResolveChoice_Click(object sender,EventArgs e){
+   try{
+    string choice=Convert.ToString(((ToolStripItem)sender).Tag);
+    if(repository==null||SelectedFile==null||!SelectedFile.IsConflict)return;
+    if(choice=="open"){OpenFile_Click(sender,e);return;}
+    string path=SelectedFile.Path;
+    string explanation=choice=="stage"?"Mark this file resolved and stage its current contents? Review it first: Git will no longer track unresolved conflict stages after staging.":
+     choice=="ours"?"Replace this file with Git's ours version (stage 2)? During a rebase, ours is the upstream side. Review the file afterward, then select Mark resolved.":
+     "Replace this file with Git's theirs version (stage 3)? During a rebase, theirs is the commit being replayed. Review the file afterward, then select Mark resolved.";
+    if(!Confirm(explanation+"\n\n"+path+"\n\nA recovery copy of the current file and conflict stages will be saved."))return;
+    var repo=repository;
+    string recovery=Path.Combine(store.Root,"recovery",DateTime.UtcNow.ToString("yyyyMMdd-HHmmss")+"-"+Guid.NewGuid().ToString("N"));
+    if(await Work(choice=="stage"?"Marking conflict resolved":"Choosing conflict version",()=>Task.Run(()=>repo.ResolveConflict(path,choice,recovery)),true))
+     SetReceipt("Success",choice=="stage"?"Resolved "+path+". Continue the merge or rebase when all conflicts are resolved.":"Selected version for "+path+". Review it, then mark resolved.","Recovery: "+recovery+"\r\nFile: "+path,null);
+   }catch(Exception ex){Error(ex);}
+  }
   async void Discard_Click(object sender,EventArgs e){
    if(repository==null)return;
    var files=fileList.CheckedItems.Cast<ChangedFile>().ToArray();

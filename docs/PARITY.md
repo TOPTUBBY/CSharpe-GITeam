@@ -6,8 +6,8 @@ This inventory records the current implementation honestly. The approved design 
 |---|---|---|
 | Repository | Add/create/clone, Gitea list, private publish with local commit/branch/origin preflight, saved recent repositories, remove saved entries without deleting files, locate moved repository folders | Server-side capability checks and guided recovery if creating origin fails after remote creation |
 | Changes | Status/watch, select files, stage/unstage, selected commit preserving unrelated staged snapshots | Complete rename/discard recovery UX; engineering preflight |
-| Partial commit | Hunk selection and editable patch, per-file staged-state guard | Polished per-line selection |
-| Diff | Unified, basic aligned split preview, image pair, size limit, external editor | Whitespace toggle/context expansion/full rendering parity |
+| Partial commit | Hunk and changed-line selection with an editable patch preview, per-file staged-state guard | Visual line selection directly in the main diff and full edge-case acceptance |
+| Diff | Unified, basic aligned split preview, image pair, size limit, external editor, whitespace toggle and expanded context | Whole-file expansion, whitespace warning, full rendering parity |
 | History | Search/load more up to 2,000, details, two-commit comparison | Squash/reorder, co-authors, richer history management |
 | Branch/merge | Create/switch/rename/delete, merge/rebase and continue/abort actions | Guided conflict resolution and stronger operation UX |
 | Stash/tags | Save/apply/pop/drop/list, create/delete/list/push tags | Dedicated stash inspection and staged-state restore UX; remote tag deletion |

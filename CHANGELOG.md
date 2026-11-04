@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Show the selected file count and current branch on Commit, allow checking individual changed lines in Partial commit, and keep unselected edits in the working tree.
+- Add Hide whitespace and More context diff display options; keep partial commit selection on the original full diff.
+- Wrap the repository toolbar without its scrollbar at narrow window widths and align the Branch picker with the repository picker.
 - Rename visible desktop branding to GITeam - Gitea Manager while preserving existing settings, saved sign-ins and the app executable name for upgrades.
 - Verify the current repository has a commit, is on a local branch and has no origin before offering Publish or creating a remote; give actionable errors for duplicate or invalid repository names.
 - Display a dedicated colored operation strip while committing and pushing: count files after verified staging batches, then label the atomic commit/index steps; during Push show Git's real object or delta counts and the percentage for that transfer stage.

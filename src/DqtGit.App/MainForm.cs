@@ -164,7 +164,7 @@ namespace DqtGit.App {
     if(!enabled){operationControls[control]=control.Enabled;control.Enabled=false;}
     else{bool wasEnabled;if(operationControls.TryGetValue(control,out wasEnabled))control.Enabled=wasEnabled;}
    }
-   if(enabled)operationControls.Clear();
+   if(enabled){operationControls.Clear();partialButton.Enabled=!hideWhitespaceCheck.Checked;UpdateCommitButton();}
    mainMenu.Enabled=enabled;
   }
   async void MainForm_Shown(object sender,EventArgs e){
@@ -369,8 +369,35 @@ namespace DqtGit.App {
    emptyActions.Padding=new Padding(Math.Max(0,(emptyActions.ClientSize.Width-width)/2),0,0,0);
   }
   void Toolbar_Resize(object sender,EventArgs e){
-   int height=toolbar.Width<1370?98:52;
+   if(toolbar==null||branchBox==null||repositoryPicker==null)return;
+   branchBox.Width=toolbar.ClientSize.Width<1000?170:220;
+   repositoryPicker.Width=toolbar.ClientSize.Width<1000?185:235;
+   int available=Math.Max(1,toolbar.ClientSize.Width-toolbar.Padding.Horizontal-3),used=0,rows=1;
+   foreach(Control control in toolbar.Controls){
+    int width=control.Width+control.Margin.Horizontal;
+    if(used>0&&used+width>available){rows++;used=0;}
+    used+=width;
+   }
+   int height=toolbar.Padding.Vertical+rows*40;
    if(toolbar.Height!=height)toolbar.Height=height;
+  }
+  internal static string CommitActionText(int selected,string branch){
+   return selected<=0?"Select files to commit":"Commit "+selected+" "+(selected==1?"file":"files")+" to "+(string.IsNullOrWhiteSpace(branch)?"current branch":branch);
+  }
+  void UpdateCommitButton(int? checkedCount=null){
+   int count=checkedCount??fileList.CheckedItems.Count;
+   commitButton.Text=CommitActionText(count,Convert.ToString(branchBox.SelectedItem));
+   commitButton.Enabled=repository!=null&&count>0&&!busy;
+  }
+  void File_ItemCheck(object sender,ItemCheckEventArgs e){
+   if(rendering)return;
+   int count=fileList.CheckedItems.Count+(e.NewValue==CheckState.Checked?1:0)-(e.CurrentValue==CheckState.Checked?1:0);
+   UpdateCommitButton(count);
+  }
+  async void DiffOptions_Changed(object sender,EventArgs e){
+   if(rendering)return;
+   partialButton.Enabled=!hideWhitespaceCheck.Checked&&!busy;
+   try{await ShowSelectedDiff();}catch(Exception ex){Error(ex);}
   }
   void HistoryButtons_Resize(object sender,EventArgs e){
    if(historyButtons==null)return;
@@ -416,6 +443,7 @@ namespace DqtGit.App {
     }
     if(!Equals(branchBox.SelectedItem,shownBranch))branchBox.SelectedItem=shownBranch;
    }
+   UpdateCommitButton();
    if(snapshot.History!=null){history=snapshot.History;historyRefreshPending=false;RenderHistory();}
    if(fileList.SelectedIndex<0&&fileList.Items.Count>0)fileList.SelectedIndex=0;
    }finally{rendering=false;}
@@ -473,10 +501,11 @@ namespace DqtGit.App {
    try{
     await Task.Delay(120);
     if(version!=diffVersion||repository!=repo||SelectedFile==null||SelectedFile.Path!=path)return;
-    var data=await Task.Run(()=>repo.Diff(path,false));
+    bool hideWhitespace=hideWhitespaceCheck.Checked,moreContext=moreContextCheck.Checked;
+    var data=await Task.Run(()=>repo.Diff(path,false,hideWhitespace,moreContext?20:3));
     if(version==diffVersion&&repository==repo&&SelectedFile!=null&&SelectedFile.Path==path){
      if(data.Contains("Binary files ")&&data.Contains(" differ"))data="Binary file: a line-by-line code comparison is unavailable. Open the file externally.\n\n"+data;
-     SetDiff(string.IsNullOrEmpty(data)?"No text diff available. This file may be changing again; refresh to inspect its current state.":data);
+     SetDiff(string.IsNullOrEmpty(data)?hideWhitespace?"No non-whitespace changes. Turn off Hide whitespace to review the full diff.":"No text diff available. This file may be changing again; refresh to inspect its current state.":data);
      await ShowImages(repo,path);
     }
    }catch(Exception ex){
@@ -533,6 +562,7 @@ namespace DqtGit.App {
   }
   async void Partial_Click(object sender,EventArgs e){
    try{
+    if(hideWhitespaceCheck.Checked)throw new InvalidOperationException("Turn off Hide whitespace before selecting lines for a partial commit.");
     RequireRepository();var file=SelectedFile;if(file==null)throw new InvalidOperationException("Select a changed text file.");
     if(string.IsNullOrWhiteSpace(summaryBox.Text))throw new InvalidOperationException("Enter a commit summary first.");
     string path=file.Path,summary=summaryBox.Text,body=descriptionBox.Text;string patch=await Task.Run(()=>repository.Diff(path,false));

@@ -1,10 +1,35 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Text.RegularExpressions;
+using DqtGit.App;
 using DqtGit.Core;
 namespace DqtGit.Tests {
  internal static class GitTests {
   public static void Run(){
+   Program.Test("line selection commits only chosen edits and preserves the other changes",()=>{using(var f=new Fixture()){
+    f.Write("sample.txt","first\nsecond\nthird\nfourth\nfifth\n");f.Commit("base");
+    f.Write("sample.txt","FIRST\nsecond\nTHIRD\nfourth\nfifth\n");
+    string patch=f.Repo.Diff("sample.txt",false);int first=Regex.Match(patch,@"^@@ ",RegexOptions.Multiline).Index;
+    string header=patch.Substring(0,first);
+    string[] hunks=Regex.Split(patch.Substring(first),@"(?=^@@ )",RegexOptions.Multiline).Where(x=>x.Length>0).ToArray();
+    var selected=hunks.Select(h=>h.Split('\n').Skip(1).Where(line=>line.StartsWith("+")||line.StartsWith("-")).Select((line,i)=>i<2).ToArray()).ToArray();
+    string partial=PatchLineSelection.Build(header,hunks,Enumerable.Repeat(true,hunks.Length).ToArray(),selected);
+    Program.True(partial.Contains("+FIRST")&&!partial.Contains("+THIRD"),"Preview did not isolate selected lines");
+    f.Repo.CommitPatch("sample.txt",partial,"Change first line","");
+    Program.Equal("FIRST\nsecond\nthird\nfourth\nfifth\n",f.Repo.Execute("show","HEAD:sample.txt").Replace("\r\n","\n"));
+    Program.True(f.Repo.Diff("sample.txt",false).Contains("+THIRD"),"Unselected line was lost");
+   }});
+   Program.Test("diff preview hides whitespace and expands context without changing the default patch",()=>{using(var f=new Fixture()){
+    f.Write("sample.txt","one\ntwo\nthree\nfour\nfive\nsix\nseven\neight\nnine\nten\n");f.Commit("base");
+    f.Write("sample.txt","one\ntwo\nthree\nfour\nfive\nchanged six\nseven\neight\nnine\nten\n");
+    Program.True(f.Repo.Diff("sample.txt",false).Contains("changed six"),"Default diff lost changes");
+    Program.True(f.Repo.Diff("sample.txt",false,false,20).Contains(" one"),"Expanded context should include the start of the file");
+    f.Write("sample.txt","one\ntwo\nthree\nfour\nfive\nsix \nseven\neight\nnine\nten\n");
+    Program.True(f.Repo.Diff("sample.txt",false).Contains("+six "),"Default diff must retain whitespace edits");
+    Program.True(string.IsNullOrWhiteSpace(f.Repo.Diff("sample.txt",false,true,3)),"Hide whitespace should suppress whitespace-only edits");
+    Program.Throws(()=>f.Repo.Diff("sample.txt",false,false,-1));
+   }});
    Program.Test("publish preflight requires a branch commit and no existing origin",()=>{using(var f=new Fixture()){
     try{f.Repo.ValidatePublishReady();throw new Exception("Expected an initial commit requirement");}
     catch(InvalidOperationException ex){Program.True(ex.Message.Contains("Commit at least one"),"Missing first commit guidance");}

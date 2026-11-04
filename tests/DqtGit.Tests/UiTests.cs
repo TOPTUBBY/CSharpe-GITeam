@@ -6,6 +6,33 @@ using DqtGit.App;
 namespace DqtGit.Tests {
  internal static class UiTests {
   public static void Run(){
+   Program.Test("partial patch adjusts later hunk after skipping an earlier insertion",()=>{
+    string header="diff --git a/example.txt b/example.txt\n--- a/example.txt\n+++ b/example.txt\n";
+    string[] hunks={"@@ -1,0 +2,1 @@\n+added\n","@@ -5,1 +6,1 @@\n-old\n+new\n"};
+    string patch=PatchLineSelection.Build(header,hunks,new[]{false,true},new[]{new[]{true},new[]{true,true}});
+    Program.True(!patch.Contains("+added")&&patch.Contains("@@ -5,1 +5,1 @@"),"Skipping an earlier hunk must adjust later new-line numbers");
+   });
+   Program.Test("partial commit dialog lets users uncheck individual changed lines",()=>{using(var dialog=new PatchForm()){
+    dialog.SetPatch("diff --git a/sample.txt b/sample.txt\n--- a/sample.txt\n+++ b/sample.txt\n@@ -1,3 +1,3 @@\n-first\n+FIRST\n second\n-third\n+THIRD\n");
+    var lines=(CheckedListBox)dialog.Controls.Find("lineList",true)[0];
+    Program.Equal(4,lines.Items.Count);
+    lines.SetItemChecked(2,false);lines.SetItemChecked(3,false);
+    Program.True(dialog.SelectedPatch.Contains("+FIRST")&&!dialog.SelectedPatch.Contains("+THIRD"),"Unchecked line still appears in selected patch");
+    Program.True(dialog.SelectedPatch.Contains(" third"),"Unchecked removal should remain context");
+   }});
+   Program.Test("commit action counts checked files and toolbar wraps without scrolling",()=>{using(var form=new MainForm()){
+    var format=typeof(MainForm).GetMethod("CommitActionText",System.Reflection.BindingFlags.Static|System.Reflection.BindingFlags.NonPublic);
+    Program.Equal("Commit 2 files to master",(string)format.Invoke(null,new object[]{2,"master"}));
+    Program.Equal("Commit 1 file to develop",(string)format.Invoke(null,new object[]{1,"develop"}));
+    var toolbar=(FlowLayoutPanel)form.Controls.Find("toolbar",true)[0];
+    var branch=(ComboBox)form.Controls.Find("branchBox",true)[0];
+    var repo=(ComboBox)form.Controls.Find("repositoryPicker",true)[0];
+    Program.True(!toolbar.AutoScroll&&toolbar.WrapContents,"Top controls should wrap rather than scroll");
+    Program.Equal(branch.Font.Size,repo.Font.Size);
+    form.Width=780;typeof(MainForm).GetMethod("Toolbar_Resize",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic).Invoke(form,new object[]{toolbar,EventArgs.Empty});
+    Program.True(toolbar.Height>52,"Narrow toolbar must allow more than one row");
+    Program.True(form.Controls.Find("hideWhitespaceCheck",true).Length==1&&form.Controls.Find("moreContextCheck",true).Length==1,"Diff display options missing");
+   }});
    Program.Test("preview cannot start automatic replacement before crash recovery is accepted",()=>{using(var form=new UpdateForm()){form.SetUpdate(new DqtGit.Core.UpdateManifest{Version="1.1.0",PackageUrl="https://updates.example.invalid/app.zip",Size=1});Program.True(!form.Controls.Find("updateButton",true)[0].Enabled,"Unsafe preview installer remains enabled");}});
    Program.Test("all owned forms construct without server or configuration",()=>{foreach(Type type in new[]{typeof(MainForm),typeof(InputDialog),typeof(LoginForm),typeof(SettingsForm),typeof(RepositoryDialog),typeof(CreateRepositoryDialog),typeof(CloneRepositoryDialog),typeof(PublishRepositoryDialog),typeof(ActionDialog),typeof(UpdateForm),typeof(PatchForm)})using(var form=(Form)Activator.CreateInstance(type)){Program.True(form.Controls.Count>0,"Empty designer surface: "+type.Name);}});
    Program.Test("publish owner selection keeps unauthorized organizations unavailable",()=>{using(var dialog=new PublishRepositoryDialog()){

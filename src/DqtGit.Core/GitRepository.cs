@@ -68,7 +68,13 @@ namespace DqtGit.Core {
    }return result;
   }
   public string Diff(string path,bool staged){
+   return Diff(path,staged,false,3);
+  }
+  public string Diff(string path,bool staged,bool hideWhitespace,int contextLines){
+   if(contextLines!=3&&contextLines!=20)throw new ArgumentOutOfRangeException("contextLines");
    var args=new List<string>{"diff","--no-ext-diff","--no-textconv","--no-color"};
+   args.Add("--unified="+contextLines);
+   if(hideWhitespace)args.Add("--ignore-all-space");
    if(staged)args.Add("--cached");else if(HasHead)args.Add("HEAD");args.Add("--");args.Add(ValidatePath(path));string diff=Execute(args.ToArray());
    if(string.IsNullOrEmpty(diff)&&File.Exists(Path.Combine(DirectoryPath,path))&&Status().Any(x=>x.Path==path&&x.State=="??")){
     var info=new FileInfo(Path.Combine(DirectoryPath,path));if(info.Length>1024*1024)return "Untracked file exceeds preview limit. Open in your editor.";

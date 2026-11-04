@@ -4,7 +4,7 @@ This inventory records the current implementation honestly. The approved design 
 
 | Area | Implemented in this development build | Remaining for final acceptance |
 |---|---|---|
-| Repository | Add/create/clone, Gitea list, private publish, saved recent repositories, remove saved entries without deleting files, locate moved repository folders | Full publish preflight |
+| Repository | Add/create/clone, Gitea list, private publish with local commit/branch/origin preflight, saved recent repositories, remove saved entries without deleting files, locate moved repository folders | Server-side capability checks and guided recovery if creating origin fails after remote creation |
 | Changes | Status/watch, select files, stage/unstage, selected commit preserving unrelated staged snapshots | Complete rename/discard recovery UX; engineering preflight |
 | Partial commit | Hunk selection and editable patch, per-file staged-state guard | Polished per-line selection |
 | Diff | Unified, basic aligned split preview, image pair, size limit, external editor | Whitespace toggle/context expansion/full rendering parity |

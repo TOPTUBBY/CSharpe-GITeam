@@ -15,10 +15,10 @@ namespace DqtGit.App {
   public ThemeProvider(){}
   public ThemeProvider(IContainer container){container.Add(this);}
   public bool CanExtend(object item){return item is Control;}
-  [DefaultValue(true),Category("DQT Theme"),Description("False preserves the BackColor/ForeColor set in the Designer.")]
+  [DefaultValue(true),Category("GITeam Theme"),Description("False preserves the BackColor/ForeColor set in the Designer.")]
   public bool GetUseThemeColors(Control control){bool v;return !uses.TryGetValue(control,out v)||v;}
   public void SetUseThemeColors(Control control,bool value){uses[control]=value;}
-  [DefaultValue("Surface"),Category("DQT Theme"),Description("Surface, Canvas, Primary, Muted, or Success.")]
+  [DefaultValue("Surface"),Category("GITeam Theme"),Description("Surface, Canvas, Primary, Muted, or Success.")]
   public string GetThemeRole(Control control){string role;return roles.TryGetValue(control,out role)?role:"Surface";}
   public void SetThemeRole(Control control,string value){roles[control]=value;}
   public static bool IsDark(string mode){

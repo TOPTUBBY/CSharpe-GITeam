@@ -1,4 +1,4 @@
-# DQT Git Manager — คู่มือทดลอง dev.1
+# GITeam - Gitea Manager — คู่มือทดลอง dev.1
 
 1. แตก ZIP ทั้งโฟลเดอร์และเปิด `DqtGit.App.exe` เก็บ DLL, helpers, Themes และ tools ไว้ด้วยกัน
 2. File → Settings เลือก System / Light / Dark และตั้ง Gitea server URL ของทีม

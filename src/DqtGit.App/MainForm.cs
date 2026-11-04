@@ -96,7 +96,7 @@ namespace DqtGit.App {
     return "Open View details for the full error. Check the selected repository and retry.";
   }
   static Exception MeaningfulError(Exception ex){var many=ex as AggregateException;return many==null?ex:many.Flatten().InnerExceptions.FirstOrDefault()??ex;}
-  void Error(Exception ex){Log(ex.ToString());ex=MeaningfulError(ex);string message=GitException.Redact(ex.Message),guidance=ErrorGuidance(ex);SetReceipt("Error","Operation failed: "+message+"  |  "+guidance,message+Environment.NewLine+Environment.NewLine+"Suggested action: "+guidance,null);MessageBox.Show(this,message+Environment.NewLine+Environment.NewLine+"Suggested action: "+guidance,"DQT Git Manager",MessageBoxButtons.OK,MessageBoxIcon.Warning);}
+  void Error(Exception ex){Log(ex.ToString());ex=MeaningfulError(ex);string message=GitException.Redact(ex.Message),guidance=ErrorGuidance(ex);SetReceipt("Error","Operation failed: "+message+"  |  "+guidance,message+Environment.NewLine+Environment.NewLine+"Suggested action: "+guidance,null);MessageBox.Show(this,message+Environment.NewLine+Environment.NewLine+"Suggested action: "+guidance,"GITeam - Gitea Manager",MessageBoxButtons.OK,MessageBoxIcon.Warning);}
   bool Confirm(string text){return MessageBox.Show(this,text,"Confirm Git operation",MessageBoxButtons.YesNo,MessageBoxIcon.Question)==DialogResult.Yes;}
   void ShowOperationProgress(string label,int? completed=null,int? total=null,int maximum=1000){
    if(!busy||IsDisposed)return;
@@ -680,9 +680,9 @@ namespace DqtGit.App {
   }
   async void Publish_Click(object sender,EventArgs e){
    try{
-    RequireRepository();RequireAccount();
-    var remote=await Task.Run(()=>repository.TryExecute(new[]{"remote","get-url","origin"},null,null));
-    if(remote.ExitCode==0)throw new InvalidOperationException("Origin already exists. Change origin explicitly in Git actions before publishing.");
+    RequireRepository();
+    await Task.Run(()=>repository.ValidatePublishReady());
+    RequireAccount();
     GiteaOrganization[] organizations;bool organizationsUnavailable=false;
     try{organizations=await api.CreatableOrganizationsAsync();}
     catch(Exception ex){Log("Could not verify organization permissions: "+ex.Message);organizations=new GiteaOrganization[0];organizationsUnavailable=true;}
@@ -696,7 +696,7 @@ namespace DqtGit.App {
     }
     if(!Confirm("Create a private Gitea repository at "+(owner??credential.Username)+"/"+name+" and set this repository's origin to it?"))return;
      var repo=repository;GiteaRepository created=null;
-     if(await Work("Creating remote repository",async()=>{var current=await Task.Run(()=>repo.TryExecute(new[]{"remote","get-url","origin"},null,null));if(current.ExitCode==0)throw new InvalidOperationException("Origin already exists. Change origin explicitly in Git actions before publishing.");created=owner==null?await api.CreateRepositoryAsync(name,true):await api.CreateOrganizationRepositoryAsync(owner,name,true);GitRepository.ValidateRemote(created.clone_url);await Task.Run(()=>repo.Execute("remote","add","origin",created.clone_url));},true)&&repo==repository){
+     if(await Work("Creating remote repository",async()=>{await Task.Run(()=>repo.ValidatePublishReady());created=owner==null?await api.CreateRepositoryAsync(name,true):await api.CreateOrganizationRepositoryAsync(owner,name,true);GitRepository.ValidateRemote(created.clone_url);await Task.Run(()=>repo.Execute("remote","add","origin",created.clone_url));},true)&&repo==repository){
       repositoryHasOrigin=true;pushButton.Text="Push";pushButton.Width=100;
       SetReceipt("Published","Private Gitea repository created: "+created.full_name+"  |  Push your branch next.","Gitea repository: "+created.html_url+"\r\nOrigin: "+created.clone_url+"\r\nNext: Push your current branch.",null);
      }
@@ -810,7 +810,7 @@ namespace DqtGit.App {
   void Diagnostics_Click(object sender,EventArgs e){
    using(var dialog=new SaveFileDialog{Filter="Diagnostic report (*.txt)|*.txt",FileName="DQTGit-diagnostics-"+DateTime.Now.ToString("yyyyMMdd-HHmmss")+".txt"}){
     if(dialog.ShowDialog(this)!=DialogResult.OK)return;
-    var report=new StringBuilder("DQT Git Manager "+UpdateService.CurrentVersion+"\r\nOS: "+Environment.OSVersion+"\r\nCLR: "+Environment.Version+"\r\n");
+     var report=new StringBuilder("GITeam - Gitea Manager "+UpdateService.CurrentVersion+"\r\nOS: "+Environment.OSVersion+"\r\nCLR: "+Environment.Version+"\r\n");
     try{report.AppendLine("Git: "+new GitRunner(GitPath).Run(Environment.CurrentDirectory,new[]{"--version"},null,CancellationToken.None).Output.Trim());}catch(Exception ex){report.AppendLine(ex.Message);}
     report.AppendLine("Account session: "+(credential==null?"signed out":"present; secret excluded"));report.AppendLine(string.Join("\r\n",log));string text=report.ToString();if(credential!=null)text=text.Replace(credential.Secret,"[redacted]");File.WriteAllText(dialog.FileName,GitException.Redact(text),new UTF8Encoding(false));SetStatus("Diagnostic report saved.");
    }

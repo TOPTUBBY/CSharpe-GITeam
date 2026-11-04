@@ -51,6 +51,14 @@ namespace DqtGit.Core {
   }
   public bool HasHead {get{return TryExecute(new[]{"rev-parse","--verify","HEAD"},null,null).ExitCode==0;}}
   public string CurrentBranch {get{return Execute("branch","--show-current").Trim();}}
+  public string ValidatePublishReady(){
+   if(!HasHead)throw new InvalidOperationException("Commit at least one file before publishing. Your Gitea repository has not been created.");
+   string branch=CurrentBranch;
+   if(string.IsNullOrWhiteSpace(branch))throw new InvalidOperationException("Switch to a local branch before publishing. Detached HEAD cannot be pushed as a branch.");
+   if(Execute("remote").Split(new[]{'\r','\n'},StringSplitOptions.RemoveEmptyEntries).Any(x=>string.Equals(x.Trim(),"origin",StringComparison.Ordinal)))
+    throw new InvalidOperationException("Origin already exists. Use Git actions > Set origin URL to change it, or Push to the existing remote.");
+   return branch;
+  }
   public List<ChangedFile> Status(){
    var fields=Execute("--no-optional-locks","-c","core.quotepath=false","status","--porcelain=v1","-z","--untracked-files=all").Split('\0');var result=new List<ChangedFile>();
    for(int i=0;i<fields.Length;i++){

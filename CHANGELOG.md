@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Rename visible desktop branding to GITeam - Gitea Manager while preserving existing settings, saved sign-ins and the app executable name for upgrades.
+- Verify the current repository has a commit, is on a local branch and has no origin before offering Publish or creating a remote; give actionable errors for duplicate or invalid repository names.
 - Display a dedicated colored operation strip while committing and pushing: count files after verified staging batches, then label the atomic commit/index steps; during Push show Git's real object or delta counts and the percentage for that transfer stage.
 - Keep the Select all and Clear buttons fully inside their row, including WinForms control margins.
 - Allow publishing a private repository either under the signed-in account or an organization where Gitea confirms repository creation permission; keep the new remote at `origin` and let the user push their existing branch afterward.

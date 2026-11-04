@@ -22,7 +22,7 @@ namespace DqtGit.Core {
   public GiteaClient(SessionCredential credential,HttpMessageHandler handler){
    this.credential=credential;root=ValidateServer(credential.ServerUrl);
    client=new HttpClient(handler??new HttpClientHandler{AllowAutoRedirect=false}){Timeout=TimeSpan.FromSeconds(30)};
-   client.DefaultRequestHeaders.UserAgent.ParseAdd("DQTGitManager/1.0.0-dev.1");
+   client.DefaultRequestHeaders.UserAgent.ParseAdd("GITeam/1.0.0-dev.1");
   }
   public static Uri ValidateServer(string value){
    Uri uri;if(!Uri.TryCreate((value??"").Trim().TrimEnd('/')+"/",UriKind.Absolute,out uri)||(uri.Scheme!="https"&&uri.Scheme!="http")||uri.UserInfo!=""||uri.Query!=""||uri.Fragment!="")throw new ArgumentException("Enter an HTTP/HTTPS server URL without credentials or a query string.");
@@ -38,6 +38,8 @@ namespace DqtGit.Core {
     using(var response=await client.SendAsync(request).ConfigureAwait(false)){
      if((int)response.StatusCode>=300&&(int)response.StatusCode<400)throw new InvalidOperationException("Gitea redirected this request. Check the server URL; credentials were not forwarded.");
      if(response.StatusCode==HttpStatusCode.Unauthorized)throw new InvalidOperationException("Gitea sign-in failed (401). Check credentials; enter OTP if required, or use an access token for an SSO-only account.");
+     if(method==HttpMethod.Post&&path.EndsWith("/repos",StringComparison.Ordinal)&&response.StatusCode==HttpStatusCode.Conflict)throw new InvalidOperationException("A repository with this name already exists for this owner. Choose another name, or use Git actions > Set origin URL to connect the existing repository.");
+     if(method==HttpMethod.Post&&path.EndsWith("/repos",StringComparison.Ordinal)&&(int)response.StatusCode==422)throw new InvalidOperationException("Gitea rejected the repository name or settings (422). Check the name and your owner's permission, then retry.");
      if(!response.IsSuccessStatusCode)throw new InvalidOperationException("Gitea request failed: HTTP "+(int)response.StatusCode+". Check permissions and server feature support.");
      string data=await response.Content.ReadAsStringAsync().ConfigureAwait(false);
      return string.IsNullOrWhiteSpace(data)?default(T):json.Deserialize<T>(data);
@@ -75,7 +77,7 @@ namespace DqtGit.Core {
    if(string.IsNullOrWhiteSpace(organization)||organization.Contains("/"))throw new ArgumentException("Select an organization from the available list.");
    return Request<GiteaRepository>(HttpMethod.Post,"orgs/"+Uri.EscapeDataString(organization)+"/repos",new{name=name,@private=isPrivate,auto_init=false});
   }
-  public Task<GiteaToken> CreateDeviceTokenAsync(){return Request<GiteaToken>(HttpMethod.Post,"users/"+Uri.EscapeDataString(credential.Username)+"/tokens",new{name="DQTGitManager-"+Environment.MachineName+"-"+DateTime.UtcNow.ToString("yyyyMMddHHmmss"),scopes=new[]{"read:user","read:organization","write:repository","write:issue"}});}
+  public Task<GiteaToken> CreateDeviceTokenAsync(){return Request<GiteaToken>(HttpMethod.Post,"users/"+Uri.EscapeDataString(credential.Username)+"/tokens",new{name="GITeam-"+Environment.MachineName+"-"+DateTime.UtcNow.ToString("yyyyMMddHHmmss"),scopes=new[]{"read:user","read:organization","write:repository","write:issue"}});}
   public void Dispose(){client.Dispose();}
  }
 }

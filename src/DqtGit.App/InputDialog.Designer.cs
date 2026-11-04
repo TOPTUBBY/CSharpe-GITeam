@@ -24,7 +24,7 @@ namespace DqtGit.App {
    this.cancelDialogButton.Text="Cancel";this.cancelDialogButton.Width=110;this.cancelDialogButton.Height=32;this.cancelDialogButton.DialogResult=System.Windows.Forms.DialogResult.Cancel;
    this.buttonPanel.Controls.AddRange(new System.Windows.Forms.Control[]{this.okButton,this.cancelDialogButton});
    this.Controls.Add(this.inputBox);this.Controls.Add(this.promptLabel);this.Controls.Add(this.buttonPanel);
-   this.AcceptButton=this.okButton;this.CancelButton=this.cancelDialogButton;this.Text="DQT input";this.MinimumSize=new System.Drawing.Size(620,400);
+   this.AcceptButton=this.okButton;this.CancelButton=this.cancelDialogButton;this.Text="GITeam input";this.MinimumSize=new System.Drawing.Size(620,400);
    this.AutoScaleDimensions=new System.Drawing.SizeF(7F,17F);
    this.AutoScaleMode=System.Windows.Forms.AutoScaleMode.Font;
    this.Font=new System.Drawing.Font("Segoe UI",10F);

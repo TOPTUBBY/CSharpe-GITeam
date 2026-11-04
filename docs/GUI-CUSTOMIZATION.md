@@ -38,7 +38,7 @@ Forms อื่นใช้รูปแบบไฟล์สามตัวเ�
 
 ## เปลี่ยนสี
 
-สำหรับสีเฉพาะ control ให้ตั้ง **UseThemeColors = False** ในหมวด DQT Theme แล้วแก้ BackColor/ForeColor ผ่าน Properties ระบบ theme จะเก็บสีนี้ไว้เมื่อเปิด app และสลับธีม
+สำหรับสีเฉพาะ control ให้ตั้ง **UseThemeColors = False** ในหมวด GITeam Theme แล้วแก้ BackColor/ForeColor ผ่าน Properties ระบบ theme จะเก็บสีนี้ไว้เมื่อเปิด app และสลับธีม
 
 สำหรับสีที่ตาม Light/Dark ให้ตั้ง UseThemeColors=True แล้วเลือก ThemeRole: Surface, Canvas, Primary, Muted หรือ Success จากนั้นเปลี่ยนค่าในไฟล์ palette เพื่อแก้พร้อมกันทั้งโปรแกรม
 

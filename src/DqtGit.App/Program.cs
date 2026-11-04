@@ -11,7 +11,7 @@ namespace DqtGit.App {
     string root=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"DQT","GitManager");string repo=null;
     for(int i=0;i<args.Length;i++){if(args[i]=="--data-dir"&&i+1<args.Length)root=Path.GetFullPath(args[++i]);else if(args[i]=="--repository"&&i+1<args.Length)repo=Path.GetFullPath(args[++i]);}
     using(var main=new MainForm{InitialRepository=repo}){main.InitializeSession(new SettingsStore(root));Application.Run(main);}return 0;
-   }catch(Exception ex){MessageBox.Show(ex.Message,"DQT Git Manager could not start",MessageBoxButtons.OK,MessageBoxIcon.Error);return 1;}
+   }catch(Exception ex){MessageBox.Show(ex.Message,"GITeam could not start",MessageBoxButtons.OK,MessageBoxIcon.Error);return 1;}
   }
  }
 }

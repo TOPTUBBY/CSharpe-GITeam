@@ -5,6 +5,19 @@ using DqtGit.Core;
 namespace DqtGit.Tests {
  internal static class GitTests {
   public static void Run(){
+   Program.Test("publish preflight requires a branch commit and no existing origin",()=>{using(var f=new Fixture()){
+    try{f.Repo.ValidatePublishReady();throw new Exception("Expected an initial commit requirement");}
+    catch(InvalidOperationException ex){Program.True(ex.Message.Contains("Commit at least one"),"Missing first commit guidance");}
+    f.Write("readme.txt","initial\n");f.Commit("Initial commit");
+    Program.True(!string.IsNullOrWhiteSpace(f.Repo.ValidatePublishReady()),"Committed branch should be publishable");
+    f.Repo.Execute("checkout","--detach","HEAD");
+    try{f.Repo.ValidatePublishReady();throw new Exception("Expected detached HEAD rejection");}
+    catch(InvalidOperationException ex){Program.True(ex.Message.Contains("Detached HEAD"),"Missing branch guidance");}
+    f.Repo.Execute("checkout","-");
+    f.Repo.Execute("remote","add","origin","https://git.example.invalid/team/project.git");
+    try{f.Repo.ValidatePublishReady();throw new Exception("Expected existing origin rejection");}
+    catch(InvalidOperationException ex){Program.True(ex.Message.Contains("Origin already exists"),"Missing origin guidance");}
+   }});
    Program.Test("push progress labels objects and deltas without presenting them as files",()=>{
     GitTransferProgress progress;
     Program.True(GitTransferProgress.TryParse("Writing objects:  42% (524/1235), 1.20 MiB | 10.00 KiB/s",out progress),"Git transfer percentage was not recognized");

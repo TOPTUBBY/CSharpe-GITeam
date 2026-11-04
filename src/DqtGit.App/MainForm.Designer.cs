@@ -291,7 +291,7 @@ namespace DqtGit.App {
    this.header.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Absolute,220F));
    this.header.RowCount=1;this.header.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent,100F));
    this.header.Controls.Add(this.brandLabel,0,0);this.header.Controls.Add(this.accountButton,1,0);this.themeProvider.SetThemeRole(this.header,"Primary");
-   this.brandLabel.Text="DQT  /  GIT MANAGER";this.brandLabel.Dock=System.Windows.Forms.DockStyle.Fill;this.brandLabel.TextAlign=System.Drawing.ContentAlignment.MiddleLeft;
+   this.brandLabel.Text="GITeam  /  Gitea Manager";this.brandLabel.Dock=System.Windows.Forms.DockStyle.Fill;this.brandLabel.TextAlign=System.Drawing.ContentAlignment.MiddleLeft;
    this.brandLabel.Padding=new System.Windows.Forms.Padding(16,0,0,0);this.brandLabel.Font=new System.Drawing.Font("Segoe UI",14F,System.Drawing.FontStyle.Bold);this.themeProvider.SetThemeRole(this.brandLabel,"Primary");
    this.accountButton.Text="Sign in to Gitea";this.accountButton.Dock=System.Windows.Forms.DockStyle.Fill;this.accountButton.Margin=new System.Windows.Forms.Padding(12,5,16,5);this.accountButton.FlatStyle=System.Windows.Forms.FlatStyle.Flat;this.accountButton.Click+=new System.EventHandler(this.Account_Click);this.themeProvider.SetThemeRole(this.accountButton,"Primary");
    this.toolbar.Dock=System.Windows.Forms.DockStyle.Top;this.toolbar.Height=52;this.toolbar.Padding=new System.Windows.Forms.Padding(12,6,8,6);this.toolbar.WrapContents=true;this.toolbar.AutoScroll=true;this.toolbar.Resize+=new System.EventHandler(this.Toolbar_Resize);
@@ -413,7 +413,7 @@ namespace DqtGit.App {
    this.operationPanel.Controls.Add(this.operationLabel,0,0);this.operationPanel.Controls.Add(this.operationBar,1,0);
    this.Controls.Add(this.workspaceSplit);this.Controls.Add(this.toolbar);this.Controls.Add(this.header);this.Controls.Add(this.mainMenu);this.Controls.Add(this.resultBanner);this.Controls.Add(this.operationPanel);this.Controls.Add(this.statusStrip);
    this.MainMenuStrip=this.mainMenu;
-   this.Text="DQT Git Manager  |  1.0.0-dev.1";
+   this.Text="GITeam - Gitea Manager  |  1.0.0-dev.1";
    this.MinimumSize=new System.Drawing.Size(740,500);
    this.Shown+=new System.EventHandler(this.MainForm_Shown);
    this.FormClosing+=new System.Windows.Forms.FormClosingEventHandler(this.MainForm_Closing);

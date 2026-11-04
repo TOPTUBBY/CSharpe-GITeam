@@ -1,6 +1,6 @@
 <div align="center">
 
-# DQT Git Manager
+# GITeam - Gitea Manager
 
 **Engineering Git workflows for Windows and Gitea**<br>
 **จัดการ source/config พร้อม GUI ที่แก้ด้วย Visual Studio Designer**
@@ -110,4 +110,4 @@ Fsmonitor is disabled on inspection. Repository hooks/local executable filters s
 
 [CHANGELOG.md](CHANGELOG.md). Owner: **TOPTUBBY / Patiphan Phakdeeburi**. Application source uses the existing [MIT license](LICENSE). Bundled Git/LFS/dependencies retain their licenses; see [third-party notices](third_party/NOTICE.md).
 
-<div align="center">DQT Git Manager · Engineering source control · Designer-editable Windows UI</div>
+<div align="center">GITeam - Gitea Manager · Engineering source control · Designer-editable Windows UI</div>

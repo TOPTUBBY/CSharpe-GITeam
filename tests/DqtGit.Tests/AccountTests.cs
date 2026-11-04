@@ -13,6 +13,14 @@ namespace DqtGit.Tests {
  internal static class AccountTests {
   static string Root(){return Path.Combine(Environment.CurrentDirectory,"output","account-tests",Guid.NewGuid().ToString("N"));}
   public static void Run(){
+   Program.Test("publish duplicate and invalid name errors give an actionable next step",()=>{
+    foreach(var status in new[]{HttpStatusCode.Conflict,(HttpStatusCode)422}){
+     using(var client=new GiteaClient(new SessionCredential{ServerUrl="https://git.example.invalid",Username="engineer",Secret="fixture-secret",IsToken=true},new FixtureHandler{Reply=req=>new HttpResponseMessage(status){Content=new StringContent("fixture-secret")}})){
+      try{client.CreateRepositoryAsync("existing",true).GetAwaiter().GetResult();throw new Exception("Expected publish rejection");}
+      catch(InvalidOperationException ex){Program.True(!ex.Message.Contains("fixture-secret"),"Secret leaked in publish error");Program.True(ex.Message.Contains("name"),"Missing guidance for publish error");}
+     }
+    }
+   });
    Program.Test("publish only offers organizations with create permission and posts to chosen owner",()=>{
     var handler=new FixtureHandler{Reply=req=>{
      string path=req.RequestUri.AbsolutePath;

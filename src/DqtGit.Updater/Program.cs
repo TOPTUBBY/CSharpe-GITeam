@@ -8,10 +8,10 @@ namespace DqtGit.Updater {
  internal static class Program {
   [STAThread] static int Main(string[] args){
    try{
-    if(args.Length!=6)throw new ArgumentException("Start updates from DQT Git Manager.");
+     if(args.Length!=6)throw new ArgumentException("Start updates from GITeam.");
     string archive=args[0],manifestPath=args[1],keyPath=args[2],install=Path.GetFullPath(args[3]),data=args[5];int parent=int.Parse(args[4]);
     var manifest=UpdateService.VerifyManifest(File.ReadAllText(manifestPath),File.ReadAllText(keyPath));UpdateService.VerifyPackage(archive,manifest);
-    try{var process=Process.GetProcessById(parent);if(!process.WaitForExit(60000))throw new InvalidOperationException("DQT Git Manager is still running. Close it and retry.");}catch(ArgumentException){}
+     try{var process=Process.GetProcessById(parent);if(!process.WaitForExit(60000))throw new InvalidOperationException("GITeam is still running. Close it and retry.");}catch(ArgumentException){}
     string executable=Path.Combine(install,"DqtGit.App.exe");
     PackageInstaller.Install(archive,install,()=>{
      using(var check=Process.Start(new ProcessStartInfo(executable,"--health-check"){UseShellExecute=false,CreateNoWindow=true,WorkingDirectory=install})){

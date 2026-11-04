@@ -1,6 +1,6 @@
 using System.Reflection;
-[assembly: AssemblyTitle("DQT Git Manager")]
-[assembly: AssemblyProduct("DQT Git Manager")]
+[assembly: AssemblyTitle("GITeam - Gitea Manager")]
+[assembly: AssemblyProduct("GITeam - Gitea Manager")]
 [assembly: AssemblyDescription("Engineering Git and Gitea desktop client")]
 [assembly: AssemblyCompany("DQT")]
 [assembly: AssemblyVersion("1.0.0.0")]

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Add the supplied GITeam light and dark artwork to the application header, switch it with the selected theme, and use the standalone symbol as the embedded Windows program icon.
 - Show the selected file count and current branch on Commit, allow checking individual changed lines in Partial commit, and keep unselected edits in the working tree.
 - Add Hide whitespace and More context diff display options; keep partial commit selection on the original full diff.
 - Wrap the repository toolbar without its scrollbar at narrow window widths and align the Branch picker with the repository picker.

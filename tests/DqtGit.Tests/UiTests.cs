@@ -6,6 +6,21 @@ using DqtGit.App;
 namespace DqtGit.Tests {
  internal static class UiTests {
   public static void Run(){
+   Program.Test("brand uses matching Light and Dark artwork and embeds the application icon",()=>{using(var form=new MainForm()){
+    var mark=(PictureBox)form.Controls.Find("brandSymbol",true)[0];
+    var wordmark=(PictureBox)form.Controls.Find("brandWordmark",true)[0];
+    var header=(TableLayoutPanel)form.Controls.Find("header",true)[0];
+    Program.True(mark.Image!=null&&wordmark.Image!=null&&form.Icon!=null,"Brand artwork or window icon is missing");
+    Program.True(header.Height>=56&&mark.SizeMode==PictureBoxSizeMode.Zoom&&wordmark.SizeMode==PictureBoxSizeMode.Zoom,"Brand must scale inside the header");
+    var change=typeof(MainForm).GetMethod("ApplyBranding",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance);
+    change.Invoke(form,new object[]{"Light"});var light=mark.Image;
+    change.Invoke(form,new object[]{"Dark"});
+    Program.True(mark.Image!=light&&wordmark.Image!=null,"Dark logo did not replace Light logo");
+    change.Invoke(form,new object[]{"Light"});Program.True(mark.Image==light,"Light logo was not restored");
+    using(var embedded=Icon.ExtractAssociatedIcon(typeof(MainForm).Assembly.Location))using(var bitmap=embedded.ToBitmap()){
+     Program.True(bitmap.GetPixel(bitmap.Width/2,bitmap.Height/2).A>0,"EXE icon was not embedded");
+    }
+   }});
    Program.Test("partial patch adjusts later hunk after skipping an earlier insertion",()=>{
     string header="diff --git a/example.txt b/example.txt\n--- a/example.txt\n+++ b/example.txt\n";
     string[] hunks={"@@ -1,0 +2,1 @@\n+added\n","@@ -5,1 +6,1 @@\n-old\n+new\n"};

@@ -23,13 +23,18 @@ namespace DqtGit.App {
   long lastWatchChangeTicks,lastRepositoryRefreshTicks;
   string lastReceiptDetails,lastReceiptKind,lastCommitSha,repositoryWebUrl,historyFullText,historySha,lastPreviewFingerprint;
   public string InitialRepository {get;set;}
-  public MainForm(){InitializeComponent();}
+  public MainForm(){InitializeComponent();Icon=BrandAssets.AppIcon;ApplyBranding("System");}
+  void ApplyBranding(string mode){
+   bool dark=ThemeProvider.IsDark(mode);
+   brandSymbol.Image=BrandAssets.Symbol(dark);
+   brandWordmark.Image=BrandAssets.Wordmark(dark);
+  }
   public void InitializeSession(SettingsStore settingsStore){
    store=settingsStore;settings=store.Load();credentialStore=new CredentialStore(store.Root);
    try{PortableGitInstaller.Recover(store.Root);}catch(Exception ex){Log("Portable Git recovery unavailable: "+ex.Message);}
    try{credential=credentialStore.Load();if(credential!=null){api=new GiteaClient(credential);accountButton.Text=credential.Username+" (saved)";}}
    catch(Exception ex){Log("Saved sign-in unavailable: "+ex.Message);}
-   Theme.Apply(this,settings.Theme,PaletteDirectory);
+   Theme.Apply(this,settings.Theme,PaletteDirectory);ApplyBranding(settings.Theme);
    watcherTimer=new System.Windows.Forms.Timer{Interval=3000};watcherTimer.Tick+=Watcher_Tick;watcherTimer.Start();
    refreshAnimationTimer=new System.Windows.Forms.Timer{Interval=90};refreshAnimationTimer.Tick+=(sender,e)=>{refreshAngle=(refreshAngle+25)%360;refreshButton.Invalidate();};
    SystemEvents.UserPreferenceChanged+=PreferenceChanged;sessionReady=true;RenderRepositoryList();
@@ -224,7 +229,7 @@ namespace DqtGit.App {
    if(api!=null)api.Dispose();if(sessionReady)SystemEvents.UserPreferenceChanged-=PreferenceChanged;
    if(oldImage.Image!=null)oldImage.Image.Dispose();if(newImage.Image!=null)newImage.Image.Dispose();
   }
-  void PreferenceChanged(object sender,UserPreferenceChangedEventArgs e){if(sessionReady&&settings.Theme=="System"&&IsHandleCreated&&!IsDisposed)BeginInvoke(new Action(()=>Theme.Apply(this,settings.Theme,PaletteDirectory)));}
+  void PreferenceChanged(object sender,UserPreferenceChangedEventArgs e){if(sessionReady&&settings.Theme=="System"&&IsHandleCreated&&!IsDisposed)BeginInvoke(new Action(()=>{Theme.Apply(this,settings.Theme,PaletteDirectory);ApplyBranding(settings.Theme);}));}
   internal static bool AutoRefreshDue(long now,long lastChange,long lastRefresh){return now-lastChange>=TimeSpan.FromSeconds(5).Ticks&&now-lastRefresh>=TimeSpan.FromSeconds(15).Ticks;}
   async void Watcher_Tick(object sender,EventArgs e){
    if(!refreshNeeded||busy||refreshing||repository==null||!AutoRefreshDue(DateTime.UtcNow.Ticks,Interlocked.Read(ref lastWatchChangeTicks),Interlocked.Read(ref lastRepositoryRefreshTicks)))return;
@@ -743,7 +748,7 @@ namespace DqtGit.App {
    }
   }
   void Settings_Click(object sender,EventArgs e){
-   using(var dialog=new SettingsForm()){dialog.SetSettings(settings);if(ShowView(dialog)!=DialogResult.OK)return;settings=dialog.Value;store.Save(settings);Theme.Apply(this,settings.Theme,PaletteDirectory);}
+   using(var dialog=new SettingsForm()){dialog.SetSettings(settings);if(ShowView(dialog)!=DialogResult.OK)return;settings=dialog.Value;store.Save(settings);Theme.Apply(this,settings.Theme,PaletteDirectory);ApplyBranding(settings.Theme);}
   }
   async void Actions_Click(object sender,EventArgs e){
    try{

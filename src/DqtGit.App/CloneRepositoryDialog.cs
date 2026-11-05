@@ -14,10 +14,21 @@ namespace DqtGit.App {
   public string GitHubUsername {get{return IsGitHubUrl(RemoteUrl)?githubUserBox.Text.Trim():"";}}
   public string GitHubToken {get{return IsGitHubUrl(RemoteUrl)?githubTokenBox.Text.Trim():"";}}
   public static bool IsGitHubUrl(string url){Uri uri;return Uri.TryCreate(url,UriKind.Absolute,out uri)&&uri.Scheme==Uri.UriSchemeHttps&&string.Equals(uri.Host,"github.com",StringComparison.OrdinalIgnoreCase);}
-  public CloneRepositoryDialog(){InitializeComponent();Icon=BrandAssets.AppIcon;UpdateGitHubFields();}
+  public CloneRepositoryDialog(){InitializeComponent();Icon=BrandAssets.AppIcon;
+   InputHints.Set(urlBox,"e.g., https://github.com/team/project.git");
+   InputHints.Set(githubUserBox,"e.g., TOPTUBBY");
+   InputHints.Set(githubTokenBox,"e.g., github_pat_... (paste your token)");
+   InputHints.Set(filterBox,"Search your Gitea repositories...");
+   InputHints.Set(pathBox,@"e.g., D:\Projects (parent folder)");
+   UpdateGitHubFields();UrlTab_Resize(this,EventArgs.Empty);
+  }
+  void UrlTab_Resize(object sender,EventArgs e){
+   int width=Math.Max(120,urlTab.ClientSize.Width-32);
+   foreach(Control control in new Control[]{urlLabel,urlBox,githubLabel,githubUserLabel,githubUserBox,githubTokenLabel,githubTokenBox,githubHint})control.Width=width;
+  }
   void UpdateGitHubFields(){
    bool visible=IsGitHubUrl(RemoteUrl);
-   githubLabel.Visible=visible;githubUserBox.Visible=visible;githubTokenBox.Visible=visible;githubHint.Visible=visible;
+   githubLabel.Visible=visible;githubUserLabel.Visible=visible;githubUserBox.Visible=visible;githubTokenLabel.Visible=visible;githubTokenBox.Visible=visible;githubHint.Visible=visible;
    if(!visible){githubUserBox.Clear();githubTokenBox.Clear();}
   }
   public static string RemoteFolderName(string url){

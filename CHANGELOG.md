@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Fit the GitHub credentials inside the Clone tab at narrow window sizes, label username and token separately, and show faded examples in editable fields across repository, account, settings, action and commit forms without submitting examples as values.
 - Allow private GitHub HTTPS clones with an optional username and personal access token entered in Clone; keep the token in memory for this app session, scope credentials to GitHub, and explain GitHub authentication failures.
 - Give every standalone GITeam dialog the same embedded window icon as the main application, including Add, Create, Clone, Publish, sign-in, settings, update, patch, and Git actions.
 - Guide conflict resolution from Changes: open the file, choose a branch version without staging it automatically, or mark a manually reviewed file resolved; save worktree and index-stage recovery copies first.

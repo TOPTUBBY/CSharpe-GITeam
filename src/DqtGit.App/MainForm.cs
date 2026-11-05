@@ -23,7 +23,11 @@ namespace DqtGit.App {
   long lastWatchChangeTicks,lastRepositoryRefreshTicks;
   string lastReceiptDetails,lastReceiptKind,lastCommitSha,repositoryWebUrl,historyFullText,historySha,lastPreviewFingerprint;
   public string InitialRepository {get;set;}
-  public MainForm(){InitializeComponent();Icon=BrandAssets.AppIcon;ApplyBranding("System");}
+  public MainForm(){InitializeComponent();Icon=BrandAssets.AppIcon;ApplyBranding("System");
+   InputHints.Set(repositorySearch,"e.g., filter by repository name");InputHints.Set(historySearch,"e.g., search commits by message");
+   InputHints.Set(summaryBox,"e.g., Add CANoe test configuration");InputHints.Set(descriptionBox,"e.g., Explain what changed and why (optional)");
+   InputHints.Set(remoteNameBox,"e.g., organization/repository");
+  }
   void ApplyBranding(string mode){
    bool dark=ThemeProvider.IsDark(mode);
    brandSymbol.Image=BrandAssets.Symbol(dark);

@@ -42,6 +42,7 @@ namespace DqtGit.App {
     string role=GetThemeRole(control);string background=role=="Canvas"?"Background":role=="Primary"?"Primary":role=="Success"?"Success":role=="Warning"?"Warning":role=="Error"?"Error":"Surface";
     control.BackColor=SystemInformation.HighContrast?SystemColors.Control:ColorTranslator.FromHtml(p[background]);
     control.ForeColor=SystemInformation.HighContrast?SystemColors.ControlText:role=="Primary"||role=="Error"?Color.White:role=="Success"||role=="Warning"?Color.FromArgb(25,53,75):ColorTranslator.FromHtml(p[role=="Muted"?"Muted":"Text"]);
+    if(ReferenceEquals(control.Tag,InputHints.Marker))control.ForeColor=SystemInformation.HighContrast?SystemColors.GrayText:ColorTranslator.FromHtml(p["Muted"]);
    }
    var button=control as Button;
    if(button!=null&&GetUseThemeColors(control)&&!SystemInformation.HighContrast){

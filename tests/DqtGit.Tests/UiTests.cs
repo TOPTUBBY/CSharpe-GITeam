@@ -83,6 +83,33 @@ namespace DqtGit.Tests {
     Program.Equal("",clone.GitHubUsername);Program.Equal("",clone.GitHubToken);
     Program.Equal("",token.Text);
    }});
+   Program.Test("clone GitHub fields fit the tab and have distinct labels and empty input hints",()=>{using(var clone=new CloneRepositoryDialog()){
+    clone.Show();clone.Width=510;
+    var tab=(TabPage)clone.Controls.Find("urlTab",true)[0];
+    var url=(TextBox)clone.Controls.Find("urlBox",true)[0];url.Text="https://github.com/team/private.git";
+    var user=(TextBox)clone.Controls.Find("githubUserBox",true)[0];
+    var token=(TextBox)clone.Controls.Find("githubTokenBox",true)[0];
+    foreach(Control field in new Control[]{url,user,token,clone.Controls.Find("githubHint",true)[0]})
+     Program.True(field.Right<=tab.ClientSize.Width-8,"GitHub control exceeds tab bounds: "+field.Name);
+    Program.True(clone.Controls.Find("githubUserLabel",true)[0].Visible&&clone.Controls.Find("githubTokenLabel",true)[0].Visible,"Credentials must have individual labels");
+    Program.True(user.AccessibleDescription.Contains("TOPTUBBY")&&token.AccessibleDescription.Contains("github_pat_"),"Example hints are missing");
+    Program.Equal("",user.Text);Program.Equal("",token.Text);
+    var userHint=user.Controls.OfType<Label>().Single();
+    Program.True(userHint.Visible,"Empty username should display its example");
+    user.Text="engineer";Program.True(!userHint.Visible,"The hint must disappear when a value is entered");user.Clear();
+    clone.Theme.Apply(clone,"Dark",null);
+    Program.True(userHint.ForeColor!=user.ForeColor,"Hint must stay muted in Dark theme");
+    clone.Close();
+   }});
+   Program.Test("text entry hints provide examples without changing submitted values",()=>{using(var create=new CreateRepositoryDialog())using(var add=new RepositoryDialog())using(var main=new MainForm()){
+    foreach(var box in new[]{(TextBox)create.Controls.Find("nameBox",true)[0],(TextBox)add.Controls.Find("pathBox",true)[0],(TextBox)main.Controls.Find("summaryBox",true)[0]}){
+     Program.True(box.AccessibleDescription.Contains("e.g."),"Missing example: "+box.Name);
+     Program.Equal("",box.Text);
+    }
+    var description=(TextBox)main.Controls.Find("descriptionBox",true)[0];
+    Program.True(description.Controls.OfType<Label>().Any(),"Multiline example is missing");
+    Program.Equal("",description.Text);
+   }});
    Program.Test("Gitea sign-in cannot supply credentials to GitHub remote",()=>{using(var form=new MainForm()){
     var flags=System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance;
     typeof(MainForm).GetField("credential",flags).SetValue(form,new DqtGit.Core.SessionCredential{ServerUrl="https://gitea.example.invalid/",Username="engineer",Secret="gitea-only-secret",IsToken=true});

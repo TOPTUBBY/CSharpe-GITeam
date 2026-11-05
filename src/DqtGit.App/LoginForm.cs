@@ -8,7 +8,10 @@ namespace DqtGit.App {
   public GiteaUser User {get;private set;}
   public bool Remember {get{return rememberCheck.Checked;}}
   public string ServerUrl {get{return serverBox.Text;}set{serverBox.Text=value;}}
-  public LoginForm(){InitializeComponent();Icon=BrandAssets.AppIcon;}
+  public LoginForm(){InitializeComponent();Icon=BrandAssets.AppIcon;
+   InputHints.Set(serverBox,"e.g., https://gitea.example.com");InputHints.Set(usernameBox,"e.g., your Gitea username");
+   InputHints.Set(secretBox,"Enter your password or access token");InputHints.Set(otpBox,"e.g., 123456 (if requested)");
+  }
   async void SignIn_Click(object sender,EventArgs e){
    try{
     var server=GiteaClient.ValidateServer(serverBox.Text);

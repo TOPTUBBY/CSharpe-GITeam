@@ -7,7 +7,11 @@ namespace DqtGit.App {
  public partial class SettingsForm:Form,IThemedView {
   public ThemeProvider Theme {get{return themeProvider;}}
   public AppSettings Value {get;private set;}
-  public SettingsForm(){InitializeComponent();Icon=BrandAssets.AppIcon;themeBox.SelectedIndex=0;}
+  public SettingsForm(){InitializeComponent();Icon=BrandAssets.AppIcon;themeBox.SelectedIndex=0;
+   InputHints.Set(serverBox,"e.g., https://gitea.example.com");InputHints.Set(gitBox,@"e.g., C:\PortableGit\bin\git.exe (optional)");
+   InputHints.Set(gitFeedBox,"e.g., https://updates.example.com/git-feed.json");InputHints.Set(editorBox,@"e.g., C:\Program Files\VS Code\Code.exe");
+   InputHints.Set(feedBox,"e.g., https://updates.example.com/app-feed.json");InputHints.Set(keyBox,"Paste your trusted RSA public key here...");
+  }
   public void SetSettings(AppSettings settings){
    Value=new JavaScriptSerializer().Deserialize<AppSettings>(new JavaScriptSerializer().Serialize(settings));
    themeBox.SelectedItem=Value.Theme;serverBox.Text=Value.ServerUrl;gitBox.Text=Value.GitPath;gitFeedBox.Text=Value.GitUpdateFeed;editorBox.Text=Value.EditorPath;feedBox.Text=Value.UpdateFeed;keyBox.Text=Value.UpdatePublicKey;

@@ -56,7 +56,18 @@ namespace DqtGit.Core {
    }return all.ToArray();
   }
   static string RepoPath(string full){var pieces=(full??"").Split('/');if(pieces.Length!=2||pieces.Any(string.IsNullOrWhiteSpace))throw new ArgumentException("Use owner/repository.");return Uri.EscapeDataString(pieces[0])+"/"+Uri.EscapeDataString(pieces[1]);}
-  public Task<GiteaRepository[]> RepositoriesAsync(){return Pages<GiteaRepository>("user/repos");}
+  public async Task<GiteaRepository[]> RepositoriesAsync(){
+   var result=new Dictionary<string,GiteaRepository>(StringComparer.OrdinalIgnoreCase);
+   foreach(var repo in await Pages<GiteaRepository>("user/repos").ConfigureAwait(false))
+    if(repo!=null&&!string.IsNullOrWhiteSpace(repo.full_name))result[repo.full_name]=repo;
+   var organizations=await Pages<GiteaOrganization>("user/orgs").ConfigureAwait(false);
+   foreach(var organization in organizations){
+    if(organization==null||string.IsNullOrWhiteSpace(organization.Login))continue;
+    foreach(var repo in await Pages<GiteaRepository>("orgs/"+Uri.EscapeDataString(organization.Login)+"/repos").ConfigureAwait(false))
+     if(repo!=null&&!string.IsNullOrWhiteSpace(repo.full_name))result[repo.full_name]=repo;
+   }
+   return result.Values.OrderBy(x=>x.full_name,StringComparer.OrdinalIgnoreCase).ToArray();
+  }
   public async Task<GiteaOrganization[]> CreatableOrganizationsAsync(){
    var user=await GetUserAsync().ConfigureAwait(false);
    var organizations=await Pages<GiteaOrganization>("user/orgs").ConfigureAwait(false);

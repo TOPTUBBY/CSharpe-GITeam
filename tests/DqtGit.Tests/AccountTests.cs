@@ -37,6 +37,23 @@ namespace DqtGit.Tests {
      Program.Throws(()=>client.CreateOrganizationRepositoryAsync("other/org","demo",true).GetAwaiter().GetResult());
     }
    });
+   Program.Test("clone lists owned and accessible organization repositories without duplicates",()=>{
+    var requests=new System.Collections.Generic.List<string>();
+    var handler=new FixtureHandler{Reply=req=>{
+     Program.Equal("token",req.Headers.Authorization.Scheme);
+     string path=req.RequestUri.AbsolutePath;requests.Add(path);
+     string json=path.EndsWith("/user/repos")?"[{\"full_name\":\"engineer/Tools\",\"clone_url\":\"https://git.example.invalid/engineer/Tools.git\"}]":
+      path.EndsWith("/user/orgs")?"[{\"name\":\"lab\"}]":
+      path.EndsWith("/orgs/lab/repos")?"[{\"full_name\":\"lab/CANoe-Test\",\"clone_url\":\"https://git.example.invalid/lab/CANoe-Test.git\"},{\"full_name\":\"engineer/Tools\"}]":null;
+     if(json==null)throw new Exception("Unexpected Gitea API path: "+path);
+     return new HttpResponseMessage(HttpStatusCode.OK){Content=new StringContent(json)};
+    }};
+    using(var client=new GiteaClient(new SessionCredential{ServerUrl="https://git.example.invalid",Username="engineer",Secret="fixture-token",IsToken=true},handler)){
+     var repos=client.RepositoriesAsync().GetAwaiter().GetResult();
+     Program.Equal(2,repos.Length);Program.Equal("engineer/Tools",repos[0].full_name);Program.Equal("lab/CANoe-Test",repos[1].full_name);
+     Program.Equal(3,requests.Count);
+    }
+   });
    Program.Test("removing a saved repository keeps its files and clears its trust",()=>{
     string root=Root(),path=Path.Combine(root,"old"),other=Path.Combine(root,"other");
     Directory.CreateDirectory(path);File.WriteAllText(Path.Combine(path,"work.txt"),"untouched");

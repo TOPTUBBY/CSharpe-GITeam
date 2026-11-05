@@ -92,13 +92,32 @@ namespace DqtGit.Tests {
     foreach(Control field in new Control[]{url,user,token,clone.Controls.Find("githubHint",true)[0]})
      Program.True(field.Right<=tab.ClientSize.Width-8,"GitHub control exceeds tab bounds: "+field.Name);
     Program.True(clone.Controls.Find("githubUserLabel",true)[0].Visible&&clone.Controls.Find("githubTokenLabel",true)[0].Visible,"Credentials must have individual labels");
-    Program.True(user.AccessibleDescription.Contains("TOPTUBBY")&&token.AccessibleDescription.Contains("github_pat_"),"Example hints are missing");
+    Program.True(user.AccessibleDescription.Contains("your-github-username")&&token.AccessibleDescription.Contains("personal access token"),"Example hints are missing");
     Program.Equal("",user.Text);Program.Equal("",token.Text);
     var userHint=user.Controls.OfType<Label>().Single();
     Program.True(userHint.Visible,"Empty username should display its example");
     user.Text="engineer";Program.True(!userHint.Visible,"The hint must disappear when a value is entered");user.Clear();
     clone.Theme.Apply(clone,"Dark",null);
     Program.True(userHint.ForeColor!=user.ForeColor,"Hint must stay muted in Dark theme");
+    clone.Close();
+   }});
+   Program.Test("Gitea clone tab exposes Refresh and loads repositories on first open",()=>{using(var clone=new CloneRepositoryDialog()){
+    clone.Show();clone.Width=510;
+    var tab=(TabControl)clone.Controls.Find("sourceTabs",true)[0];
+    var gitea=(TabPage)clone.Controls.Find("giteaTab",true)[0];
+    var refresh=(Button)clone.Controls.Find("loadButton",true)[0];
+    var filter=(TextBox)clone.Controls.Find("filterBox",true)[0];
+    var list=(ListBox)clone.Controls.Find("remoteList",true)[0];
+    var status=(Label)clone.Controls.Find("giteaLabel",true)[0];
+    int calls=0;
+    clone.LoadRepositories=()=>{calls++;return System.Threading.Tasks.Task.FromResult(new[]{new DqtGit.Core.GiteaRepository{full_name="lab/CANoe-Test",clone_url="https://gitea.example.invalid/lab/CANoe-Test.git"},new DqtGit.Core.GiteaRepository{full_name="engineer/Scripts"}});};
+    tab.SelectedTab=gitea;Application.DoEvents();
+    Program.Equal(1,calls);Program.Equal(2,list.Items.Count);
+    Program.True(refresh.Visible&&filter.Right+8<=refresh.Left&&refresh.Right<=gitea.ClientSize.Width-8,"Gitea search hides Refresh");
+    filter.Text="CANoe";Program.Equal(1,list.Items.Count);
+    Program.True(status.Text.Contains("1 of 2"),"Search result count is missing");
+    filter.Text="not-found";Program.True(status.Text.Contains("No repositories match"),"Empty search needs guidance");
+    refresh.PerformClick();Program.Equal(2,calls);
     clone.Close();
    }});
    Program.Test("text entry hints provide examples without changing submitted values",()=>{using(var create=new CreateRepositoryDialog())using(var add=new RepositoryDialog())using(var main=new MainForm()){

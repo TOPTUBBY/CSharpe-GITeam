@@ -36,7 +36,7 @@ namespace DqtGit.App {
   public void InitializeSession(SettingsStore settingsStore){
    store=settingsStore;settings=store.Load();credentialStore=new CredentialStore(store.Root);
    try{PortableGitInstaller.Recover(store.Root);}catch(Exception ex){Log("Portable Git recovery unavailable: "+ex.Message);}
-   try{credential=credentialStore.Load();if(credential!=null){api=new GiteaClient(credential);accountButton.Text=credential.Username+" (saved)";}}
+   try{credential=credentialStore.Load();if(credential!=null){api=new GiteaClient(credential);accountButton.Text=credential.Username+" / Sign out";if(settings.RememberGiteaUser(credential.ServerUrl,credential.Username))store.Save(settings);}}
    catch(Exception ex){Log("Saved sign-in unavailable: "+ex.Message);}
    Theme.Apply(this,settings.Theme,PaletteDirectory);ApplyBranding(settings.Theme);
    watcherTimer=new System.Windows.Forms.Timer{Interval=3000};watcherTimer.Tick+=Watcher_Tick;watcherTimer.Start();
@@ -798,7 +798,8 @@ namespace DqtGit.App {
     credentialStore.Clear();credential=null;if(api!=null)api.Dispose();api=null;accountButton.Text="Sign in to Gitea";return;
    }
    using(var dialog=new LoginForm{ServerUrl=settings.ServerUrl}){
-    if(ShowView(dialog)!=DialogResult.OK)return;credential=dialog.Credential;api=new GiteaClient(credential);settings.ServerUrl=credential.ServerUrl;store.Save(settings);
+    dialog.SetRememberedUsers(settings.RememberedGiteaUsers);
+    if(ShowView(dialog)!=DialogResult.OK)return;credential=dialog.Credential;api=new GiteaClient(credential);settings.ServerUrl=credential.ServerUrl;settings.RememberGiteaUser(credential.ServerUrl,credential.Username);store.Save(settings);
     if(dialog.Remember)credentialStore.Save(credential);accountButton.Text=credential.Username+" / Sign out";SetStatus("Signed in to Gitea as "+credential.Username);
    }
   }

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Suggest remembered Gitea usernames for the selected server beneath the login field without inserting completions; restore the saved-session account label, preselect the HTTP allowance, and add the engineering tagline next to the logo.
 - Bundle 13 offline repository licenses and more `.gitignore` templates; choose Public or Private on Create, review or change visibility on Publish, and default to Private.
 - Load owned and accessible organization repositories when opening the Clone Gitea tab, keep search separate from Refresh, and show clear empty/loading/sign-in states. Replace personal and token-prefix placeholders with generic examples.
 - Fit the GitHub credentials inside the Clone tab at narrow window sizes, label username and token separately, and show faded examples in editable fields across repository, account, settings, action and commit forms without submitting examples as values.

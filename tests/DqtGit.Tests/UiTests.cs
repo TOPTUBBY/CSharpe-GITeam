@@ -10,7 +10,9 @@ namespace DqtGit.Tests {
     var mark=(PictureBox)form.Controls.Find("brandSymbol",true)[0];
     var wordmark=(PictureBox)form.Controls.Find("brandWordmark",true)[0];
     var header=(TableLayoutPanel)form.Controls.Find("header",true)[0];
+    var tagline=(Label)form.Controls.Find("brandTagline",true)[0];
     Program.True(mark.Image!=null&&wordmark.Image!=null&&form.Icon!=null,"Brand artwork or window icon is missing");
+    Program.Equal("Engineering Git workflows for Windows and Gitea",tagline.Text);
     Program.True(header.Height>=56&&mark.SizeMode==PictureBoxSizeMode.Zoom&&wordmark.SizeMode==PictureBoxSizeMode.Zoom,"Brand must scale inside the header");
     var change=typeof(MainForm).GetMethod("ApplyBranding",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance);
     change.Invoke(form,new object[]{"Light"});var light=mark.Image;
@@ -21,6 +23,25 @@ namespace DqtGit.Tests {
      Program.True(bitmap.GetPixel(bitmap.Width/2,bitmap.Height/2).A>0,"EXE icon was not embedded");
     }
    }});
+   Program.Test("login suggests saved usernames below the field without appending text",()=>{using(var login=new LoginForm()){
+    var names=(ComboBox)login.Controls.Find("usernameBox",true)[0];var http=(CheckBox)login.Controls.Find("httpCheck",true)[0];
+    Program.Equal(AutoCompleteMode.Suggest,names.AutoCompleteMode);Program.True(http.Checked,"HTTP choice should start checked for the LAN server");
+    login.SetRememberedUsers(new[]{new DqtGit.Core.RememberedGiteaUser{ServerUrl="https://git.example.invalid/team/",Username="engineer"},new DqtGit.Core.RememberedGiteaUser{ServerUrl="https://other.example.invalid/",Username="other"}});
+    login.ServerUrl="https://git.example.invalid/team/";names.Text="eng";
+    Program.Equal("eng",names.Text);Program.Equal(1,names.Items.Count);Program.Equal("engineer",names.Items[0].ToString());
+    login.ServerUrl="https://other.example.invalid/";Program.Equal("eng",names.Text);Program.Equal("other",names.Items[0].ToString());
+    login.ServerUrl="invalid";Program.Equal(0,names.Items.Count);
+   }});
+   Program.Test("restored Gitea sign-in displays the same sign-out label as a fresh session",()=>{
+    string root=System.IO.Path.Combine(Environment.CurrentDirectory,"output","ui-session-tests",Guid.NewGuid().ToString("N"));
+    var settings=new DqtGit.Core.SettingsStore(root);settings.Save(new DqtGit.Core.AppSettings());
+    new DqtGit.Core.CredentialStore(root).Save(new DqtGit.Core.SessionCredential{ServerUrl="https://git.example.invalid/",Username="engineer",Secret="synthetic-test-token",IsToken=true});
+    using(var form=new MainForm()){
+     form.InitializeSession(settings);
+     Program.Equal("engineer / Sign out",((Button)form.Controls.Find("accountButton",true)[0]).Text);
+     Program.Equal("engineer",settings.Load().RememberedGiteaUsers[0].Username);
+    }
+   });
    Program.Test("partial patch adjusts later hunk after skipping an earlier insertion",()=>{
     string header="diff --git a/example.txt b/example.txt\n--- a/example.txt\n+++ b/example.txt\n";
     string[] hunks={"@@ -1,0 +2,1 @@\n+added\n","@@ -5,1 +6,1 @@\n-old\n+new\n"};

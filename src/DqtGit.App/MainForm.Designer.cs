@@ -23,6 +23,7 @@ namespace DqtGit.App {
   private System.Windows.Forms.TableLayoutPanel header;
   private System.Windows.Forms.PictureBox brandSymbol;
   private System.Windows.Forms.PictureBox brandWordmark;
+  private System.Windows.Forms.Label brandTagline;
   private System.Windows.Forms.Button accountButton;
   private System.Windows.Forms.FlowLayoutPanel toolbar;
   private System.Windows.Forms.Label branchLabel;
@@ -160,6 +161,7 @@ namespace DqtGit.App {
    this.header=new System.Windows.Forms.TableLayoutPanel();this.header.Name="header";
    this.brandSymbol=new System.Windows.Forms.PictureBox();this.brandSymbol.Name="brandSymbol";
    this.brandWordmark=new System.Windows.Forms.PictureBox();this.brandWordmark.Name="brandWordmark";
+   this.brandTagline=new System.Windows.Forms.Label();this.brandTagline.Name="brandTagline";
    this.accountButton=new System.Windows.Forms.Button();this.accountButton.Name="accountButton";
    this.toolbar=new System.Windows.Forms.FlowLayoutPanel();this.toolbar.Name="toolbar";
    this.branchLabel=new System.Windows.Forms.Label();this.branchLabel.Name="branchLabel";
@@ -298,9 +300,10 @@ namespace DqtGit.App {
    this.header.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent,100F));
    this.header.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Absolute,220F));
    this.header.RowCount=1;this.header.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent,100F));
-   this.header.Controls.Add(this.brandSymbol,0,0);this.header.Controls.Add(this.brandWordmark,1,0);this.header.Controls.Add(this.accountButton,3,0);
+   this.header.Controls.Add(this.brandSymbol,0,0);this.header.Controls.Add(this.brandWordmark,1,0);this.header.Controls.Add(this.brandTagline,2,0);this.header.Controls.Add(this.accountButton,3,0);
    this.brandSymbol.Dock=System.Windows.Forms.DockStyle.Fill;this.brandSymbol.Margin=new System.Windows.Forms.Padding(10,3,0,3);this.brandSymbol.SizeMode=System.Windows.Forms.PictureBoxSizeMode.Zoom;this.brandSymbol.AccessibleName="GITeam symbol";
    this.brandWordmark.Dock=System.Windows.Forms.DockStyle.Fill;this.brandWordmark.Margin=new System.Windows.Forms.Padding(0,4,0,4);this.brandWordmark.SizeMode=System.Windows.Forms.PictureBoxSizeMode.Zoom;this.brandWordmark.AccessibleName="GITeam - Gitea Manager";
+   this.brandTagline.Text="Engineering Git workflows for Windows and Gitea";this.brandTagline.Dock=System.Windows.Forms.DockStyle.Fill;this.brandTagline.Margin=new System.Windows.Forms.Padding(18,0,0,0);this.brandTagline.TextAlign=System.Drawing.ContentAlignment.MiddleLeft;this.brandTagline.Font=new System.Drawing.Font("Segoe UI",11F,System.Drawing.FontStyle.Bold);this.brandTagline.AutoEllipsis=true;this.brandTagline.AccessibleName="Engineering Git workflows for Windows and Gitea";
    this.accountButton.Text="Sign in to Gitea";this.accountButton.Dock=System.Windows.Forms.DockStyle.Fill;this.accountButton.Margin=new System.Windows.Forms.Padding(12,11,16,11);this.accountButton.FlatStyle=System.Windows.Forms.FlatStyle.Flat;this.accountButton.Click+=new System.EventHandler(this.Account_Click);this.themeProvider.SetThemeRole(this.accountButton,"Primary");
    this.toolbar.Dock=System.Windows.Forms.DockStyle.Top;this.toolbar.Height=52;this.toolbar.Padding=new System.Windows.Forms.Padding(12,6,8,6);this.toolbar.WrapContents=true;this.toolbar.AutoScroll=false;this.toolbar.Resize+=new System.EventHandler(this.Toolbar_Resize);
    this.branchLabel.Text="Branch";this.branchLabel.AutoSize=true;this.branchLabel.Padding=new System.Windows.Forms.Padding(0,5,4,0);

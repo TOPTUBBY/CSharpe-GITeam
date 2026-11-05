@@ -325,6 +325,36 @@ namespace DqtGit.Tests {
     box.Select(box.Text.IndexOf("+new",StringComparison.Ordinal),3);
     Program.True(box.SelectionBackColor!=box.BackColor,"History patch has no added-line highlight");
    }});
+   Program.Test("switching theme recolors the open history and split diff without changing selection",()=>{using(var form=new MainForm()){
+    var settings=new DqtGit.Core.AppSettings{Theme="Light"};
+    typeof(MainForm).GetField("settings",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance).SetValue(form,settings);
+    var apply=typeof(MainForm).GetMethod("ApplyThemeAndRefreshPreviews",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance);
+    var setHistory=typeof(MainForm).GetMethod("SetHistoryContent",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance);
+    var setDiff=typeof(MainForm).GetMethod("SetDiff",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance);
+    var history=(RichTextBox)form.Controls.Find("historyBox",true)[0];
+    var old=(RichTextBox)form.Controls.Find("oldDiffBox",true)[0];
+    var added=(RichTextBox)form.Controls.Find("newDiffBox",true)[0];
+    var files=(ListBox)form.Controls.Find("historyFilesList",true)[0];
+    files.Items.Add("Commit details");files.Items.Add("README.md");files.SelectedIndex=1;
+    apply.Invoke(form,null);
+    string patch="@@ -1 +1 @@\n-removed\n+added\n"+string.Concat(Enumerable.Repeat(" context line\n",350));
+    setHistory.Invoke(form,new object[]{patch});
+    setDiff.Invoke(form,new object[]{"@@ -1 +1 @@\n-removed\n+added\n"});
+    history.Select(history.Text.IndexOf("+added",StringComparison.Ordinal),6);var before=history.SelectionBackColor;
+    old.Select(old.Text.IndexOf("removed",StringComparison.Ordinal),7);var oldBefore=old.SelectionBackColor;
+    added.Select(added.Text.IndexOf("added",StringComparison.Ordinal),5);var addedBefore=added.SelectionBackColor;
+    int selection=history.SelectionStart,length=history.SelectionLength;string text=history.Text;
+    history.CreateControl();history.Select(history.TextLength,0);history.ScrollToCaret();history.Select(selection,length);
+    int firstVisible=history.GetCharIndexFromPosition(new Point(4,4));
+    settings.Theme="Dark";apply.Invoke(form,null);
+    Program.Equal(text,history.Text);Program.Equal(1,files.SelectedIndex);
+    Program.Equal(selection,history.SelectionStart);Program.Equal(length,history.SelectionLength);
+    Program.Equal(firstVisible,history.GetCharIndexFromPosition(new Point(4,4)));
+    Program.True(history.SelectionBackColor!=before,"Open History line kept the Light background");
+    old.Select(old.Text.IndexOf("removed",StringComparison.Ordinal),7);
+    added.Select(added.Text.IndexOf("added",StringComparison.Ordinal),5);
+    Program.True(old.SelectionBackColor!=oldBefore&&added.SelectionBackColor!=addedBefore,"Split diff colors were not updated");
+   }});
    Program.Test("secondary controls retain contrast in Delta themes",()=>{using(var form=new Form())using(var button=new Button()){
     form.Controls.Add(button);var theme=new ThemeProvider();
     theme.Apply(form,"Light",null);Program.True(button.BackColor!=form.BackColor&&button.FlatAppearance.BorderSize>0,"Light button blends into surface");

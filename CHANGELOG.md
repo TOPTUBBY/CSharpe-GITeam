@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Recolor the currently open History and Changes diffs immediately when switching Light/Dark/System theme while preserving selected text and scroll position.
 - Suggest remembered Gitea usernames for the selected server beneath the login field without inserting completions; restore the saved-session account label, preselect the HTTP allowance, and add the engineering tagline next to the logo.
 - Bundle 13 offline repository licenses and more `.gitignore` templates; choose Public or Private on Create, review or change visibility on Publish, and default to Private.
 - Load owned and accessible organization repositories when opening the Clone Gitea tab, keep search separate from Refresh, and show clear empty/loading/sign-in states. Replace personal and token-prefix placeholders with generic examples.

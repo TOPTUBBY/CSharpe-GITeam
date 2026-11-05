@@ -7,6 +7,7 @@ using System.Linq;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
+using System.Runtime.InteropServices;
 using System.Windows.Forms;
 using DqtGit.Core;
 using Microsoft.Win32;
@@ -33,12 +34,34 @@ namespace DqtGit.App {
    brandSymbol.Image=BrandAssets.Symbol(dark);
    brandWordmark.Image=BrandAssets.Wordmark(dark);
   }
+  [DllImport("user32.dll")]
+  static extern IntPtr SendMessage(IntPtr handle,int message,IntPtr wparam,ref Point position);
+  sealed class PreviewPosition {
+   readonly RichTextBox box;readonly int start,length;readonly Point scroll;readonly bool hasHandle;
+   internal PreviewPosition(RichTextBox preview){
+    box=preview;start=box.SelectionStart;length=box.SelectionLength;hasHandle=box.IsHandleCreated;
+    Point position=new Point();if(hasHandle)SendMessage(box.Handle,0x04DD,IntPtr.Zero,ref position);scroll=position;
+   }
+   internal void Restore(){
+    box.Select(Math.Min(start,box.TextLength),Math.Min(length,Math.Max(0,box.TextLength-start)));
+    if(hasHandle&&box.IsHandleCreated){Point position=scroll;SendMessage(box.Handle,0x04DE,IntPtr.Zero,ref position);box.Invalidate();}
+   }
+  }
+  void ApplyThemeAndRefreshPreviews(){
+   Theme.Apply(this,settings.Theme,PaletteDirectory);ApplyBranding(settings.Theme);
+   var previews=new[]{diffBox,oldDiffBox,newDiffBox,historyBox};
+   var positions=previews.Select(x=>new PreviewPosition(x)).ToArray();
+   try{
+    if(diffBox.TextLength>0)SetDiff(diffBox.Text);
+    if(historyBox.TextLength>0)SetHistoryContent(historyBox.Text);
+   }finally{foreach(var position in positions)position.Restore();}
+  }
   public void InitializeSession(SettingsStore settingsStore){
    store=settingsStore;settings=store.Load();credentialStore=new CredentialStore(store.Root);
    try{PortableGitInstaller.Recover(store.Root);}catch(Exception ex){Log("Portable Git recovery unavailable: "+ex.Message);}
    try{credential=credentialStore.Load();if(credential!=null){api=new GiteaClient(credential);accountButton.Text=credential.Username+" / Sign out";if(settings.RememberGiteaUser(credential.ServerUrl,credential.Username))store.Save(settings);}}
    catch(Exception ex){Log("Saved sign-in unavailable: "+ex.Message);}
-   Theme.Apply(this,settings.Theme,PaletteDirectory);ApplyBranding(settings.Theme);
+   ApplyThemeAndRefreshPreviews();
    watcherTimer=new System.Windows.Forms.Timer{Interval=3000};watcherTimer.Tick+=Watcher_Tick;watcherTimer.Start();
    refreshAnimationTimer=new System.Windows.Forms.Timer{Interval=90};refreshAnimationTimer.Tick+=(sender,e)=>{refreshAngle=(refreshAngle+25)%360;refreshButton.Invalidate();};
    SystemEvents.UserPreferenceChanged+=PreferenceChanged;sessionReady=true;RenderRepositoryList();
@@ -238,7 +261,7 @@ namespace DqtGit.App {
    if(api!=null)api.Dispose();if(sessionReady)SystemEvents.UserPreferenceChanged-=PreferenceChanged;
    if(oldImage.Image!=null)oldImage.Image.Dispose();if(newImage.Image!=null)newImage.Image.Dispose();
   }
-  void PreferenceChanged(object sender,UserPreferenceChangedEventArgs e){if(sessionReady&&settings.Theme=="System"&&IsHandleCreated&&!IsDisposed)BeginInvoke(new Action(()=>{Theme.Apply(this,settings.Theme,PaletteDirectory);ApplyBranding(settings.Theme);}));}
+  void PreferenceChanged(object sender,UserPreferenceChangedEventArgs e){if(sessionReady&&settings.Theme=="System"&&IsHandleCreated&&!IsDisposed)BeginInvoke(new Action(()=>{if(!IsDisposed)ApplyThemeAndRefreshPreviews();}));}
   internal static bool AutoRefreshDue(long now,long lastChange,long lastRefresh){return now-lastChange>=TimeSpan.FromSeconds(5).Ticks&&now-lastRefresh>=TimeSpan.FromSeconds(15).Ticks;}
   async void Watcher_Tick(object sender,EventArgs e){
    if(!refreshNeeded||busy||refreshing||repository==null||!AutoRefreshDue(DateTime.UtcNow.Ticks,Interlocked.Read(ref lastWatchChangeTicks),Interlocked.Read(ref lastRepositoryRefreshTicks)))return;
@@ -804,7 +827,7 @@ namespace DqtGit.App {
    }
   }
   void Settings_Click(object sender,EventArgs e){
-   using(var dialog=new SettingsForm()){dialog.SetSettings(settings);if(ShowView(dialog)!=DialogResult.OK)return;settings=dialog.Value;store.Save(settings);Theme.Apply(this,settings.Theme,PaletteDirectory);ApplyBranding(settings.Theme);}
+   using(var dialog=new SettingsForm()){dialog.SetSettings(settings);if(ShowView(dialog)!=DialogResult.OK)return;settings=dialog.Value;store.Save(settings);ApplyThemeAndRefreshPreviews();}
   }
   async void Actions_Click(object sender,EventArgs e){
    try{

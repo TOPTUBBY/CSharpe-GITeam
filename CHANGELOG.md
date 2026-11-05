@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Allow private GitHub HTTPS clones with an optional username and personal access token entered in Clone; keep the token in memory for this app session, scope credentials to GitHub, and explain GitHub authentication failures.
 - Give every standalone GITeam dialog the same embedded window icon as the main application, including Add, Create, Clone, Publish, sign-in, settings, update, patch, and Git actions.
 - Guide conflict resolution from Changes: open the file, choose a branch version without staging it automatically, or mark a manually reviewed file resolved; save worktree and index-stage recovery copies first.
 - Add the supplied GITeam light and dark artwork to the application header, switch it with the selected theme, and use the standalone symbol as the embedded Windows program icon.

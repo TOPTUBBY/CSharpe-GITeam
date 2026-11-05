@@ -14,7 +14,7 @@ using Microsoft.Win32;
 namespace DqtGit.App {
  public partial class MainForm:Form,IThemedView {
   public ThemeProvider Theme {get{return themeProvider;}}
-  SettingsStore store;AppSettings settings;CredentialStore credentialStore;SessionCredential credential;GiteaClient api;
+  SettingsStore store;AppSettings settings;CredentialStore credentialStore;SessionCredential credential,githubCredential;GiteaClient api;
    GitRepository repository;CancellationTokenSource operation;bool busy,rendering,sessionReady,refreshing,historyRefreshPending,repositoryHasOrigin;volatile bool refreshNeeded;
   System.Windows.Forms.Timer watcherTimer,refreshAnimationTimer;FileSystemWatcher watcher;int historyLimit=200,diffVersion,historyVersion,refreshAngle,receiptVersion;
   List<CommitInfo> history=new List<CommitInfo>();readonly List<string> log=new List<string>();
@@ -47,6 +47,7 @@ namespace DqtGit.App {
   }}
   void Log(string text){
    text=GitException.Redact(text);if(credential!=null&&!string.IsNullOrEmpty(credential.Secret))text=text.Replace(credential.Secret,"[redacted]");
+   if(githubCredential!=null&&!string.IsNullOrEmpty(githubCredential.Secret))text=text.Replace(githubCredential.Secret,"[redacted]");
    log.Add(DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss")+"  "+text);if(log.Count>300)log.RemoveAt(0);
   }
   void SetStatus(string text){statusLabel.Text=text;Log(text);}
@@ -89,12 +90,16 @@ namespace DqtGit.App {
      return "The full file path is too long. Move the repository closer to the drive root (for example D:\\Git) or shorten nested folder names, then retry. On Windows, enable long paths if your PC permits it.";
     if(message.IndexOf("No such remote 'origin'",StringComparison.OrdinalIgnoreCase)>=0)
      return "Choose File > Publish to Gitea to create a private repository, or use Git actions > Set origin URL for an existing remote, then Push.";
+    if(message.IndexOf("github.com",StringComparison.OrdinalIgnoreCase)>=0&&(message.IndexOf("could not read Username",StringComparison.OrdinalIgnoreCase)>=0||message.IndexOf("Authentication failed",StringComparison.OrdinalIgnoreCase)>=0||message.IndexOf("Repository not found",StringComparison.OrdinalIgnoreCase)>=0))
+     return "Check the GitHub URL and your access to the repository. For a private HTTPS repository, enter your GitHub username and personal access token in Clone; Gitea sign-in does not authenticate to GitHub.";
     if(message.IndexOf("output exceeded the display limit",StringComparison.OrdinalIgnoreCase)>=0)
      return "This diff is too large to display. Select a smaller file in History, or open it in your editor.";
     if(message.IndexOf("no upstream",StringComparison.OrdinalIgnoreCase)>=0||message.IndexOf("no tracking information",StringComparison.OrdinalIgnoreCase)>=0)
      return "This branch has no upstream. Publish or set its upstream branch, then retry.";
     if(message.IndexOf("conflict",StringComparison.OrdinalIgnoreCase)>=0||message.IndexOf("unmerged",StringComparison.OrdinalIgnoreCase)>=0)
      return "Resolve the conflicting files, stage them, then continue the merge or rebase.";
+    if(message.IndexOf("could not read Username",StringComparison.OrdinalIgnoreCase)>=0)
+     return "This remote requires credentials. Sign in to its matching Gitea server, or use GitHub username and personal access token for a private GitHub clone.";
     if(message.IndexOf("authentication",StringComparison.OrdinalIgnoreCase)>=0||message.IndexOf("401",StringComparison.OrdinalIgnoreCase)>=0||message.IndexOf("403",StringComparison.OrdinalIgnoreCase)>=0)
      return "Check your Gitea sign-in and repository permissions, then retry.";
     if(ex is FileNotFoundException)return "Check the Git path in Settings and make sure the portable Git package is complete.";
@@ -704,12 +709,16 @@ namespace DqtGit.App {
   async void CloneRepository_Click(object sender,EventArgs e){using(var dialog=new CloneRepositoryDialog()){
    if(api!=null)dialog.LoadRepositories=()=>api.RepositoriesAsync();
    if(ShowView(dialog)!=DialogResult.OK)return;string path=dialog.TargetPath,url=dialog.RemoteUrl;
+   if(dialog.GitHubToken.Length>0)githubCredential=new SessionCredential{ServerUrl="https://github.com/",Username=dialog.GitHubUsername,Secret=dialog.GitHubToken,IsToken=true};
    if(await Work("Cloning repository",()=>Task.Run(()=>{using(var broker=CreateBroker(url)){var env=broker==null?null:broker.EnvironmentFor(AskPassPath);GitRepository.Clone(url,path,new GitRunner(GitPath),env,operation.Token);}}),false))await OpenRepository(path);
   }}
   string AskPassPath {get{return Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"DqtGit.AskPass.exe");}}
   CredentialBroker CreateBroker(string url){
    Uri uri;
-   if(credential!=null&&Uri.TryCreate(url,UriKind.Absolute,out uri)&&(uri.Scheme=="http"||uri.Scheme=="https"))return new CredentialBroker(credential,url);
+   if(Uri.TryCreate(url,UriKind.Absolute,out uri)&&(uri.Scheme=="http"||uri.Scheme=="https")){
+    if(credential!=null&&CredentialBroker.IsInScope(credential.ServerUrl,url))return new CredentialBroker(credential,url);
+    if(githubCredential!=null&&CloneRepositoryDialog.IsGitHubUrl(url))return new CredentialBroker(githubCredential,url);
+   }
    return null;
   }
   async Task<bool> NetworkOperation(string name,string[] args,string successMessage=null){

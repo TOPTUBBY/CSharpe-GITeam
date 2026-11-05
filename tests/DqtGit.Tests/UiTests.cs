@@ -70,6 +70,28 @@ namespace DqtGit.Tests {
     Program.Equal("Project",CloneRepositoryDialog.RemoteFolderName("git@git.example.invalid:team/Project.git"));
     Program.Throws(()=>CloneRepositoryDialog.RemoteFolderName("https://git.example.invalid/team/../"));
    }});
+   Program.Test("GitHub clone credentials are explicit, masked, and scoped to GitHub HTTPS",()=>{using(var clone=new CloneRepositoryDialog()){
+    var url=(TextBox)clone.Controls.Find("urlBox",true)[0];
+    var user=(TextBox)clone.Controls.Find("githubUserBox",true)[0];
+    var token=(TextBox)clone.Controls.Find("githubTokenBox",true)[0];
+    Program.True(token.UseSystemPasswordChar,"GitHub token must be masked");
+    Program.True(CloneRepositoryDialog.IsGitHubUrl("https://github.com/team/private.git"),"GitHub HTTPS should accept a token");
+    Program.True(!CloneRepositoryDialog.IsGitHubUrl("https://github.com.evil.invalid/team/private.git")&&!CloneRepositoryDialog.IsGitHubUrl("http://github.com/team/private.git"),"Tokens must be restricted to GitHub HTTPS");
+    url.Text="https://github.com/team/private.git";user.Text="engineer";token.Text="sample-secret";
+    Program.Equal("engineer",clone.GitHubUsername);Program.Equal("sample-secret",clone.GitHubToken);
+    url.Text="https://gitea.example.invalid/team/private.git";
+    Program.Equal("",clone.GitHubUsername);Program.Equal("",clone.GitHubToken);
+    Program.Equal("",token.Text);
+   }});
+   Program.Test("Gitea sign-in cannot supply credentials to GitHub remote",()=>{using(var form=new MainForm()){
+    var flags=System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance;
+    typeof(MainForm).GetField("credential",flags).SetValue(form,new DqtGit.Core.SessionCredential{ServerUrl="https://gitea.example.invalid/",Username="engineer",Secret="gitea-only-secret",IsToken=true});
+    var broker=typeof(MainForm).GetMethod("CreateBroker",flags).Invoke(form,new object[]{"https://github.com/team/private.git"});
+    Program.True(broker==null,"A Gitea credential was offered to GitHub");
+    var guide=typeof(MainForm).GetMethod("ErrorGuidance",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Static);
+    var advice=(string)guide.Invoke(null,new object[]{new Exception("fatal: could not read Username for 'https://github.com/team/private.git': terminal prompts disabled")});
+    Program.True(advice.Contains("GitHub")&&advice.Contains("personal access token"),"GitHub clone failure needs a specific recovery step");
+   }});
    Program.Test("tracking counts show pull and push directions without reversing Git output",()=>{
     var state=DqtGit.Core.RepositoryTracking.Parse("2\t7");
     Program.Equal(2,state.Ahead);Program.Equal(7,state.Behind);

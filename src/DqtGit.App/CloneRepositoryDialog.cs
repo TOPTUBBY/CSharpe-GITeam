@@ -11,7 +11,15 @@ namespace DqtGit.App {
   public Func<Task<GiteaRepository[]>> LoadRepositories {get;set;}
   public string RemoteUrl {get{return urlBox.Text.Trim();}}
   public string TargetPath {get{return Path.Combine(pathBox.Text.Trim(),RemoteFolderName(RemoteUrl));}}
-  public CloneRepositoryDialog(){InitializeComponent();Icon=BrandAssets.AppIcon;}
+  public string GitHubUsername {get{return IsGitHubUrl(RemoteUrl)?githubUserBox.Text.Trim():"";}}
+  public string GitHubToken {get{return IsGitHubUrl(RemoteUrl)?githubTokenBox.Text.Trim():"";}}
+  public static bool IsGitHubUrl(string url){Uri uri;return Uri.TryCreate(url,UriKind.Absolute,out uri)&&uri.Scheme==Uri.UriSchemeHttps&&string.Equals(uri.Host,"github.com",StringComparison.OrdinalIgnoreCase);}
+  public CloneRepositoryDialog(){InitializeComponent();Icon=BrandAssets.AppIcon;UpdateGitHubFields();}
+  void UpdateGitHubFields(){
+   bool visible=IsGitHubUrl(RemoteUrl);
+   githubLabel.Visible=visible;githubUserBox.Visible=visible;githubTokenBox.Visible=visible;githubHint.Visible=visible;
+   if(!visible){githubUserBox.Clear();githubTokenBox.Clear();}
+  }
   public static string RemoteFolderName(string url){
    GitRepository.ValidateRemote(url);Uri uri;
    string value=Uri.TryCreate(url,UriKind.Absolute,out uri)&&(uri.Scheme=="http"||uri.Scheme=="https")?uri.AbsolutePath:url;
@@ -27,7 +35,7 @@ namespace DqtGit.App {
   }
   void Filter_Changed(object sender,EventArgs e){string filter=filterBox.Text.Trim();remoteList.BeginUpdate();try{remoteList.Items.Clear();foreach(var r in repositories.Where(x=>(x.full_name??"").IndexOf(filter,StringComparison.OrdinalIgnoreCase)>=0))remoteList.Items.Add(r);}finally{remoteList.EndUpdate();}}
   void Remote_Changed(object sender,EventArgs e){var selected=remoteList.SelectedItem as GiteaRepository;if(selected!=null)urlBox.Text=selected.clone_url;}
-  void Url_Changed(object sender,EventArgs e){try{targetLabel.Text="Will create: "+TargetPath;}catch{targetLabel.Text="Enter a remote URL and local parent folder.";}}
-  void Ok_Click(object sender,EventArgs e){try{string path=TargetPath;if(!Directory.Exists(pathBox.Text.Trim()))throw new DirectoryNotFoundException("Choose an existing local parent folder.");if(Directory.Exists(path)||File.Exists(path))throw new IOException("Destination already exists: "+path);DialogResult=DialogResult.OK;Close();}catch(Exception ex){MessageBox.Show(this,ex.Message,"Clone",MessageBoxButtons.OK,MessageBoxIcon.Warning);}}
+  void Url_Changed(object sender,EventArgs e){UpdateGitHubFields();try{targetLabel.Text="Will create: "+TargetPath;}catch{targetLabel.Text="Enter a remote URL and local parent folder.";}}
+  void Ok_Click(object sender,EventArgs e){try{string path=TargetPath;if(!Directory.Exists(pathBox.Text.Trim()))throw new DirectoryNotFoundException("Choose an existing local parent folder.");if(Directory.Exists(path)||File.Exists(path))throw new IOException("Destination already exists: "+path);if(IsGitHubUrl(RemoteUrl)&&((GitHubUsername.Length==0)!=(GitHubToken.Length==0)))throw new InvalidOperationException("Enter both GitHub username and personal access token, or leave both blank for a public repository.");DialogResult=DialogResult.OK;Close();}catch(Exception ex){MessageBox.Show(this,ex.Message,"Clone",MessageBoxButtons.OK,MessageBoxIcon.Warning);}}
  }
 }

@@ -115,6 +115,10 @@ namespace DqtGit.App {
     string message=ex.Message??"";
     if(ex is PathTooLongException||message.IndexOf("filename or extension is too long",StringComparison.OrdinalIgnoreCase)>=0||message.IndexOf("filename too long",StringComparison.OrdinalIgnoreCase)>=0)
      return "The full file path is too long. Move the repository closer to the drive root (for example D:\\Git) or shorten nested folder names, then retry. On Windows, enable long paths if your PC permits it.";
+    if(message.IndexOf("Could not resolve host",StringComparison.OrdinalIgnoreCase)>=0||message.IndexOf("Could not resolve proxy",StringComparison.OrdinalIgnoreCase)>=0||message.IndexOf("Name or service not known",StringComparison.OrdinalIgnoreCase)>=0)
+     return "The remote host could not be reached by name. Check the network connection and remote URL, then reconnect and retry Fetch origin. Your local files and commits are unchanged.";
+    if(message.IndexOf("Failed to connect",StringComparison.OrdinalIgnoreCase)>=0||message.IndexOf("Connection timed out",StringComparison.OrdinalIgnoreCase)>=0||message.IndexOf("Network is unreachable",StringComparison.OrdinalIgnoreCase)>=0)
+     return "The remote server is unreachable. Check the network connection and server availability, then retry. Your local files and commits are unchanged.";
     if(message.IndexOf("No such remote 'origin'",StringComparison.OrdinalIgnoreCase)>=0)
      return "Choose File > Publish to Gitea to create a private repository, or use Git actions > Set origin URL for an existing remote, then Push.";
     if(message.IndexOf("github.com",StringComparison.OrdinalIgnoreCase)>=0&&(message.IndexOf("could not read Username",StringComparison.OrdinalIgnoreCase)>=0||message.IndexOf("Authentication failed",StringComparison.OrdinalIgnoreCase)>=0||message.IndexOf("Repository not found",StringComparison.OrdinalIgnoreCase)>=0))

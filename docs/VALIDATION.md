@@ -25,8 +25,11 @@ Final counts and reviewer fixes are appended after the last full test run; inter
 
 ## Pending target-machine evidence
 
+- User-reported IT PC/LAN checks (2026-11-05): commit, pull and push against a real Gitea server, including personal and organization repositories, worked. Keep the exact client/server versions and dedicated test-repo steps for final acceptance.
+- User-reported network interruption: disabling networking during Fetch origin produced `Could not resolve host: github.com` for a GitHub remote and `Failed to connect to 10.216.159.44:8008 ... Could not connect to server` for a real Gitea LAN remote. Both display a failure; the current build uses generic retry guidance. Verify the new network-specific message in the next build and retry after reconnecting on a dedicated Gitea test repository.
+- Token expiration and insufficient repository/organization permissions have not yet been tested on the IT PC.
 - Win10/11 x64 package run under actual IT policies, including Git helpers and LFS.
-- Gitea version, user/OTP/SSO/token scopes, private clone/fetch/push, protected branches, PR refs/releases and permissions.
+- Gitea version, user/OTP/SSO/token scopes, private clone/fetch, protected branches, PR refs/releases and permissions; obtain reproducible test-repo records for user-reported successful Gitea operations.
 - Visual Studio Designer: open, drag, change properties/theme overrides, save, close/reopen, build and run on the user's IDE.
 - DPI 100/125/150/200, keyboard navigation, high contrast and image/diff visual readability.
 - Signed feed delivery and complete update interruption/recovery testing before enabling automatic replacement.

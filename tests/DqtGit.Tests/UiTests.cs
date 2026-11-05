@@ -179,6 +179,16 @@ namespace DqtGit.Tests {
     var advice=(string)guide.Invoke(null,new object[]{new Exception("fatal: could not read Username for 'https://github.com/team/private.git': terminal prompts disabled")});
     Program.True(advice.Contains("GitHub")&&advice.Contains("personal access token"),"GitHub clone failure needs a specific recovery step");
    }});
+   Program.Test("network loss during fetch gives network guidance instead of authentication guidance",()=>{
+    var guide=typeof(MainForm).GetMethod("ErrorGuidance",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Static);
+    string dns=(string)guide.Invoke(null,new object[]{new Exception("fatal: unable to access 'https://github.com/example/repo.git/': Could not resolve host: github.com")});
+    Program.True(dns.Contains("network connection")&&dns.Contains("remote URL")&&dns.Contains("local files"),"Offline DNS failure must explain how to retry safely");
+    Program.True(!dns.Contains("token")&&!dns.Contains("authentication"),"DNS failure must not be labeled a login problem");
+    string timeout=(string)guide.Invoke(null,new object[]{new Exception("Failed to connect to git.example.invalid: Connection timed out")});
+    Program.True(timeout.Contains("server is unreachable")&&timeout.Contains("retry"),"Connection timeout needs network recovery advice");
+    string lan=(string)guide.Invoke(null,new object[]{new Exception("fatal: unable to access 'http://10.216.159.44:8008/team/project.git/': Failed to connect to 10.216.159.44:8008 after 3 ms: Could not connect to server")});
+    Program.True(lan.Contains("network connection")&&lan.Contains("server availability"),"LAN Gitea outage needs network guidance");
+   });
    Program.Test("tracking counts show pull and push directions without reversing Git output",()=>{
     var state=DqtGit.Core.RepositoryTracking.Parse("2\t7");
     Program.Equal(2,state.Ahead);Program.Equal(7,state.Behind);

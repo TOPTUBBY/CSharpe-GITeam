@@ -11,8 +11,8 @@ This inventory records the current implementation honestly. The approved design 
 | History | Search/load more up to 2,000, details, two-commit comparison | Squash/reorder, co-authors, richer history management |
 | Branch/merge | Create/switch/rename/delete, merge/rebase and continue/abort actions | Guided conflict resolution and stronger operation UX |
 | Stash/tags | Save/apply/pop/drop/list, create/delete/list/push tags | Dedicated stash inspection and staged-state restore UX; remote tag deletion |
-| Synchronize | Fetch/prune, ff-only pull, push/publish branch, ahead/behind | Actual LAN/IT-policy transport tests |
-| Gitea | Account/password/token/OTP API flow; DPAPI optional remembered token; list/create/checkout PR; draft release/list/open | Live server compatibility, PR checks/preview/review, release asset upload/publish, native revoke/capability handling |
+| Synchronize | Fetch/prune, ff-only pull, push/publish branch, ahead/behind; user reports successful Pull/Push and observed a failure during interrupted Fetch on Gitea LAN from IT PC | Verify recovery/retry after reconnecting, rejected pushes, and transport under all target IT policies |
+| Gitea | Account/password/token/OTP API flow; DPAPI optional remembered token; list/create/checkout PR; draft release/list/open; user reports successful personal and organization repository workflows on Gitea LAN | Expired-token and insufficient-permission handling, PR checks/preview/review, release asset upload/publish, native revoke/capability handling |
 | LFS/submodules | Explicit local LFS initialization/status; submodule update action | Tracking configuration, object failure diagnostics, complete submodule UX |
 | Engineering | Ignore profile preview, baseline metadata | Metadata editor/release-baseline workflows/preflight expansion |
 | Appearance | Delta palette, Light/Dark/System, designer-owned forms, per-control theme opt-out | Actual VS Designer save/reopen round-trip; DPI/high-contrast/keyboard visual acceptance |

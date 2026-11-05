@@ -37,6 +37,16 @@ namespace DqtGit.Tests {
      Program.Throws(()=>client.CreateOrganizationRepositoryAsync("other/org","demo",true).GetAwaiter().GetResult());
     }
    });
+   Program.Test("publish sends the selected Public visibility to Gitea",()=>{
+    var handler=new FixtureHandler{Reply=req=>{
+     Program.True(req.Method==HttpMethod.Post&&req.RequestUri.AbsolutePath.EndsWith("/user/repos"),"Unexpected publish request");
+     string body=req.Content.ReadAsStringAsync().GetAwaiter().GetResult();
+     Program.True(body.Contains("\"private\":false"),"Public selection was not sent to Gitea");
+     return new HttpResponseMessage(HttpStatusCode.Created){Content=new StringContent("{\"full_name\":\"engineer/demo\",\"clone_url\":\"https://git.example.invalid/engineer/demo.git\"}")};
+    }};
+    using(var client=new GiteaClient(new SessionCredential{ServerUrl="https://git.example.invalid",Username="engineer",Secret="fixture-token",IsToken=true},handler))
+     Program.Equal("engineer/demo",client.CreateRepositoryAsync("demo",false).GetAwaiter().GetResult().full_name);
+   });
    Program.Test("clone lists owned and accessible organization repositories without duplicates",()=>{
     var requests=new System.Collections.Generic.List<string>();
     var handler=new FixtureHandler{Reply=req=>{

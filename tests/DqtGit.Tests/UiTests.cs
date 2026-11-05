@@ -59,17 +59,37 @@ namespace DqtGit.Tests {
     dialog.Configure("engineer","my-project",new DqtGit.Core.GiteaOrganization[0]);
     Program.True(!dialog.Controls.Find("organizationRadio",true)[0].Enabled,"Cannot create in an unavailable organization");
     Program.Equal("my-project",dialog.RepositoryName);
+    Program.True(dialog.IsPrivate,"Publish should default to Private");
+    dialog.Configure("engineer","my-project",new DqtGit.Core.GiteaOrganization[0],"Public");
+    Program.True(!dialog.IsPrivate,"Create visibility should carry into Publish");
+    Program.True(dialog.Controls.Find("publishButton",true)[0].Text.Contains("public"),"Publish action must reflect visibility");
    }});
    Program.Test("theme respects designer color override and never moves controls",()=>{using(var form=new Form())using(var themed=new Panel())using(var manual=new Button()){form.Controls.Add(themed);form.Controls.Add(manual);manual.BackColor=Color.Magenta;manual.ForeColor=Color.Yellow;manual.Location=new Point(31,47);manual.Size=new Size(123,41);var provider=new ThemeProvider();provider.SetUseThemeColors(manual,false);provider.Apply(form,"Dark",null);Program.Equal(Color.Magenta,manual.BackColor);Program.Equal(Color.Yellow,manual.ForeColor);Program.Equal(new Point(31,47),manual.Location);Program.Equal(new Size(123,41),manual.Size);Program.True(themed.BackColor.GetBrightness()<0.3,"Dark theme not applied");provider.Apply(form,"Light",null);Program.True(themed.BackColor.GetBrightness()>0.8,"Light theme not applied");Program.Equal(Color.Magenta,manual.BackColor);}});
    Program.Test("main form design-time constructor needs no Git or network",()=>{using(var form=new MainForm()){Program.True(form.Controls.Count>0,"Designer did not create a usable form");}});
    Program.Test("add dialog contains only existing repository path",()=>{using(var form=new RepositoryDialog()){Program.True(form.Controls.Find("pathBox",true).Length==1&&form.Controls.Find("modeBox",true).Length==0&&form.Controls.Find("urlBox",true).Length==0,"Add dialog still mixes unrelated operations");}});
    Program.Test("create and clone dialogs keep task-specific fields",()=>{using(var create=new CreateRepositoryDialog())using(var clone=new CloneRepositoryDialog()){
     Program.True(create.Controls.Find("nameBox",true).Length==1&&create.Controls.Find("readmeCheck",true).Length==1&&create.Controls.Find("ignoreBox",true).Length==1&&create.Controls.Find("licenseBox",true).Length==1&&create.Controls.Find("urlBox",true).Length==0,"Create dialog fields are incorrect");
+    var visibility=(ComboBox)create.Controls.Find("visibilityBox",true)[0];
+    Program.Equal("Private",create.Options.Visibility);visibility.SelectedItem="Public";Program.Equal("Public",create.Options.Visibility);
+    Program.Equal(DqtGit.Core.RepositoryTemplates.Licenses.Length,((ComboBox)create.Controls.Find("licenseBox",true)[0]).Items.Count);
+    Program.Equal(DqtGit.Core.RepositoryTemplates.Ignores.Length,((ComboBox)create.Controls.Find("ignoreBox",true)[0]).Items.Count);
     Program.True(clone.Controls.Find("urlBox",true).Length==1&&clone.Controls.Find("pathBox",true).Length==1&&clone.Controls.Find("nameBox",true).Length==0,"Clone dialog fields are incorrect");
     Program.Equal("Project",CloneRepositoryDialog.RemoteFolderName("https://git.example.invalid/team/Project.git"));
     Program.Equal("Project",CloneRepositoryDialog.RemoteFolderName("git@git.example.invalid:team/Project.git"));
     Program.Throws(()=>CloneRepositoryDialog.RemoteFolderName("https://git.example.invalid/team/../"));
    }});
+   Program.Test("offline license and ignore templates are complete and have safe selections",()=>{
+    foreach(string name in DqtGit.Core.RepositoryTemplates.Licenses.Skip(1)){
+     var body=DqtGit.Core.RepositoryTemplates.LicenseText(name,2026,"Synthetic Tester");
+     Program.True(body.Length>500&&!body.StartsWith("---"),"License text missing: "+name);
+     Program.True(!body.Contains("[fullname]")&&!body.Contains("[year]"),"Copyright placeholder remains in "+name);
+    }
+    foreach(string name in DqtGit.Core.RepositoryTemplates.Ignores.Skip(1))Program.True(!string.IsNullOrWhiteSpace(DqtGit.Core.RepositoryTemplates.IgnoreText(name)),"Ignore template missing: "+name);
+    Program.True(DqtGit.Core.RepositoryTemplates.IgnoreText("C# / .NET").Contains("obj/"),".NET outputs must be ignored");
+    Program.True(DqtGit.Core.RepositoryTemplates.IgnoreText("Python").Contains("__pycache__/"),"Python caches must be ignored");
+    Program.Throws(()=>DqtGit.Core.RepositoryTemplates.LicenseText("Unknown",2026,"Synthetic Tester"));
+    Program.Throws(()=>DqtGit.Core.RepositoryTemplates.IgnoreText("Unknown"));
+   });
    Program.Test("GitHub clone credentials are explicit, masked, and scoped to GitHub HTTPS",()=>{using(var clone=new CloneRepositoryDialog()){
     var url=(TextBox)clone.Controls.Find("urlBox",true)[0];
     var user=(TextBox)clone.Controls.Find("githubUserBox",true)[0];

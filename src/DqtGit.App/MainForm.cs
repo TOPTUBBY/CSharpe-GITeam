@@ -773,19 +773,22 @@ namespace DqtGit.App {
     GiteaOrganization[] organizations;bool organizationsUnavailable=false;
     try{organizations=await api.CreatableOrganizationsAsync();}
     catch(Exception ex){Log("Could not verify organization permissions: "+ex.Message);organizations=new GiteaOrganization[0];organizationsUnavailable=true;}
-    string name,owner;
+    string name,owner;bool isPrivate;
+    var visibilityResult=repository.TryExecute(new[]{"config","--local","--get","giteam.publishVisibility"},null,null);
+    string preferredVisibility=visibilityResult.ExitCode==0&&visibilityResult.Output.Trim()=="Public"?"Public":"Private";
     using(var dialog=new PublishRepositoryDialog()){
-     dialog.Configure(credential.Username,Path.GetFileName(repository.DirectoryPath),organizations);
+     dialog.Configure(credential.Username,Path.GetFileName(repository.DirectoryPath),organizations,preferredVisibility);
      if(organizationsUnavailable)dialog.SetOrganizationError();
      Theme.Apply(dialog,settings.Theme,PaletteDirectory);
      if(dialog.ShowDialog(this)!=DialogResult.OK)return;
-     name=dialog.RepositoryName;owner=dialog.Organization;
+     name=dialog.RepositoryName;owner=dialog.Organization;isPrivate=dialog.IsPrivate;
     }
-    if(!Confirm("Create a private Gitea repository at "+(owner??credential.Username)+"/"+name+" and set this repository's origin to it?"))return;
+    string visibility=isPrivate?"private":"PUBLIC";
+    if(!Confirm("Create a "+visibility+" Gitea repository at "+(owner??credential.Username)+"/"+name+" and set this repository's origin to it?"+(isPrivate?"":"\n\nPublic repositories can be viewed by anyone who can access this Gitea server.")))return;
      var repo=repository;GiteaRepository created=null;
-     if(await Work("Creating remote repository",async()=>{await Task.Run(()=>repo.ValidatePublishReady());created=owner==null?await api.CreateRepositoryAsync(name,true):await api.CreateOrganizationRepositoryAsync(owner,name,true);GitRepository.ValidateRemote(created.clone_url);await Task.Run(()=>repo.Execute("remote","add","origin",created.clone_url));},true)&&repo==repository){
+     if(await Work("Creating remote repository",async()=>{await Task.Run(()=>repo.ValidatePublishReady());created=owner==null?await api.CreateRepositoryAsync(name,isPrivate):await api.CreateOrganizationRepositoryAsync(owner,name,isPrivate);GitRepository.ValidateRemote(created.clone_url);await Task.Run(()=>repo.Execute("remote","add","origin",created.clone_url));},true)&&repo==repository){
       repositoryHasOrigin=true;pushButton.Text="Push";pushButton.Width=100;
-      SetReceipt("Published","Private Gitea repository created: "+created.full_name+"  |  Push your branch next.","Gitea repository: "+created.html_url+"\r\nOrigin: "+created.clone_url+"\r\nNext: Push your current branch.",null);
+      SetReceipt("Published",(isPrivate?"Private":"Public")+" Gitea repository created: "+created.full_name+"  |  Push your branch next.","Gitea repository: "+created.html_url+"\r\nVisibility: "+(isPrivate?"Private":"Public")+"\r\nOrigin: "+created.clone_url+"\r\nNext: Push your current branch.",null);
      }
    }catch(Exception ex){Error(ex);}
   }

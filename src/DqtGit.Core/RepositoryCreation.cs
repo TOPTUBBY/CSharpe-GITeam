@@ -4,7 +4,7 @@ using System.Text;
 using System.Threading;
 namespace DqtGit.Core {
  public sealed class RepositoryCreationOptions {
-  public string Name,ParentPath,Description,IgnoreTemplate,License;
+  public string Name,ParentPath,Description,IgnoreTemplate,License,Visibility;
   public bool InitializeReadme;
  }
  public static class RepositoryCreation {
@@ -18,14 +18,17 @@ namespace DqtGit.Core {
    if(string.IsNullOrWhiteSpace(option.ParentPath)||!Directory.Exists(option.ParentPath))throw new DirectoryNotFoundException("Choose an existing local parent folder.");
    string parent=Path.GetFullPath(option.ParentPath),target=Path.Combine(parent,name);
    if(Directory.Exists(target)||File.Exists(target))throw new IOException("A folder or file with that repository name already exists.");
-   string ignore=string.IsNullOrWhiteSpace(option.IgnoreTemplate)||option.IgnoreTemplate=="None"?null:EngineeringProfiles.Preview(option.IgnoreTemplate);
+   string ignore=RepositoryTemplates.IgnoreText(option.IgnoreTemplate);
    string license=null;
-   if(option.License=="MIT"){
+   if(RepositoryTemplates.NeedsCopyrightHolder(option.License)){
     var config=new GitRunner(gitPath).Run(parent,new[]{"config","--get","user.name"},null,CancellationToken.None);
-    if(config.ExitCode!=0||string.IsNullOrWhiteSpace(config.Output))throw new InvalidOperationException("Set Git user.name before selecting the MIT license.");
-    license=MitLicense(DateTime.Now.Year,config.Output.Trim());
-   }else if(!string.IsNullOrWhiteSpace(option.License)&&option.License!="None")throw new ArgumentException("Unknown license.");
+    if(config.ExitCode!=0||string.IsNullOrWhiteSpace(config.Output))throw new InvalidOperationException("Set Git user.name before selecting a license that needs a copyright holder.");
+    license=RepositoryTemplates.LicenseText(option.License,DateTime.Now.Year,config.Output.Trim());
+   }else license=RepositoryTemplates.LicenseText(option.License,DateTime.Now.Year,null);
+   string visibility=string.IsNullOrWhiteSpace(option.Visibility)?"Private":option.Visibility;
+   if(visibility!="Private"&&visibility!="Public")throw new ArgumentException("Choose Public or Private visibility.");
    var repo=GitRepository.Create(target,gitPath);
+   repo.Execute("config","--local","giteam.publishVisibility",visibility);
    var utf8=new UTF8Encoding(false);
    if(!string.IsNullOrWhiteSpace(option.Description))File.WriteAllText(Path.Combine(target,".git","description"),option.Description.Trim()+"\n",utf8);
    if(option.InitializeReadme)File.WriteAllText(Path.Combine(target,"README.md"),"# "+name+"\n"+(string.IsNullOrWhiteSpace(option.Description)?"":"\n"+option.Description.Trim()+"\n"),utf8);
@@ -33,9 +36,5 @@ namespace DqtGit.Core {
    if(license!=null)File.WriteAllText(Path.Combine(target,"LICENSE"),license,utf8);
    return repo;
   }
-  static string MitLicense(int year,string holder){return "MIT License\n\nCopyright (c) "+year+" "+holder+"\n\n"+
-   "Permission is hereby granted, free of charge, to any person obtaining a copy\nof this software and associated documentation files (the \"Software\"), to deal\nin the Software without restriction, including without limitation the rights\nto use, copy, modify, merge, publish, distribute, sublicense, and/or sell\ncopies of the Software, and to permit persons to whom the Software is\nfurnished to do so, subject to the following conditions:\n\n"+
-   "The above copyright notice and this permission notice shall be included in all\ncopies or substantial portions of the Software.\n\n"+
-   "THE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\nIMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,\nFITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE\nAUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER\nLIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,\nOUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE\nSOFTWARE.\n";}
  }
 }

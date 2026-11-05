@@ -101,10 +101,11 @@ namespace DqtGit.Tests {
    }});
    Program.Test("new repository creates only requested templates",()=>{
     string parent=Path.Combine(Environment.CurrentDirectory,"output","new-repo",Guid.NewGuid().ToString("N"));Directory.CreateDirectory(parent);
-    var options=new RepositoryCreationOptions{Name="Example",ParentPath=parent,Description="Test project",InitializeReadme=true,IgnoreTemplate="C# / .NET",License="None"};
+    var options=new RepositoryCreationOptions{Name="Example",ParentPath=parent,Description="Test project",InitializeReadme=true,IgnoreTemplate="C# / .NET",License="None",Visibility="Public"};
     Program.Throws(()=>RepositoryCreation.Create(new RepositoryCreationOptions{Name="../escape",ParentPath=parent},null));
     var repo=RepositoryCreation.Create(options,Environment.GetEnvironmentVariable("DQT_TEST_GIT_EXE"));
     Program.True(repo.Execute("rev-parse","--is-inside-work-tree").Trim()=="true","New folder is not a Git repository");
+    Program.Equal("Public",repo.Execute("config","--local","--get","giteam.publishVisibility").Trim());
     Program.True(File.ReadAllText(Path.Combine(repo.DirectoryPath,"README.md")).Contains("Test project"),"Description missing from README");
     Program.True(File.ReadAllText(Path.Combine(repo.DirectoryPath,".gitignore")).Contains("obj/"),"Selected ignore template missing");
     Program.True(!File.Exists(Path.Combine(repo.DirectoryPath,"LICENSE")),"Unexpected license file");

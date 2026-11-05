@@ -6,7 +6,7 @@ namespace DqtGit.App {
  public partial class CreateRepositoryDialog:Form,IThemedView {
   public ThemeProvider Theme {get{return themeProvider;}}
   public RepositoryCreationOptions Options {get{return new RepositoryCreationOptions{Name=nameBox.Text.Trim(),ParentPath=pathBox.Text.Trim(),Description=descriptionBox.Text.Trim(),InitializeReadme=readmeCheck.Checked,IgnoreTemplate=Convert.ToString(ignoreBox.SelectedItem),License=Convert.ToString(licenseBox.SelectedItem)};}}
-  public CreateRepositoryDialog(){InitializeComponent();ignoreBox.SelectedIndex=0;licenseBox.SelectedIndex=0;}
+  public CreateRepositoryDialog(){InitializeComponent();Icon=BrandAssets.AppIcon;ignoreBox.SelectedIndex=0;licenseBox.SelectedIndex=0;}
   void Browse_Click(object sender,EventArgs e){using(var folder=new FolderBrowserDialog{Description="Choose the parent folder for the new repository",ShowNewFolderButton=true})if(folder.ShowDialog(this)==DialogResult.OK)pathBox.Text=folder.SelectedPath;}
   void Ok_Click(object sender,EventArgs e){var x=Options;try{
    if(x.Name.Length==0||x.Name=="."||x.Name==".."||x.Name.EndsWith(".")||x.Name.EndsWith(" ")||x.Name.IndexOfAny(Path.GetInvalidFileNameChars())>=0||x.Name.IndexOfAny(new[]{'/', '\\', ':'})>=0)throw new ArgumentException("Enter a valid repository name.");

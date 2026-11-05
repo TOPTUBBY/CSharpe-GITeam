@@ -49,7 +49,12 @@ namespace DqtGit.Tests {
     Program.True(form.Controls.Find("hideWhitespaceCheck",true).Length==1&&form.Controls.Find("moreContextCheck",true).Length==1,"Diff display options missing");
    }});
    Program.Test("preview cannot start automatic replacement before crash recovery is accepted",()=>{using(var form=new UpdateForm()){form.SetUpdate(new DqtGit.Core.UpdateManifest{Version="1.1.0",PackageUrl="https://updates.example.invalid/app.zip",Size=1});Program.True(!form.Controls.Find("updateButton",true)[0].Enabled,"Unsafe preview installer remains enabled");}});
-   Program.Test("all owned forms construct without server or configuration",()=>{foreach(Type type in new[]{typeof(MainForm),typeof(InputDialog),typeof(LoginForm),typeof(SettingsForm),typeof(RepositoryDialog),typeof(CreateRepositoryDialog),typeof(CloneRepositoryDialog),typeof(PublishRepositoryDialog),typeof(ActionDialog),typeof(UpdateForm),typeof(PatchForm)})using(var form=(Form)Activator.CreateInstance(type)){Program.True(form.Controls.Count>0,"Empty designer surface: "+type.Name);}});
+   Program.Test("all owned forms construct without server or configuration and share the GITeam icon",()=>{using(var main=new MainForm()){
+    foreach(Type type in new[]{typeof(MainForm),typeof(InputDialog),typeof(LoginForm),typeof(SettingsForm),typeof(RepositoryDialog),typeof(CreateRepositoryDialog),typeof(CloneRepositoryDialog),typeof(PublishRepositoryDialog),typeof(ActionDialog),typeof(UpdateForm),typeof(PatchForm)})using(var form=(Form)Activator.CreateInstance(type)){
+     Program.True(form.Controls.Count>0,"Empty designer surface: "+type.Name);
+     Program.Equal(main.Icon.Handle,form.Icon.Handle);
+    }
+   }});
    Program.Test("publish owner selection keeps unauthorized organizations unavailable",()=>{using(var dialog=new PublishRepositoryDialog()){
     dialog.Configure("engineer","my-project",new DqtGit.Core.GiteaOrganization[0]);
     Program.True(!dialog.Controls.Find("organizationRadio",true)[0].Enabled,"Cannot create in an unavailable organization");

@@ -11,7 +11,7 @@ namespace DqtGit.App {
   public Func<Task<GiteaRepository[]>> LoadRepositories {get;set;}
   public string RemoteUrl {get{return urlBox.Text.Trim();}}
   public string TargetPath {get{return Path.Combine(pathBox.Text.Trim(),RemoteFolderName(RemoteUrl));}}
-  public CloneRepositoryDialog(){InitializeComponent();}
+  public CloneRepositoryDialog(){InitializeComponent();Icon=BrandAssets.AppIcon;}
   public static string RemoteFolderName(string url){
    GitRepository.ValidateRemote(url);Uri uri;
    string value=Uri.TryCreate(url,UriKind.Absolute,out uri)&&(uri.Scheme=="http"||uri.Scheme=="https")?uri.AbsolutePath:url;

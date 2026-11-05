@@ -5,7 +5,7 @@ using DqtGit.Core;
 namespace DqtGit.App {
  public partial class PublishRepositoryDialog:Form,IThemedView {
   public ThemeProvider Theme {get{return themeProvider;}}
-  public PublishRepositoryDialog(){InitializeComponent();}
+  public PublishRepositoryDialog(){InitializeComponent();Icon=BrandAssets.AppIcon;}
   public string RepositoryName {get{return nameBox.Text.Trim();}}
   public string Organization {get{return organizationRadio.Checked?(organizationBox.SelectedItem as GiteaOrganization).Login:null;}}
   public void Configure(string account,string defaultName,GiteaOrganization[] organizations){

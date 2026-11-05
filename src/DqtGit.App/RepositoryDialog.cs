@@ -5,7 +5,7 @@ namespace DqtGit.App {
  public partial class RepositoryDialog:Form,IThemedView {
   public ThemeProvider Theme {get{return themeProvider;}}
   public string TargetPath {get{return pathBox.Text.Trim();}}
-  public RepositoryDialog(){InitializeComponent();}
+  public RepositoryDialog(){InitializeComponent();Icon=BrandAssets.AppIcon;}
   void Browse_Click(object sender,EventArgs e){using(var folder=new FolderBrowserDialog{Description="Select an existing Git repository",ShowNewFolderButton=false})if(folder.ShowDialog(this)==DialogResult.OK)pathBox.Text=folder.SelectedPath;}
   void Ok_Click(object sender,EventArgs e){if(!Directory.Exists(TargetPath)){MessageBox.Show(this,"Choose an existing repository folder.","Add repository",MessageBoxButtons.OK,MessageBoxIcon.Warning);return;}DialogResult=DialogResult.OK;Close();}
  }

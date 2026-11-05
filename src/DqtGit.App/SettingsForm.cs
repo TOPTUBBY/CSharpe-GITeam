@@ -7,7 +7,7 @@ namespace DqtGit.App {
  public partial class SettingsForm:Form,IThemedView {
   public ThemeProvider Theme {get{return themeProvider;}}
   public AppSettings Value {get;private set;}
-  public SettingsForm(){InitializeComponent();themeBox.SelectedIndex=0;}
+  public SettingsForm(){InitializeComponent();Icon=BrandAssets.AppIcon;themeBox.SelectedIndex=0;}
   public void SetSettings(AppSettings settings){
    Value=new JavaScriptSerializer().Deserialize<AppSettings>(new JavaScriptSerializer().Serialize(settings));
    themeBox.SelectedItem=Value.Theme;serverBox.Text=Value.ServerUrl;gitBox.Text=Value.GitPath;gitFeedBox.Text=Value.GitUpdateFeed;editorBox.Text=Value.EditorPath;feedBox.Text=Value.UpdateFeed;keyBox.Text=Value.UpdatePublicKey;

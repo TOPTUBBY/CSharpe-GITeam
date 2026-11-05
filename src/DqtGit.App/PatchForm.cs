@@ -8,7 +8,7 @@ namespace DqtGit.App {
  public partial class PatchForm:Form,IThemedView {
   public ThemeProvider Theme {get{return themeProvider;}}
   string header="";string[] hunks=new string[0];bool[][] selectedLines=new bool[0][];int[] visibleLines=new int[0];bool configuring;
-  public PatchForm(){InitializeComponent();}
+  public PatchForm(){InitializeComponent();Icon=BrandAssets.AppIcon;}
   public string SelectedPatch {get{return patchBox.Text;}}
   public void SetPatch(string patch){
    configuring=true;hunkList.Items.Clear();

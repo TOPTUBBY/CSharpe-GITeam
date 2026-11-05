@@ -8,7 +8,7 @@ namespace DqtGit.App {
   public GiteaUser User {get;private set;}
   public bool Remember {get{return rememberCheck.Checked;}}
   public string ServerUrl {get{return serverBox.Text;}set{serverBox.Text=value;}}
-  public LoginForm(){InitializeComponent();}
+  public LoginForm(){InitializeComponent();Icon=BrandAssets.AppIcon;}
   async void SignIn_Click(object sender,EventArgs e){
    try{
     var server=GiteaClient.ValidateServer(serverBox.Text);

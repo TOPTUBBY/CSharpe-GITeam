@@ -34,15 +34,8 @@ namespace DqtGit.App {
     if(usernameBox.Text.Contains(":"))throw new InvalidOperationException("Username must not contain ':'.");
     signInButton.Enabled=false;loginStatus.Text="Signing in...";
     var credential=new SessionCredential{ServerUrl=server.AbsoluteUri,Username=usernameBox.Text.Trim(),Secret=secretBox.Text,IsToken=tokenCheck.Checked};
-    using(var client=new GiteaClient(credential)){
-     client.Otp=otpBox.Text.Trim();var user=await client.GetUserAsync();credential.Username=user.login;
-     if(rememberCheck.Checked&&!credential.IsToken){
-      var token=await client.CreateDeviceTokenAsync();
-      if(token==null||string.IsNullOrWhiteSpace(token.sha1))throw new InvalidOperationException("Server did not return a device token. Sign in without Remember, or use an existing access token.");
-      credential.Secret=token.sha1;credential.IsToken=true;
-     }
-     Credential=credential;User=user;
-    }
+    var signedIn=await GiteaClient.SignInAsync(credential,rememberCheck.Checked,otpBox.Text.Trim(),c=>new GiteaClient(c));
+    Credential=signedIn.Credential;User=signedIn.User;
     secretBox.Clear();otpBox.Clear();DialogResult=DialogResult.OK;Close();
    }catch(Exception ex){loginStatus.Text=ex.Message;}
    finally{signInButton.Enabled=true;}

@@ -13,6 +13,69 @@ namespace DqtGit.Tests {
  internal static class AccountTests {
   static string Root(){return Path.Combine(Environment.CurrentDirectory,"output","account-tests",Guid.NewGuid().ToString("N"));}
   public static void Run(){
+   Program.Test("sign-in without Remember keeps Basic auth and password only in memory",()=>{
+    int calls=0;
+    var credential=new SessionCredential{ServerUrl="https://git.example.invalid",Username="engineer",Secret="fixture-password"};
+    var result=GiteaClient.SignInAsync(credential,false,"",c=>new GiteaClient(c,new FixtureHandler{Reply=req=>{
+     calls++;Program.Equal("Basic",req.Headers.Authorization.Scheme);
+     Program.True(req.RequestUri.AbsolutePath.EndsWith("/api/v1/user"),"Unexpected token creation without Remember");
+     return new HttpResponseMessage(HttpStatusCode.OK){Content=new StringContent("{\"login\":\"engineer\"}")};
+    }})).GetAwaiter().GetResult();
+    Program.Equal(1,calls);Program.True(!result.Credential.IsToken,"Password sign-in must remain a session credential");
+    Program.Equal("fixture-password",result.Credential.Secret);
+   });
+   Program.Test("Remember issues scoped device token and uses it for organization publish",()=>{
+    int calls=0;
+    var credential=new SessionCredential{ServerUrl="https://git.example.invalid",Username="engineer",Secret="fixture-password"};
+    Func<SessionCredential,GiteaClient> factory=c=>new GiteaClient(c,new FixtureHandler{Reply=req=>{
+     calls++;string path=req.RequestUri.AbsolutePath;
+     if(path.EndsWith("/api/v1/user")){Program.Equal("Basic",req.Headers.Authorization.Scheme);return new HttpResponseMessage(HttpStatusCode.OK){Content=new StringContent("{\"login\":\"engineer\"}")};}
+     if(path.EndsWith("/api/v1/users/engineer/tokens")){
+      Program.Equal(HttpMethod.Post,req.Method);Program.Equal("Basic",req.Headers.Authorization.Scheme);
+      string payload=req.Content.ReadAsStringAsync().GetAwaiter().GetResult();
+      foreach(string scope in new[]{"read:user","write:organization","write:repository","write:issue"})Program.True(payload.Contains("\""+scope+"\""),"Missing token scope "+scope);
+      Program.True(!payload.Contains("\"all\"")&&!payload.Contains("fixture-password"),"Overbroad scope or password in token payload");
+      return new HttpResponseMessage(HttpStatusCode.Created){Content=new StringContent("{\"sha1\":\"issued-fixture-token\"}")};
+     }
+     throw new Exception("Unexpected sign-in operation: "+path);
+    }});
+    var signed=GiteaClient.SignInAsync(credential,true,"",factory).GetAwaiter().GetResult();
+    Program.Equal(2,calls);Program.True(signed.Credential.IsToken,"Remember must switch to the issued token");Program.Equal("issued-fixture-token",signed.Credential.Secret);
+    using(var client=new GiteaClient(signed.Credential,new FixtureHandler{Reply=req=>{
+     Program.Equal("token",req.Headers.Authorization.Scheme);Program.Equal("issued-fixture-token",req.Headers.Authorization.Parameter);
+     Program.Equal(HttpMethod.Post,req.Method);Program.True(req.RequestUri.AbsolutePath.EndsWith("/orgs/DQT-EVSBG_Porsche-IPB/repos"),"Wrong organization endpoint");
+     string payload=req.Content.ReadAsStringAsync().GetAwaiter().GetResult();Program.True(payload.Contains("\"name\":\"CANoe_IPB-22kW-HTOE-C1\"")&&payload.Contains("\"auto_init\":false"),"Wrong publish payload");
+     return new HttpResponseMessage(HttpStatusCode.Created){Content=new StringContent("{\"full_name\":\"DQT-EVSBG_Porsche-IPB/CANoe_IPB-22kW-HTOE-C1\"}")};
+    }}))Program.True(client.CreateOrganizationRepositoryAsync("DQT-EVSBG_Porsche-IPB","CANoe_IPB-22kW-HTOE-C1",true).GetAwaiter().GetResult().full_name.Contains("DQT-EVSBG"),"Organization publish failed");
+   });
+   Program.Test("personal access token sign-in does not issue a new token even with Remember",()=>{
+    var credential=new SessionCredential{ServerUrl="https://git.example.invalid",Username="engineer",Secret="fixture-pat",IsToken=true};
+    int calls=0;var signed=GiteaClient.SignInAsync(credential,true,"",c=>new GiteaClient(c,new FixtureHandler{Reply=req=>{
+     calls++;Program.Equal("token",req.Headers.Authorization.Scheme);Program.True(req.RequestUri.AbsolutePath.EndsWith("/api/v1/user"),"PAT must not mint a new token");
+     return new HttpResponseMessage(HttpStatusCode.OK){Content=new StringContent("{\"login\":\"engineer\"}")};
+    }})).GetAwaiter().GetResult();Program.Equal(1,calls);Program.Equal("fixture-pat",signed.Credential.Secret);
+   });
+   Program.Test("organization 403 explains old token scopes without leaking Gitea secrets",()=>{
+    foreach(var code in new[]{HttpStatusCode.Unauthorized,HttpStatusCode.Forbidden,HttpStatusCode.Conflict,(HttpStatusCode)422}){
+     using(var client=new GiteaClient(new SessionCredential{ServerUrl="https://git.example.invalid",Username="engineer",Secret="fixture-secret",IsToken=true},new FixtureHandler{Reply=req=>new HttpResponseMessage(code){Content=new StringContent("{\"message\":\"token does not have required scope; fixture-secret\"}")}})){
+      try{client.CreateOrganizationRepositoryAsync("lab","new-repo",true).GetAwaiter().GetResult();throw new Exception("Expected HTTP rejection");}
+      catch(InvalidOperationException ex){
+       Program.True(ex.Message.Contains("HTTP "+(int)code)&&ex.Message.Contains("POST /api/v1/orgs/lab/repos"),"Missing status or API operation");
+       Program.True(!ex.ToString().Contains("fixture-secret"),"Gitea error leaked credential");
+       if(code==HttpStatusCode.Forbidden)Program.True(ex.Message.Contains("sign out and sign in again")&&ex.Message.Contains("may lack"),"403 must explain token refresh without assuming scope cause");
+       if(code==HttpStatusCode.Unauthorized)Program.True(ex.Message.Contains("Sign-in failed"),"401 must identify authentication");
+      }
+     }
+    }
+   });
+   Program.Test("Gitea safe structured error message is shown but arbitrary response bodies stay private",()=>{
+    foreach(string body in new[]{"{\"message\":\"Must be an organization owner\"}","<html>Authorization: token leaked-token</html>"}){
+     using(var client=new GiteaClient(new SessionCredential{ServerUrl="https://git.example.invalid",Secret="fixture-secret",IsToken=true},new FixtureHandler{Reply=req=>new HttpResponseMessage(HttpStatusCode.Forbidden){Content=new StringContent(body)}})){
+      try{client.CreateOrganizationRepositoryAsync("lab","demo",true).GetAwaiter().GetResult();throw new Exception("Expected rejection");}
+      catch(InvalidOperationException ex){Program.True(!ex.ToString().Contains("leaked-token"),"Raw response leaked in error");if(body.StartsWith("{"))Program.True(ex.Message.Contains("Must be an organization owner"),"Safe API explanation is missing");}
+     }
+    }
+   });
    Program.Test("publish duplicate and invalid name errors give an actionable next step",()=>{
     foreach(var status in new[]{HttpStatusCode.Conflict,(HttpStatusCode)422}){
      using(var client=new GiteaClient(new SessionCredential{ServerUrl="https://git.example.invalid",Username="engineer",Secret="fixture-secret",IsToken=true},new FixtureHandler{Reply=req=>new HttpResponseMessage(status){Content=new StringContent("fixture-secret")}})){

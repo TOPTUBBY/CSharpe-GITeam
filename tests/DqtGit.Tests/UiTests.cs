@@ -208,6 +208,26 @@ namespace DqtGit.Tests {
     var button=form.Controls.Find("repositoryAddButton",true)[0] as Button;
     Program.True(button!=null&&button.ContextMenuStrip!=null&&button.ContextMenuStrip.Items.Count==3,"Repository menu is missing actions");
    }});
+   Program.Test("repository selector expands and toolbar wraps without resizing the window",()=>{using(var form=new MainForm()){
+    var picker=(ComboBox)form.Controls.Find("repositoryPicker",true)[0];
+    var toolbar=(FlowLayoutPanel)form.Controls.Find("toolbar",true)[0];
+    var add=(Button)form.Controls.Find("repositoryAddButton",true)[0];
+    int originalWidth=form.Width;
+    toolbar.Width=1280;
+    typeof(MainForm).GetMethod("Toolbar_Resize",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance).Invoke(form,new object[]{toolbar,EventArgs.Empty});
+    Program.True(picker.Width>=320,"Repository selector is still truncated at normal size");
+    var choiceType=typeof(MainForm).GetNestedType("RepositoryChoice",System.Reflection.BindingFlags.NonPublic);
+    var choice=Activator.CreateInstance(choiceType);choiceType.GetField("Path").SetValue(choice,@"C:\Projects\A-long-automotive-CANoe-IPB-22kW-HTOE-C1-repository-name");
+    picker.Items.Add(choice);
+    typeof(MainForm).GetMethod("UpdateRepositoryDropDownWidth",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance).Invoke(form,null);
+    Program.True(picker.DropDownWidth>picker.Width,"Long repository names must expand the dropdown");
+    toolbar.Width=740;
+    typeof(MainForm).GetMethod("Toolbar_Resize",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance).Invoke(form,new object[]{toolbar,EventArgs.Empty});
+    toolbar.PerformLayout();
+    Program.True(picker.Width>=140&&picker.DropDownWidth>=picker.Width,"Picker clipped on a narrow window");
+    Program.True(add.Top!=picker.Top||picker.Right+picker.Margin.Right<=add.Left-add.Margin.Left,"Picker overlaps Add");
+    Program.Equal(originalWidth,form.Width);
+   }});
    Program.Test("desktop layout separates repository controls, preview and operation progress",()=>{using(var form=new MainForm()){
     var picker=form.Controls.Find("repositoryPicker",true)[0] as ComboBox;
     var sidebar=form.Controls.Find("sidebarTabs",true)[0] as TabControl;

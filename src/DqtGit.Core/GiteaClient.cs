@@ -1,6 +1,7 @@
 using System;
 using System.Linq;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Net;
 using System.Net.Http;
 using System.Net.Http.Headers;
@@ -15,6 +16,7 @@ namespace DqtGit.Core {
  public sealed class GiteaPullRequest {public int number;public string title;public string html_url;public string state;public override string ToString(){return "#"+number+"  "+title+"  ["+state+"]";}}
  public sealed class GiteaRelease {public long id;public string tag_name;public string name;public string html_url;public override string ToString(){return tag_name+"  "+name;}}
  public sealed class GiteaToken {public long id;public string name;public string sha1;}
+ public sealed class GiteaSignIn {public SessionCredential Credential;public GiteaUser User;}
  public sealed class GiteaClient:IDisposable {
   readonly HttpClient client;readonly SessionCredential credential;readonly Uri root;readonly JavaScriptSerializer json=new JavaScriptSerializer();
   public string Otp {get;set;}
@@ -23,6 +25,18 @@ namespace DqtGit.Core {
    this.credential=credential;root=ValidateServer(credential.ServerUrl);
    client=new HttpClient(handler??new HttpClientHandler{AllowAutoRedirect=false}){Timeout=TimeSpan.FromSeconds(30)};
    client.DefaultRequestHeaders.UserAgent.ParseAdd("GITeam/1.0.0-dev.1");
+  }
+  public static async Task<GiteaSignIn> SignInAsync(SessionCredential candidate,bool remember,string otp,Func<SessionCredential,GiteaClient> makeClient){
+   using(var api=makeClient(candidate)){
+    api.Otp=otp;var user=await api.GetUserAsync().ConfigureAwait(false);
+    candidate.Username=user.login;
+    if(remember&&!candidate.IsToken){
+     var issued=await api.CreateDeviceTokenAsync().ConfigureAwait(false);
+     if(issued==null||string.IsNullOrWhiteSpace(issued.sha1))throw new InvalidOperationException("Server did not return a device token. Sign in without Remember, or use an existing access token.");
+     candidate.Secret=issued.sha1;candidate.IsToken=true;
+    }
+    return new GiteaSignIn{Credential=candidate,User=user};
+   }
   }
   public static Uri ValidateServer(string value){
    Uri uri;if(!Uri.TryCreate((value??"").Trim().TrimEnd('/')+"/",UriKind.Absolute,out uri)||(uri.Scheme!="https"&&uri.Scheme!="http")||uri.UserInfo!=""||uri.Query!=""||uri.Fragment!="")throw new ArgumentException("Enter an HTTP/HTTPS server URL without credentials or a query string.");
@@ -36,15 +50,38 @@ namespace DqtGit.Core {
     if(!string.IsNullOrWhiteSpace(Otp))request.Headers.Add("X-Gitea-OTP",Otp);
     if(payload!=null)request.Content=new StringContent(json.Serialize(payload),Encoding.UTF8,"application/json");
     using(var response=await client.SendAsync(request).ConfigureAwait(false)){
-     if((int)response.StatusCode>=300&&(int)response.StatusCode<400)throw new InvalidOperationException("Gitea redirected this request. Check the server URL; credentials were not forwarded.");
-     if(response.StatusCode==HttpStatusCode.Unauthorized)throw new InvalidOperationException("Gitea sign-in failed (401). Check credentials; enter OTP if required, or use an access token for an SSO-only account.");
-     if(method==HttpMethod.Post&&path.EndsWith("/repos",StringComparison.Ordinal)&&response.StatusCode==HttpStatusCode.Conflict)throw new InvalidOperationException("A repository with this name already exists for this owner. Choose another name, or use Git actions > Set origin URL to connect the existing repository.");
-     if(method==HttpMethod.Post&&path.EndsWith("/repos",StringComparison.Ordinal)&&(int)response.StatusCode==422)throw new InvalidOperationException("Gitea rejected the repository name or settings (422). Check the name and your owner's permission, then retry.");
-     if(!response.IsSuccessStatusCode)throw new InvalidOperationException("Gitea request failed: HTTP "+(int)response.StatusCode+". Check permissions and server feature support.");
+     if(!response.IsSuccessStatusCode)throw await ApiError(response,method,path).ConfigureAwait(false);
      string data=await response.Content.ReadAsStringAsync().ConfigureAwait(false);
      return string.IsNullOrWhiteSpace(data)?default(T):json.Deserialize<T>(data);
     }
    }
+  }
+  async Task<Exception> ApiError(HttpResponseMessage response,HttpMethod method,string path){
+   string operation=method.Method+" /api/v1/"+path;
+   string detail="";
+   // Only use Gitea's structured message field. Never echo an arbitrary HTML/error body.
+   try{
+    string body=response.Content==null?"":await response.Content.ReadAsStringAsync().ConfigureAwait(false);
+    if(body.Length>0&&body.Length<4096){
+     var fields=json.Deserialize<Dictionary<string,object>>(body);
+     object value;
+     if(fields!=null&&fields.TryGetValue("message",out value)&&value is string){
+      string message=(string)value;
+      if(message.Length<=300&&message.IndexOfAny(new[]{'\r','\n','\0'})<0&&
+         !Regex.IsMatch(message,@"authorization|password|secret|sha1|bearer|basic|github_pat_|ghp_|[a-zA-Z0-9_-]{32,}",RegexOptions.IgnoreCase)&&
+         (string.IsNullOrEmpty(credential.Secret)||message.IndexOf(credential.Secret,StringComparison.Ordinal)<0))
+       detail=" Server: "+message;
+     }
+    }
+   }catch(ArgumentException){}catch(InvalidOperationException){}
+   int code=(int)response.StatusCode;
+   string advice=code==401?"Sign-in failed. Check credentials and OTP; sign in again if your token expired.":
+    code==403?"Permission denied. Your access token may lack Organization or Repository permissions. If using a saved sign-in, sign out and sign in again to create a new token; also check your organization's repository creation permission.":
+    code==409&&method==HttpMethod.Post&&path.EndsWith("/repos",StringComparison.Ordinal)?"A repository with this name already exists for this owner. Choose another name, or use Git actions > Set origin URL to connect the existing repository.":
+    code==422&&method==HttpMethod.Post&&path.EndsWith("/repos",StringComparison.Ordinal)?"Gitea rejected the repository name or settings. Check the name and your owner's permission, then retry.":
+    code>=300&&code<400?"Gitea redirected this request. Check the server URL; credentials were not forwarded.":
+    "Check server permissions and feature support.";
+   return new InvalidOperationException("Gitea "+operation+" failed: HTTP "+code+". "+advice+detail);
   }
   public Task<GiteaUser> GetUserAsync(){return Request<GiteaUser>(HttpMethod.Get,"user",null);}
   public async Task<string> VersionAsync(){var value=await Request<Dictionary<string,string>>(HttpMethod.Get,"version",null).ConfigureAwait(false);return value.ContainsKey("version")?value["version"]:"Unknown";}
@@ -88,7 +125,7 @@ namespace DqtGit.Core {
    if(string.IsNullOrWhiteSpace(organization)||organization.Contains("/"))throw new ArgumentException("Select an organization from the available list.");
    return Request<GiteaRepository>(HttpMethod.Post,"orgs/"+Uri.EscapeDataString(organization)+"/repos",new{name=name,@private=isPrivate,auto_init=false});
   }
-  public Task<GiteaToken> CreateDeviceTokenAsync(){return Request<GiteaToken>(HttpMethod.Post,"users/"+Uri.EscapeDataString(credential.Username)+"/tokens",new{name="GITeam-"+Environment.MachineName+"-"+DateTime.UtcNow.ToString("yyyyMMddHHmmss"),scopes=new[]{"read:user","read:organization","write:repository","write:issue"}});}
+  public Task<GiteaToken> CreateDeviceTokenAsync(){return Request<GiteaToken>(HttpMethod.Post,"users/"+Uri.EscapeDataString(credential.Username)+"/tokens",new{name="GITeam-"+Environment.MachineName+"-"+DateTime.UtcNow.ToString("yyyyMMddHHmmss"),scopes=new[]{"read:user","write:organization","write:repository","write:issue"}});}
   public void Dispose(){client.Dispose();}
  }
 }

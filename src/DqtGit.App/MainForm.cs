@@ -294,7 +294,7 @@ namespace DqtGit.App {
     RepositoryTracking tracking;trackedRepositories.TryGetValue(path,out tracking);
     var choice=new RepositoryChoice{Path=path,Tracking=tracking};repositoryList.Items.Add(choice);repositoryPicker.Items.Add(choice);
     if(repository!=null&&string.Equals(path,repository.DirectoryPath,StringComparison.OrdinalIgnoreCase)){repositoryList.SelectedItem=choice;repositoryPicker.SelectedItem=choice;}
-   }rendering=false;
+   }rendering=false;UpdateRepositoryDropDownWidth();
   }
   void RepositorySearch_Changed(object sender,EventArgs e){RenderRepositoryList();}
   void SelectSavedRepository(string path){
@@ -411,8 +411,11 @@ namespace DqtGit.App {
   }
   void Toolbar_Resize(object sender,EventArgs e){
    if(toolbar==null||branchBox==null||repositoryPicker==null)return;
-   branchBox.Width=toolbar.ClientSize.Width<1000?170:220;
-   repositoryPicker.Width=toolbar.ClientSize.Width<1000?185:235;
+   float scale=Math.Max(1F,CurrentAutoScaleDimensions.Width/AutoScaleDimensions.Width);
+   branchBox.Width=(int)Math.Round((toolbar.ClientSize.Width<1000*scale?170:220)*scale);
+   int repositorySpace=toolbar.ClientSize.Width-toolbar.Padding.Horizontal-repositoryAddButton.Width-repositoryAddButton.Margin.Horizontal-repositoryPicker.Margin.Horizontal-3;
+   repositoryPicker.Width=Math.Max((int)(140*scale),Math.Min((int)(320*scale),repositorySpace));
+   UpdateRepositoryDropDownWidth();
    int available=Math.Max(1,toolbar.ClientSize.Width-toolbar.Padding.Horizontal-3),used=0,rows=1;
    foreach(Control control in toolbar.Controls){
     int width=control.Width+control.Margin.Horizontal;
@@ -421,6 +424,18 @@ namespace DqtGit.App {
    }
    int height=toolbar.Padding.Vertical+rows*40;
    if(toolbar.Height!=height)toolbar.Height=height;
+  }
+  void UpdateRepositoryDropDownWidth(){
+   if(repositoryPicker==null)return;
+   int width=repositoryPicker.Width;
+   foreach(RepositoryChoice choice in repositoryPicker.Items){
+    string name=Path.GetFileName(choice.Path)+(Directory.Exists(choice.Path)?"":" (missing)");
+    string badge=choice.Tracking==null?"":choice.Tracking.HasUpstream?
+     (choice.Tracking.Behind>0?"↓"+choice.Tracking.Behind+"  ":"")+(choice.Tracking.Ahead>0?"↑"+choice.Tracking.Ahead:""):"Local";
+    width=Math.Max(width,TextRenderer.MeasureText(name,repositoryPicker.Font).Width+
+     (badge.Length==0?0:TextRenderer.MeasureText(badge,repositoryPicker.Font).Width+12)+32);
+   }
+   repositoryPicker.DropDownWidth=Math.Min(Math.Max(repositoryPicker.Width,width),Math.Max(repositoryPicker.Width,Screen.FromControl(repositoryPicker).WorkingArea.Width-24));
   }
   internal static string CommitActionText(int selected,string branch){
    return selected<=0?"Select files to commit":"Commit "+selected+" "+(selected==1?"file":"files")+" to "+(string.IsNullOrWhiteSpace(branch)?"current branch":branch);

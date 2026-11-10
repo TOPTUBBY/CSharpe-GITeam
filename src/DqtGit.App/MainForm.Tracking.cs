@@ -40,7 +40,7 @@ namespace DqtGit.App {
    }
    e.DrawFocusRectangle();
   }
-  void RepositoryPicker_DropDown(object sender,EventArgs e){ScanSavedRepositories();}
+  void RepositoryPicker_DropDown(object sender,EventArgs e){UpdateRepositoryDropDownWidth();ScanSavedRepositories();}
   void RepositoryAdd_Click(object sender,EventArgs e){repositoryAddMenu.Show(repositoryAddButton,new Point(0,repositoryAddButton.Height));}
   async void ScanSavedRepositories(){
    if(scanningRepositories||settings==null)return;scanningRepositories=true;

@@ -13,11 +13,17 @@ namespace DqtGit.Tests {
     f.Repo.Execute("checkout","-b","incoming");f.Write("a[1].txt","incoming\n");f.Commit("incoming");
     f.Repo.Execute("checkout",original);f.Write("a[1].txt","current\n");f.Commit("current");
     Program.Throws(()=>f.Repo.Execute("merge","incoming"));
+    Program.Equal("merge",f.Repo.OperationInProgress());
+    var preview=f.Repo.PreviewConflict("a[1].txt");
+    Program.Equal("UU",preview.State);Program.True(preview.HasOurs&&preview.HasTheirs,"Both sides should be available");
+    Program.True(preview.Base.Contains("base")&&preview.Ours.Contains("current")&&preview.Theirs.Contains("incoming")&&preview.Working.Contains("<<<<<<<"),"Conflict preview must show the original, both versions, and the current working file");
+    Program.Throws(()=>f.Repo.PreviewConflict("a1.txt"));
     string recovery=System.IO.Path.Combine(f.Path,"..","conflict-recovery-"+Guid.NewGuid().ToString("N"));
     try{
      Program.Throws(()=>f.Repo.ResolveConflict("a1.txt","ours",recovery));
      Program.Throws(()=>f.Repo.ResolveConflict("a[1].txt","invalid",recovery));
      f.Repo.ResolveConflict("a[1].txt","theirs",recovery);
+     Program.Equal("merge",f.Repo.OperationInProgress());
      Program.Equal("incoming",File.ReadAllText(System.IO.Path.Combine(f.Path,"a[1].txt")).Trim());
      Program.Equal("current",File.ReadAllText(System.IO.Path.Combine(recovery,"a[1].txt.stage2")).Trim());
      Program.Equal("incoming",File.ReadAllText(System.IO.Path.Combine(recovery,"a[1].txt.stage3")).Trim());
@@ -27,8 +33,19 @@ namespace DqtGit.Tests {
      Program.Equal("keep",File.ReadAllText(System.IO.Path.Combine(f.Path,"a1.txt")).Trim());
      Program.Throws(()=>f.Repo.ResolveConflict("a[1].txt","ours",recovery));
      f.Repo.Execute("commit","--no-edit");
+     Program.Equal<string>(null,f.Repo.OperationInProgress());
      Program.Equal("incoming",f.Repo.Execute("show","HEAD:a[1].txt").Trim());
     }finally{if(Directory.Exists(recovery))Directory.Delete(recovery,true);}
+   }});
+   Program.Test("delete versus modify conflict disables the missing side",()=>{using(var f=new Fixture()){
+    f.Write("delete.txt","base\n");f.Commit("base");string original=f.Repo.CurrentBranch;
+    f.Repo.Execute("checkout","-b","remove-file");f.Repo.Execute("rm","--","delete.txt");f.Commit("delete");
+    f.Repo.Execute("checkout",original);f.Write("delete.txt","modified\n");f.Commit("modify");
+    Program.Throws(()=>f.Repo.Execute("merge","remove-file"));
+    var preview=f.Repo.PreviewConflict("delete.txt");
+    Program.True(preview.HasOurs&&!preview.HasTheirs,"Deletion must leave stage 3 unavailable");
+    Program.True(preview.Ours.Contains("modified")&&preview.Theirs.Contains("no file"),"Preview must explain the absent side");
+    f.Repo.Execute("merge","--abort");Program.Equal<string>(null,f.Repo.OperationInProgress());
    }});
    Program.Test("line selection commits only chosen edits and preserves the other changes",()=>{using(var f=new Fixture()){
     f.Write("sample.txt","first\nsecond\nthird\nfourth\nfifth\n");f.Commit("base");

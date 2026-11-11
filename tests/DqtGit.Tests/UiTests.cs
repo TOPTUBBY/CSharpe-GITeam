@@ -56,6 +56,20 @@ namespace DqtGit.Tests {
     Program.True(dialog.SelectedPatch.Contains("+FIRST")&&!dialog.SelectedPatch.Contains("+THIRD"),"Unchecked line still appears in selected patch");
     Program.True(dialog.SelectedPatch.Contains(" third"),"Unchecked removal should remain context");
    }});
+   Program.Test("conflict guide shows both stages and requires a deliberate action",()=>{
+    var preview=new DqtGit.Core.ConflictPreview{Path="src/example.txt",State="UU",Ours="current branch",Theirs="incoming branch",Working="<<<<<<< HEAD",HasOurs=true,HasTheirs=true};
+    using(var dialog=new ConflictDialog(preview,"rebase")){
+     Program.True(((TextBox)dialog.Controls.Find("oursBox",true)[0]).Text.Contains("current branch"),"Ours preview is missing");
+     Program.True(((TextBox)dialog.Controls.Find("theirsBox",true)[0]).Text.Contains("incoming branch"),"Theirs preview is missing");
+     Program.True(((Label)dialog.Controls.Find("guideLabel",true)[0]).Text.Contains("upstream"),"Rebase side meanings are missing");
+     Program.Equal<string>(null,dialog.Choice);
+     Program.True(dialog.Controls.Find("stageButton",true)[0].Enabled,"Mark resolved must remain an explicit choice");
+     dialog.Theme.Apply(dialog,"Dark",null);
+     Program.True(dialog.Controls.Find("workingBox",true)[0].BackColor.GetBrightness()<0.3,"Preview should follow dark theme");
+    }
+    preview.HasOurs=false;
+    using(var dialog=new ConflictDialog(preview,"merge"))Program.True(!dialog.Controls.Find("oursButton",true)[0].Enabled,"Missing index stage cannot be selected");
+   });
    Program.Test("commit action counts checked files and toolbar wraps without scrolling",()=>{using(var form=new MainForm()){
     var format=typeof(MainForm).GetMethod("CommitActionText",System.Reflection.BindingFlags.Static|System.Reflection.BindingFlags.NonPublic);
     Program.Equal("Commit 2 files to master",(string)format.Invoke(null,new object[]{2,"master"}));

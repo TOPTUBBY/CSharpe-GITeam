@@ -20,6 +20,11 @@ namespace DqtGit.Core {
   public string RecoveryDirectory {get;set;}
   public List<string> RemainingPaths {get;set;}
  }
+ public sealed class ConflictPreview {
+  public string Path {get;set;} public string State {get;set;}
+  public string Base {get;set;} public string Ours {get;set;} public string Theirs {get;set;} public string Working {get;set;}
+  public bool HasOurs {get;set;} public bool HasTheirs {get;set;}
+ }
  public sealed class GitRepository {
   static readonly ConcurrentDictionary<string,object> Locks=new ConcurrentDictionary<string,object>(StringComparer.OrdinalIgnoreCase);
   public string DirectoryPath {get;private set;} public GitRunner Runner {get;private set;}
@@ -139,6 +144,39 @@ namespace DqtGit.Core {
    return path;
   }
   // Keep the worktree and both index stages before replacing or staging a conflicted file.
+  public ConflictPreview PreviewConflict(string path){
+   lock(Gate){
+    path=ValidatePath(path);
+    var file=Status().FirstOrDefault(x=>string.Equals(x.Path,path,StringComparison.Ordinal));
+    if(file==null||!file.IsConflict)throw new InvalidOperationException("This file no longer has a conflict. Refresh the repository.");
+    string full=Path.GetFullPath(Path.Combine(DirectoryPath,path));
+    string boundary=DirectoryPath.TrimEnd(Path.DirectorySeparatorChar,Path.AltDirectorySeparatorChar);
+    for(string part=full;part!=null&&!string.Equals(part.TrimEnd(Path.DirectorySeparatorChar,Path.AltDirectorySeparatorChar),boundary,StringComparison.OrdinalIgnoreCase);part=Path.GetDirectoryName(part))
+     if((File.Exists(part)||Directory.Exists(part))&&(File.GetAttributes(part)&FileAttributes.ReparsePoint)!=0)
+      throw new InvalidOperationException("Inspect linked files outside the application: "+path);
+    var ours=TryExecute(new[]{"show",":2:"+path},null,null);
+    var theirs=TryExecute(new[]{"show",":3:"+path},null,null);
+    var original=TryExecute(new[]{"show",":1:"+path},null,null);
+    string working="[File absent in working tree]";
+    if(File.Exists(full))working=new FileInfo(full).Length>256*1024?"[File exceeds 256 KiB preview limit. Open in an editor to inspect it.]":ConflictText(File.ReadAllBytes(full));
+    return new ConflictPreview{Path=path,State=file.State,Base=ConflictText(original.ExitCode==0?original.Bytes:null),Ours=ConflictText(ours.ExitCode==0?ours.Bytes:null),Theirs=ConflictText(theirs.ExitCode==0?theirs.Bytes:null),Working=working,HasOurs=ours.ExitCode==0,HasTheirs=theirs.ExitCode==0};
+   }
+  }
+  static string ConflictText(byte[] data){
+   if(data==null)return "[This side has no file]";
+   if(data.Length>256*1024)return "[File exceeds 256 KiB preview limit. Open in an editor to inspect it.]";
+   if(Array.IndexOf(data,(byte)0)>=0)return "[Binary file. Open externally to inspect it.]";
+   try{return new UTF8Encoding(false,true).GetString(data);}
+   catch(DecoderFallbackException){return "[Non-UTF-8 text. Open externally to inspect it.]";}
+  }
+  public string OperationInProgress(){
+   string directory=Execute("rev-parse","--absolute-git-dir").Trim();
+   if(Directory.Exists(Path.Combine(directory,"rebase-merge"))||Directory.Exists(Path.Combine(directory,"rebase-apply")))return "rebase";
+   if(File.Exists(Path.Combine(directory,"MERGE_HEAD")))return "merge";
+   if(File.Exists(Path.Combine(directory,"CHERRY_PICK_HEAD")))return "cherry-pick";
+   if(File.Exists(Path.Combine(directory,"REVERT_HEAD")))return "revert";
+   return null;
+  }
   public string ResolveConflict(string path,string choice,string recoveryDirectory){
    lock(Gate){
     path=ValidatePath(path);

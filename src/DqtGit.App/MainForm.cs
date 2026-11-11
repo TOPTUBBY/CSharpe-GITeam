@@ -22,7 +22,7 @@ namespace DqtGit.App {
   HashSet<string> recentlyDiscarded=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
   readonly Dictionary<Control,bool> operationControls=new Dictionary<Control,bool>();
   long lastWatchChangeTicks,lastRepositoryRefreshTicks;
-  string lastReceiptDetails,lastReceiptKind,lastCommitSha,repositoryWebUrl,historyFullText,historySha,lastPreviewFingerprint;
+  string lastReceiptDetails,lastReceiptKind,lastCommitSha,repositoryWebUrl,historyFullText,historySha,lastPreviewFingerprint,activeGitOperation;
   public string InitialRepository {get;set;}
   public MainForm(){InitializeComponent();Icon=BrandAssets.AppIcon;ApplyBranding("System");
    InputHints.Set(repositorySearch,"e.g., filter by repository name");InputHints.Set(historySearch,"e.g., search commits by message");
@@ -474,10 +474,10 @@ namespace DqtGit.App {
    string previousHeading=changesLabel.Text;changesLabel.Text=previousHeading+"  |  Checking changes...";
    try{
    var snapshot=await Task.Run(()=>{
-    var files=repo.Status();string branch=includeMetadata?repo.CurrentBranch:null;var branches=includeMetadata?repo.Branches():null;var commits=loadHistory?repo.History(historyLimit):null;
+    var files=repo.Status();string gitOperation=repo.OperationInProgress();string branch=includeMetadata?repo.CurrentBranch:null;var branches=includeMetadata?repo.Branches():null;var commits=loadHistory?repo.History(historyLimit):null;
     var tracking=includeMetadata?repo.TryExecute(new[]{"rev-list","--left-right","--count","HEAD...@{upstream}"},null,null):null;
     var remote=includeMetadata?repo.TryExecute(new[]{"remote","get-url","origin"},null,null):null;
-    return new {Files=files,Branch=branch,Branches=branches,History=commits,Tracking=tracking==null?null:tracking.ExitCode==0?tracking.Output.Trim():null,Origin=remote==null?null:remote.ExitCode==0?remote.Output.Trim():null};
+    return new {Files=files,GitOperation=gitOperation,Branch=branch,Branches=branches,History=commits,Tracking=tracking==null?null:tracking.ExitCode==0?tracking.Output.Trim():null,Origin=remote==null?null:remote.ExitCode==0?remote.Output.Trim():null};
    });
    if(repository!=repo||IsDisposed)return;
    string selected=(fileList.SelectedItem as ChangedFile)==null?null:((ChangedFile)fileList.SelectedItem).Path;
@@ -503,7 +503,7 @@ namespace DqtGit.App {
    if(snapshot.History!=null){history=snapshot.History;historyRefreshPending=false;RenderHistory();}
    if(fileList.SelectedIndex<0&&fileList.Items.Count>0)fileList.SelectedIndex=0;
    }finally{rendering=false;}
-   UpdateConflictControls();
+   activeGitOperation=snapshot.GitOperation;UpdateConflictControls();
    if(snapshot.Branch!=null){var tracking=RepositoryTracking.Parse(snapshot.Tracking);UpdateActiveTracking(tracking);statusLabel.Text=repo.DirectoryPath+"  |  "+(snapshot.Branch==""?"detached HEAD":snapshot.Branch)+"  |  "+tracking.Label;}
    if(recentlyDiscarded.Count>0){
     int appeared=snapshot.Files.Count(x=>recentlyDiscarded.Contains(x.Path));recentlyDiscarded.Clear();
@@ -553,8 +553,10 @@ namespace DqtGit.App {
   }
   void UpdateConflictControls(){
    bool conflict=SelectedFile!=null&&SelectedFile.IsConflict;
-   resolveButton.Visible=conflict;
-   resolveButton.Enabled=conflict&&!busy;
+   bool pending=fileList.Items.Cast<ChangedFile>().Any(x=>x.IsConflict);
+   resolveButton.Visible=pending||activeGitOperation!=null;
+   resolveButton.Text=pending?"Resolve...":"Continue...";
+   resolveButton.Enabled=!busy&&(pending||activeGitOperation!=null);
    stageButton.Enabled=!conflict&&!busy;
    partialButton.Enabled=!conflict&&!busy&&!hideWhitespaceCheck.Checked;
   }
@@ -644,18 +646,40 @@ namespace DqtGit.App {
   }
   async void Stage_Click(object sender,EventArgs e){if(repository!=null&&SelectedFile!=null){string path=SelectedFile.Path;await Work("Staging file",()=>Task.Run(()=>repository.Execute("add","-A","--",path)),true);}}
   async void Unstage_Click(object sender,EventArgs e){if(repository!=null&&SelectedFile!=null){string path=SelectedFile.Path;await Work("Unstaging file",()=>Task.Run(()=>repository.HasHead?repository.Execute("reset","HEAD","--",path):repository.Execute("rm","--cached","--",path)),true);}}
-  void Resolve_Click(object sender,EventArgs e){
-   if(repository==null||SelectedFile==null||!SelectedFile.IsConflict||busy)return;
-   var menu=new ContextMenuStrip();
-   foreach(var item in new[]{
-    new[]{"Open in editor and merge manually","open"},
-    new[]{"Use Git ours (stage 2)","ours"},
-    new[]{"Use Git theirs (stage 3)","theirs"},
-    new[]{"Mark resolved after review","stage"}}){
-    var option=new ToolStripMenuItem(item[0]){Tag=item[1]};option.Click+=ResolveChoice_Click;menu.Items.Add(option);
-   }
-   menu.Closed+=(source,args)=>BeginInvoke((Action)(()=>menu.Dispose()));
-   menu.Show(resolveButton,new Point(0,resolveButton.Height));
+  async void Resolve_Click(object sender,EventArgs e){
+   if(repository==null||busy)return;
+   try{
+    var file=SelectedFile!=null&&SelectedFile.IsConflict?SelectedFile:fileList.Items.Cast<ChangedFile>().FirstOrDefault(x=>x.IsConflict);
+    if(file==null){
+     string kind=repository.OperationInProgress();if(kind==null){await RefreshRepository(false,true,false);return;}
+     var menu=new ContextMenuStrip();
+     foreach(var item in new[]{new[]{"Continue "+kind,"continue"},new[]{"Abort "+kind,"abort"}}){var option=new ToolStripMenuItem(item[0]){Tag=item[1]};option.Click+=ConflictOperation_Click;menu.Items.Add(option);}
+     menu.Closed+=(source,args)=>BeginInvoke((Action)(()=>menu.Dispose()));menu.Show(resolveButton,new Point(0,resolveButton.Height));return;
+    }
+    var repo=repository;ConflictPreview preview=await Task.Run(()=>repo.PreviewConflict(file.Path));
+    if(repo!=repository||busy)return;
+    if(SelectedFile!=file)fileList.SelectedItem=file;
+    using(var dialog=new ConflictDialog(preview,activeGitOperation)){
+     if(ShowView(dialog)!=DialogResult.OK)return;
+     if(repo!=repository||SelectedFile==null||SelectedFile.Path!=preview.Path)return;
+     // The existing operation keeps recovery copies and requires explicit confirmation.
+     ResolveChoice_Click(new ToolStripMenuItem(){Tag=dialog.Choice},EventArgs.Empty);
+    }
+   }catch(Exception ex){Error(ex);}
+  }
+  async void ConflictOperation_Click(object sender,EventArgs e){
+   try{
+    if(repository==null||busy)return;
+    var repo=repository;string kind=repo.OperationInProgress();if(kind==null)return;
+    string choice=Convert.ToString(((ToolStripItem)sender).Tag);
+    if(choice=="continue"&&repo.Status().Any(x=>x.IsConflict))throw new InvalidOperationException("Resolve and stage all conflicting files before continuing.");
+    if(!Confirm((choice=="abort"?"Abort ":"Continue ")+kind+"?\n\nReview the repository state after this action."))return;
+    await Work((choice=="abort"?"Aborting ":"Continuing ")+kind,()=>Task.Run(()=>{
+     if(choice=="abort")repo.Execute(kind,"--abort");
+     else if(kind=="merge")repo.Execute("-c","core.editor=true","commit","--no-edit");
+     else repo.Execute("-c","core.editor=true",kind,"--continue");
+    }),true,true);
+   }catch(Exception ex){Error(ex);}
   }
   async void ResolveChoice_Click(object sender,EventArgs e){
    try{

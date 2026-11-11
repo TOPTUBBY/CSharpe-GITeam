@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Guide merge/rebase/cherry-pick conflict resolution with side-by-side previews of both index versions and the working file; keep recovery copies and explicit staging, then provide Continue/Abort actions when all conflicts are resolved.
 - Fix Gitea v1.27.3 organization Publish for newly remembered sign-ins by requesting `write:organization` with repository write scope; show API operation, status, safe Gitea error detail and recovery steps for old tokens. Expand the repository selector and its dropdown without resizing the window.
 - Explain offline DNS/connection failures during Fetch as network problems with a safe retry step instead of generic guidance.
 - Recolor the currently open History and Changes diffs immediately when switching Light/Dark/System theme while preserving selected text and scroll position.

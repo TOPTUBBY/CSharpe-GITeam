@@ -200,7 +200,7 @@ namespace DqtGit.App {
     addButton,newButton,cloneButton,locateButton,removeButton,selectAllButton,selectNoneButton,
     openFileButton,partialButton,stageButton,unstageButton,commitButton,discardButton,resolveButton,emptyEditorButton,emptyExplorerButton,emptyGiteaButton,
     moreHistoryButton,compareButton,historyActionButton,loadPullsButton,createPullButton,
-    checkoutPullButton,openPullButton,loadReleasesButton,createReleaseButton,openReleaseButton,accountButton};
+    checkoutPullButton,openPullButton,pullDetailsButton,reviewPullButton,loadReleasesButton,createReleaseButton,openReleaseButton,releaseAssetsButton,publishReleaseButton,accountButton};
    foreach(Control control in controls){
     if(!enabled){operationControls[control]=control.Enabled;control.Enabled=false;}
     else{bool wasEnabled;if(operationControls.TryGetValue(control,out wasEnabled))control.Enabled=wasEnabled;}
@@ -460,6 +460,12 @@ namespace DqtGit.App {
    int required=historyButtons.Padding.Horizontal+historyButtons.Controls.Cast<Control>().Sum(button=>button.Width+button.Margin.Horizontal);
    int height=historyButtons.ClientSize.Width<required?88:48;
    if(historyButtons.Height!=height)historyButtons.Height=height;
+  }
+  void WorkflowToolbar_Resize(object sender,EventArgs e){
+   var bar=sender as FlowLayoutPanel;if(bar==null||bar.ClientSize.Width<100)return;
+   int available=bar.ClientSize.Width-bar.Padding.Horizontal,used=0,rows=1;
+   foreach(Control control in bar.Controls){int width=control.Width+control.Margin.Horizontal;if(used>0&&used+width>available){rows++;used=0;}used+=width;}
+   int height=rows*42+6;if(bar.Height!=height)bar.Height=height;
   }
   void RefreshButton_Paint(object sender,PaintEventArgs e){
    e.Graphics.SmoothingMode=System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
@@ -886,6 +892,17 @@ namespace DqtGit.App {
       repository.Runner.AllowExecutableExtensions=trust;store.Save(settings);SetStatus(trust?"Repository extensions explicitly trusted.":"Repository hooks and local filters disabled.");return;
      }
      if(action=="Push tags"){await NetworkOperation("Pushing tags",new[]{"push","origin","--tags"});return;}
+     if(action=="Delete remote tag"){
+      var tag=GitRepository.ValidateTagName(target);repository.Execute("check-ref-format","refs/tags/"+tag);
+      if(!Confirm("Delete remote tag '"+tag+"' from origin? This changes the remote and cannot be undone by this action."))return;
+      await NetworkOperation("Deleting remote tag "+tag,new[]{"push","origin","--delete","refs/tags/"+tag});return;
+     }
+     if(action=="Track LFS pattern"){
+      if(!Confirm("Track '"+target+"' with Git LFS in this repository? Review and commit .gitattributes afterward."))return;
+      var repo=repository;string output=null;
+      if(await Work("Tracking LFS pattern",()=>Task.Run(()=>{output=repo.TrackLfs(target);}),true))using(var details=new WorkflowDetailsDialog("LFS tracking",output))ShowView(details);
+      return;
+     }
      if(action=="Open shell"){Process.Start(new ProcessStartInfo("cmd.exe"){WorkingDirectory=repository.DirectoryPath,UseShellExecute=true});return;}
      if(action=="Engineering profile"){string profile=Prompt("Engineering profile","Enter one profile exactly:\n"+string.Join("\n",EngineeringProfiles.Names),"CANoe / vTESTstudio");if(profile==null)return;string preview=EngineeringProfiles.Preview(profile.Trim());if(Confirm("Create engineering metadata and .gitignore?\n\n"+preview))await Work("Applying engineering profile",()=>Task.Run(()=>EngineeringProfiles.Apply(repository.DirectoryPath,profile.Trim())),true);return;}
      if(action=="Edit ignore rules"){
@@ -920,9 +937,11 @@ namespace DqtGit.App {
      if(repository.Status().Count>0)throw new InvalidOperationException("Commit or stash changes before amending.");
      return repository.Execute("commit","--amend","--only","-m",extra);
     case "Save stash":return repository.Execute("stash","push","--include-untracked","-m",string.IsNullOrWhiteSpace(extra)?"DQT work in progress":extra);
-    case "Apply stash":return repository.Execute("stash","apply",string.IsNullOrWhiteSpace(target)?"stash@{0}":target);
-    case "Pop stash":return repository.Execute("stash","pop",string.IsNullOrWhiteSpace(target)?"stash@{0}":target);
-    case "Drop stash":return repository.Execute("stash","drop",string.IsNullOrWhiteSpace(target)?"stash@{0}":target);
+    case "Apply stash":return repository.Execute("stash","apply",repository.ValidStash(target));
+    case "Apply stash with staged state":return repository.ApplyStashWithIndex(target);
+    case "Show stash details":return repository.StashPreview(target);
+    case "Pop stash":return repository.Execute("stash","pop",repository.ValidStash(target));
+    case "Drop stash":return repository.Execute("stash","drop",repository.ValidStash(target));
     case "Create tag":return repository.Execute("tag","-a",target,"-m",string.IsNullOrWhiteSpace(extra)?target:extra);
     case "Delete local tag":return repository.Execute("tag","-d","--",target);
      case "Set origin URL":GitRepository.ValidateRemote(target);return repository.TryExecute(new[]{"remote","get-url","origin"},null,null).ExitCode==0?repository.Execute("remote","set-url","origin",target):repository.Execute("remote","add","origin",target);
@@ -933,6 +952,7 @@ namespace DqtGit.App {
     case "File history":return repository.Execute("log","--follow","--stat","--",repository.ValidatePath(target));
     case "Check out commit":if(repository.Status().Count>0)throw new InvalidOperationException("Commit or stash first.");return repository.Execute("checkout","--detach",repository.Execute("rev-parse","--verify","--end-of-options",target+"^{commit}").Trim());
     case "Show LFS status":return repository.Execute("lfs","status");
+    case "Show LFS tracked patterns":return repository.Execute("lfs","track");
     case "Initialize LFS for this repository":return repository.Execute("lfs","install","--local");
     case "Update submodules":return repository.Network("submodule","update","--init","--recursive");
     default:throw new InvalidOperationException("Action is unavailable.");
@@ -951,11 +971,74 @@ namespace DqtGit.App {
    }catch(Exception ex){Error(ex);}
   }
   void OpenPull_Click(object sender,EventArgs e){var pr=pullList.SelectedItem as GiteaPullRequest;if(pr!=null)OpenWeb(pr.html_url);}
+  async void PullDetails_Click(object sender,EventArgs e){
+   try{
+    RequireAccount();var selected=pullList.SelectedItem as GiteaPullRequest;if(selected==null)throw new InvalidOperationException("Select a pull request first.");
+    string repoName=remoteNameBox.Text.Trim();GiteaPullRequest pull=null;GiteaPullFile[] files=null;GiteaPullReview[] reviews=null;GiteaCombinedStatus checks=null;string unavailable=null;
+    if(!await Work("Loading pull request details",async()=>{
+     pull=await api.PullRequestAsync(repoName,selected.number);files=await api.PullFilesAsync(repoName,selected.number);reviews=await api.PullReviewsAsync(repoName,selected.number);
+     if(pull.head!=null&&!string.IsNullOrWhiteSpace(pull.head.sha))try{checks=await api.PullChecksAsync(repoName,pull.head.sha);}catch(InvalidOperationException ex){unavailable=ex.Message;}
+    },false))return;
+    var report=new StringBuilder("#"+pull.number+"  "+pull.title+"\r\nState: "+pull.state+"\r\nHead: "+(pull.head==null?"(unavailable)":pull.head.sha)+"\r\n\r\n"+(pull.body??"")+"\r\n\r\nChanged files ("+files.Length+"):\r\n");
+    foreach(var file in files.Take(100))report.AppendLine("  "+file.status+"  +"+file.additions+" -"+file.deletions+"  "+file.filename);
+    if(files.Length>100)report.AppendLine("  ... open this PR on Gitea to see the rest");
+    report.AppendLine("\r\nReviews ("+reviews.Length+"):");foreach(var review in reviews.Take(40))report.AppendLine("  "+(review.user==null?"(unknown)":review.user.login)+"  "+review.state+"  "+review.body);
+    report.AppendLine("\r\nChecks: "+(checks==null?(unavailable??"No head commit is available."):checks.state));
+    if(checks!=null&&checks.statuses!=null)foreach(var item in checks.statuses.Take(40))report.AppendLine("  "+item.context+"  "+item.state+"  "+item.description);
+    using(var dialog=new WorkflowDetailsDialog("Pull request #"+pull.number,report.ToString()))ShowView(dialog);
+   }catch(Exception ex){Error(ex);}
+  }
+  void ReviewPull_Click(object sender,EventArgs e){
+   try{RequireAccount();if(!(pullList.SelectedItem is GiteaPullRequest))throw new InvalidOperationException("Select a pull request first.");
+    var menu=new ContextMenuStrip();foreach(var entry in new[]{new[]{"Comment","COMMENT"},new[]{"Approve","APPROVED"},new[]{"Request changes","REQUEST_CHANGES"}}){var item=new ToolStripMenuItem(entry[0]){Tag=entry[1]};item.Click+=SubmitReview_Click;menu.Items.Add(item);}
+    menu.Closed+=(source,args)=>BeginInvoke((Action)(()=>menu.Dispose()));menu.Show(reviewPullButton,new Point(0,reviewPullButton.Height));
+   }catch(Exception ex){Error(ex);}
+  }
+  async void SubmitReview_Click(object sender,EventArgs e){
+   try{
+    RequireAccount();var selected=pullList.SelectedItem as GiteaPullRequest;if(selected==null)return;
+    string eventName=Convert.ToString(((ToolStripItem)sender).Tag);
+    string body=Prompt("Review pull request #"+selected.number,"Review comment (required for comment or request changes):","");if(body==null)return;
+    if(string.IsNullOrWhiteSpace(body)&&eventName!="APPROVED")throw new InvalidOperationException("Enter a review comment.");
+    if(!Confirm("Submit '"+eventName+"' review for PR #"+selected.number+"? Review the complete changes before submitting."))return;
+    string repoName=remoteNameBox.Text.Trim();await Work("Submitting PR review",async()=>{await api.SubmitPullReviewAsync(repoName,selected.number,eventName,body);},false);
+   }catch(Exception ex){Error(ex);}
+  }
   async void LoadReleases_Click(object sender,EventArgs e){try{RequireAccount();string name=remoteNameBox.Text.Trim();await Work("Loading releases",async()=>{releaseList.DataSource=await api.ReleasesAsync(name);},false);}catch(Exception ex){Error(ex);}}
   async void CreateRelease_Click(object sender,EventArgs e){
    try{RequireAccount();string name=remoteNameBox.Text.Trim();string tag=Prompt("Draft release","Tag to release (push the tag first):","v1.0.0");if(string.IsNullOrWhiteSpace(tag))return;string title=Prompt("Draft release","Release title:",tag.Trim());if(title==null)return;string notes=Prompt("Draft release","Release notes:","");if(notes==null)return;await Work("Creating draft release",async()=>{await api.CreateReleaseAsync(name,tag.Trim(),title,notes,true);},false);}catch(Exception ex){Error(ex);}
   }
   void OpenRelease_Click(object sender,EventArgs e){var release=releaseList.SelectedItem as GiteaRelease;if(release!=null)OpenWeb(release.html_url);}
+  void ReleaseAssets_Click(object sender,EventArgs e){
+   try{
+    RequireAccount();var release=releaseList.SelectedItem as GiteaRelease;if(release==null)throw new InvalidOperationException("Select a release first.");
+    var menu=new ContextMenuStrip();foreach(var entry in new[]{new[]{"View assets","list"},new[]{"Upload asset...","upload"}}){var item=new ToolStripMenuItem(entry[0]){Tag=entry[1]};item.Click+=ReleaseAssetChoice_Click;menu.Items.Add(item);}
+    menu.Closed+=(source,args)=>BeginInvoke((Action)(()=>menu.Dispose()));menu.Show(releaseAssetsButton,new Point(0,releaseAssetsButton.Height));
+   }catch(Exception ex){Error(ex);}
+  }
+  async void ReleaseAssetChoice_Click(object sender,EventArgs e){
+   try{
+    RequireAccount();var release=releaseList.SelectedItem as GiteaRelease;if(release==null)return;
+    string repoName=remoteNameBox.Text.Trim(),choice=Convert.ToString(((ToolStripItem)sender).Tag);
+    if(choice=="list"){
+     GiteaReleaseAsset[] assets=null;if(!await Work("Loading release assets",async()=>{assets=await api.ReleaseAssetsAsync(repoName,release.id);},false))return;
+     string text=release.tag_name+"  "+release.name+"\r\n\r\n"+(release.body??"")+"\r\n\r\nAssets ("+assets.Length+"):\r\n"+string.Join("\r\n",assets.Select(a=>"  "+a.name+"  ("+a.size+" bytes)"));
+     using(var dialog=new WorkflowDetailsDialog("Release "+release.tag_name,text))ShowView(dialog);return;
+    }
+    using(var picker=new OpenFileDialog{Title="Choose a release asset"}){
+     if(picker.ShowDialog(this)!=DialogResult.OK)return;
+     string filename=picker.FileName;if(!Confirm("Upload '"+Path.GetFileName(filename)+"' to release "+release.tag_name+" on Gitea?"))return;
+     await Work("Uploading release asset",async()=>{await api.UploadReleaseAssetAsync(repoName,release.id,filename);},false);
+    }
+   }catch(Exception ex){Error(ex);}
+  }
+  async void PublishRelease_Click(object sender,EventArgs e){
+   try{
+    RequireAccount();var release=releaseList.SelectedItem as GiteaRelease;if(release==null||!release.draft)throw new InvalidOperationException("Select a draft release first.");
+    if(!Confirm("Publish draft release '"+release.tag_name+"' on Gitea? This makes it visible according to repository permissions."))return;
+    string repoName=remoteNameBox.Text.Trim();if(await Work("Publishing release",async()=>{await api.PublishReleaseAsync(repoName,release);},false))LoadReleases_Click(sender,e);
+   }catch(Exception ex){Error(ex);}
+  }
   void OpenWeb(string url){try{var uri=new Uri(url);if((uri.Scheme!="http"&&uri.Scheme!="https")||uri.UserInfo!="")throw new InvalidOperationException("Invalid web URL.");Process.Start(new ProcessStartInfo(uri.AbsoluteUri){UseShellExecute=true});}catch(Exception ex){Error(ex);}}
   void OpenFolder_Click(object sender,EventArgs e){try{RequireRepository();Process.Start(new ProcessStartInfo("explorer.exe",GitRunner.Quote(repository.DirectoryPath)){UseShellExecute=true});}catch(Exception ex){Error(ex);}}
   void OpenEditor_Click(object sender,EventArgs e){try{RequireRepository();OpenEditor(repository.DirectoryPath);}catch(Exception ex){Error(ex);}}

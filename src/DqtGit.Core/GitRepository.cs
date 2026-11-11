@@ -177,6 +177,29 @@ namespace DqtGit.Core {
    if(File.Exists(Path.Combine(directory,"REVERT_HEAD")))return "revert";
    return null;
   }
+  public string[] StashReferences(){return Execute("stash","list","--format=%gd").Split(new[]{'\r','\n'},StringSplitOptions.RemoveEmptyEntries);}
+  public string ValidStash(string reference){
+   string chosen=string.IsNullOrWhiteSpace(reference)?"stash@{0}":reference.Trim();
+   if(!StashReferences().Contains(chosen,StringComparer.Ordinal))throw new ArgumentException("Select an existing stash reference from Show stashes.");
+   return chosen;
+  }
+  public string StashPreview(string reference){
+   string chosen=ValidStash(reference);
+   string summary=Execute("stash","show","--stat",chosen);
+   string patch=Execute("stash","show","--patch","--no-ext-diff","--no-textconv","--no-color",chosen);
+   if(patch.Length>256*1024)patch=patch.Substring(0,256*1024)+"\n[Preview truncated. Inspect this stash with Git before applying.]";
+   return chosen+"\n\n"+summary+"\n"+patch;
+  }
+  public string ApplyStashWithIndex(string reference){return Execute("stash","apply","--index",ValidStash(reference));}
+  public static string ValidateTagName(string name){
+   if(string.IsNullOrWhiteSpace(name)||name!=name.Trim()||name.StartsWith("-",StringComparison.Ordinal)||name.IndexOfAny(new[]{'\r','\n','\0'})>=0)throw new ArgumentException("Enter a valid tag name.");
+   return name;
+  }
+  public string TrackLfs(string pattern){
+   if(string.IsNullOrWhiteSpace(pattern)||pattern!=pattern.Trim()||pattern.StartsWith("-",StringComparison.Ordinal)||pattern.IndexOfAny(new[]{'\r','\n','\0'})>=0)throw new ArgumentException("Enter a file pattern such as *.bin.");
+   string result=Execute("lfs","track","--",pattern);
+   return result+"\nReview and commit .gitattributes before pushing LFS files.";
+  }
   public string ResolveConflict(string path,string choice,string recoveryDirectory){
    lock(Gate){
     path=ValidatePath(path);

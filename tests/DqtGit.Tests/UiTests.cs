@@ -6,6 +6,20 @@ using DqtGit.App;
 namespace DqtGit.Tests {
  internal static class UiTests {
   public static void Run(){
+   Program.Test("PR and release controls expose details review and publication without scrolling",()=>{using(var form=new MainForm()){
+    var pulls=(FlowLayoutPanel)form.Controls.Find("pullsToolbar",true)[0];var releases=(FlowLayoutPanel)form.Controls.Find("releasesToolbar",true)[0];
+    Program.True(pulls.WrapContents&&!pulls.AutoScroll&&releases.WrapContents&&!releases.AutoScroll,"Workflow controls should wrap at narrow widths");
+    var resize=typeof(MainForm).GetMethod("WorkflowToolbar_Resize",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic);
+    pulls.Width=620;resize.Invoke(form,new object[]{pulls,EventArgs.Empty});Program.True(pulls.Height>48,"PR controls must gain a second row when narrow");
+    releases.Width=500;resize.Invoke(form,new object[]{releases,EventArgs.Empty});Program.True(releases.Height>48,"Release controls must gain a second row when narrow");
+    foreach(string name in new[]{"pullDetailsButton","reviewPullButton","releaseAssetsButton","publishReleaseButton"})Program.True(form.Controls.Find(name,true).Length==1,"Missing workflow control: "+name);
+    Program.True(ActionDialog.Operations.Contains("Apply stash with staged state")&&ActionDialog.Operations.Contains("Delete remote tag")&&ActionDialog.Operations.Contains("Track LFS pattern"),"Advanced Git actions are missing");
+    using(var detail=new WorkflowDetailsDialog("Preview","example")){
+     Program.Equal(form.Icon.Handle,detail.Icon.Handle);
+     Program.True(((TextBox)detail.Controls.Find("detailsBox",true)[0]).ReadOnly,"Details must not edit repository data");
+     detail.Theme.Apply(detail,"Dark",null);
+    }
+   }});
    Program.Test("brand uses matching Light and Dark artwork and embeds the application icon",()=>{using(var form=new MainForm()){
     var mark=(PictureBox)form.Controls.Find("brandSymbol",true)[0];
     var wordmark=(PictureBox)form.Controls.Find("brandWordmark",true)[0];

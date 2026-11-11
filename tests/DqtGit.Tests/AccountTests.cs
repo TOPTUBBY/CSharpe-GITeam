@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using System.Net;
 using System.Net.Http;
 using System.Threading;
@@ -13,6 +14,56 @@ namespace DqtGit.Tests {
  internal static class AccountTests {
   static string Root(){return Path.Combine(Environment.CurrentDirectory,"output","account-tests",Guid.NewGuid().ToString("N"));}
   public static void Run(){
+   Program.Test("PR details and review use scoped Gitea endpoints",()=>{
+    int calls=0;var handler=new FixtureHandler{Reply=req=>{
+     calls++;Program.Equal("token",req.Headers.Authorization.Scheme);Program.Equal("fixture-token",req.Headers.Authorization.Parameter);
+     string path=req.RequestUri.AbsolutePath;Program.True(path.StartsWith("/team/api/v1/repos/lab/demo/"),"PR request left server base path");
+     if(path.EndsWith("/pulls/7"))return new HttpResponseMessage(HttpStatusCode.OK){Content=new StringContent("{\"number\":7,\"body\":\"Review this\",\"head\":{\"sha\":\"0123456789012345678901234567890123456789\"}}")};
+     if(path.EndsWith("/pulls/7/files"))return new HttpResponseMessage(HttpStatusCode.OK){Content=new StringContent("[{\"filename\":\"project.cs\",\"additions\":3}]")};
+     if(path.EndsWith("/pulls/7/reviews")&&req.Method==HttpMethod.Get)return new HttpResponseMessage(HttpStatusCode.OK){Content=new StringContent("[{\"state\":\"APPROVED\",\"user\":{\"login\":\"reviewer\"}}]")};
+     if(path.EndsWith("/commits/0123456789012345678901234567890123456789/status"))return new HttpResponseMessage(HttpStatusCode.OK){Content=new StringContent("{\"state\":\"success\",\"statuses\":[{\"context\":\"build\",\"state\":\"success\"}]}")};
+     if(path.EndsWith("/pulls/7/reviews")&&req.Method==HttpMethod.Post){string body=req.Content.ReadAsStringAsync().GetAwaiter().GetResult();Program.True(body.Contains("\"event\":\"APPROVED\"")&&body.Contains("\"body\":\"Reviewed\""),"Review payload incorrect");return new HttpResponseMessage(HttpStatusCode.OK){Content=new StringContent("{\"state\":\"APPROVED\"}")};}
+     throw new Exception("Unexpected PR API path: "+path);
+    }};
+    using(var api=new GiteaClient(new SessionCredential{ServerUrl="https://git.example.invalid/team/",Username="engineer",Secret="fixture-token",IsToken=true},handler)){
+     var pr=api.PullRequestAsync("lab/demo",7).GetAwaiter().GetResult();Program.Equal("Review this",pr.body);
+     Program.Equal("project.cs",api.PullFilesAsync("lab/demo",7).GetAwaiter().GetResult()[0].filename);
+     Program.Equal("reviewer",api.PullReviewsAsync("lab/demo",7).GetAwaiter().GetResult()[0].user.login);
+     Program.Equal("success",api.PullChecksAsync("lab/demo",pr.head.sha).GetAwaiter().GetResult().statuses[0].state);
+     Program.Equal("APPROVED",api.SubmitPullReviewAsync("lab/demo",7,"APPROVED","Reviewed").GetAwaiter().GetResult().state);
+     Program.Throws(()=>api.PullChecksAsync("lab/demo","HEAD").GetAwaiter().GetResult());
+     Program.Throws(()=>api.SubmitPullReviewAsync("lab/demo",7,"INVALID","").GetAwaiter().GetResult());
+     Program.Equal(5,calls);
+    }
+   });
+   Program.Test("draft release asset upload and publish preserve auth and binary payload",()=>{
+    string file=Path.Combine(Root(),"asset.bin");Directory.CreateDirectory(Path.GetDirectoryName(file));File.WriteAllBytes(file,new byte[]{0,1,2,255});
+    try{
+     int calls=0;var handler=new FixtureHandler{Reply=req=>{
+      calls++;Program.Equal("token",req.Headers.Authorization.Scheme);Program.Equal("fixture-token",req.Headers.Authorization.Parameter);
+      string path=req.RequestUri.AbsolutePath;Program.True(path.StartsWith("/api/v1/repos/lab/demo/releases/9"),"Release request left intended repository");
+      if(req.Method==HttpMethod.Get&&path.EndsWith("/assets"))return new HttpResponseMessage(HttpStatusCode.OK){Content=new StringContent("[{\"name\":\"old.zip\",\"size\":24}]")};
+      if(req.Method==HttpMethod.Post&&path.EndsWith("/assets")){
+       Program.True(req.Content.Headers.ContentType.MediaType=="multipart/form-data","Asset must use multipart form");
+       string body=req.Content.ReadAsStringAsync().GetAwaiter().GetResult();Program.True((body.Contains("name=\"attachment\"")||body.Contains("name=attachment"))&&body.Contains("asset.bin"),"Missing attachment field or name");
+       var bytes=req.Content.ReadAsByteArrayAsync().GetAwaiter().GetResult();Program.True(System.Linq.Enumerable.Range(0,bytes.Length-3).Any(i=>bytes[i]==0&&bytes[i+1]==1&&bytes[i+2]==2&&bytes[i+3]==255),"Asset bytes were changed during upload");
+       return new HttpResponseMessage(HttpStatusCode.Created){Content=new StringContent("{\"name\":\"asset.bin\",\"size\":4}")};
+      }
+      if(req.Method.Method=="PATCH"&&path.EndsWith("/releases/9")){
+       Program.True(req.Content.ReadAsStringAsync().GetAwaiter().GetResult().Contains("\"draft\":false"),"Release publish must only clear draft flag");
+       return new HttpResponseMessage(HttpStatusCode.OK){Content=new StringContent("{\"id\":9,\"draft\":false}")};
+      }
+      throw new Exception("Unexpected release API path: "+path);
+     }};
+     using(var api=new GiteaClient(new SessionCredential{ServerUrl="https://git.example.invalid/",Username="engineer",Secret="fixture-token",IsToken=true},handler)){
+      Program.Equal("old.zip",api.ReleaseAssetsAsync("lab/demo",9).GetAwaiter().GetResult()[0].name);
+      Program.Equal("asset.bin",api.UploadReleaseAssetAsync("lab/demo",9,file).GetAwaiter().GetResult().name);
+      Program.True(!api.PublishReleaseAsync("lab/demo",new GiteaRelease{id=9,draft=true}).GetAwaiter().GetResult().draft,"Draft was not published");
+      Program.Throws(()=>api.PublishReleaseAsync("lab/demo",new GiteaRelease{id=9,draft=false}).GetAwaiter().GetResult());
+      Program.Equal(3,calls);
+     }
+    }finally{File.Delete(file);}
+   });
    Program.Test("sign-in without Remember keeps Basic auth and password only in memory",()=>{
     int calls=0;
     var credential=new SessionCredential{ServerUrl="https://git.example.invalid",Username="engineer",Secret="fixture-password"};

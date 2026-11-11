@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.IO;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Net;
@@ -13,8 +14,14 @@ namespace DqtGit.Core {
  public sealed class GiteaOrganization {public string name;public string username;public string full_name;public string Login {get{return !string.IsNullOrWhiteSpace(name)?name:username;}}public override string ToString(){return string.IsNullOrWhiteSpace(full_name)?Login:full_name+" ("+Login+")";}}
  public sealed class GiteaOrganizationPermissions {public bool can_create_repository;}
  public sealed class GiteaRepository {public string name;public string full_name;public string clone_url;public string html_url;public string default_branch;public override string ToString(){return full_name;}}
- public sealed class GiteaPullRequest {public int number;public string title;public string html_url;public string state;public override string ToString(){return "#"+number+"  "+title+"  ["+state+"]";}}
- public sealed class GiteaRelease {public long id;public string tag_name;public string name;public string html_url;public override string ToString(){return tag_name+"  "+name;}}
+ public sealed class GiteaPullHead {public string @ref;public string sha;}
+ public sealed class GiteaPullRequest {public int number;public string title;public string body;public string html_url;public string state;public GiteaPullHead head;public override string ToString(){return "#"+number+"  "+title+"  ["+state+"]";}}
+ public sealed class GiteaPullFile {public string filename;public string status;public int additions;public int deletions;}
+ public sealed class GiteaPullReview {public string state;public string body;public GiteaUser user;}
+ public sealed class GiteaCommitStatus {public string context;public string state;public string description;}
+ public sealed class GiteaCombinedStatus {public string sha;public string state;public GiteaCommitStatus[] statuses;}
+ public sealed class GiteaReleaseAsset {public long id;public string name;public long size;}
+ public sealed class GiteaRelease {public long id;public string tag_name;public string name;public string body;public bool draft;public string html_url;public override string ToString(){return tag_name+"  "+name+(draft?"  [draft]":"");}}
  public sealed class GiteaToken {public long id;public string name;public string sha1;}
  public sealed class GiteaSignIn {public SessionCredential Credential;public GiteaUser User;}
  public sealed class GiteaClient:IDisposable {
@@ -43,12 +50,15 @@ namespace DqtGit.Core {
    return uri;
   }
   async Task<T> Request<T>(HttpMethod method,string path,object payload){
+   return await RequestContent<T>(method,path,payload==null?null:new StringContent(json.Serialize(payload),Encoding.UTF8,"application/json")).ConfigureAwait(false);
+  }
+  async Task<T> RequestContent<T>(HttpMethod method,string path,HttpContent content){
    var uri=new Uri(root,"api/v1/"+path);
    if(uri.Scheme!=root.Scheme||uri.Authority!=root.Authority||!uri.AbsolutePath.StartsWith(root.AbsolutePath,StringComparison.Ordinal))throw new InvalidOperationException("Refused request outside the configured Gitea server.");
    using(var request=new HttpRequestMessage(method,uri)){
     request.Headers.Authorization=credential.IsToken?new AuthenticationHeaderValue("token",credential.Secret):new AuthenticationHeaderValue("Basic",Convert.ToBase64String(Encoding.UTF8.GetBytes(credential.Username+":"+credential.Secret)));
     if(!string.IsNullOrWhiteSpace(Otp))request.Headers.Add("X-Gitea-OTP",Otp);
-    if(payload!=null)request.Content=new StringContent(json.Serialize(payload),Encoding.UTF8,"application/json");
+    request.Content=content;
     using(var response=await client.SendAsync(request).ConfigureAwait(false)){
      if(!response.IsSuccessStatusCode)throw await ApiError(response,method,path).ConfigureAwait(false);
      string data=await response.Content.ReadAsStringAsync().ConfigureAwait(false);
@@ -118,8 +128,35 @@ namespace DqtGit.Core {
   }
   public Task<GiteaPullRequest[]> PullRequestsAsync(string repo){return Pages<GiteaPullRequest>("repos/"+RepoPath(repo)+"/pulls?state=open");}
   public Task<GiteaPullRequest> CreatePullRequestAsync(string repo,string head,string target,string title,string body){return Request<GiteaPullRequest>(HttpMethod.Post,"repos/"+RepoPath(repo)+"/pulls",new{head=head,@base=target,title=title,body=body});}
+  public Task<GiteaPullRequest> PullRequestAsync(string repo,int number){return Request<GiteaPullRequest>(HttpMethod.Get,"repos/"+RepoPath(repo)+"/pulls/"+Positive(number),null);}
+  public Task<GiteaPullFile[]> PullFilesAsync(string repo,int number){return Pages<GiteaPullFile>("repos/"+RepoPath(repo)+"/pulls/"+Positive(number)+"/files");}
+  public Task<GiteaPullReview[]> PullReviewsAsync(string repo,int number){return Pages<GiteaPullReview>("repos/"+RepoPath(repo)+"/pulls/"+Positive(number)+"/reviews");}
+  public Task<GiteaCombinedStatus> PullChecksAsync(string repo,string sha){
+   if(string.IsNullOrWhiteSpace(sha)||sha.Length!=40||sha.Any(c=>!Uri.IsHexDigit(c)))throw new ArgumentException("Select a pull request with a valid head commit.");
+   return Request<GiteaCombinedStatus>(HttpMethod.Get,"repos/"+RepoPath(repo)+"/commits/"+sha+"/status",null);
+  }
+  public Task<GiteaPullReview> SubmitPullReviewAsync(string repo,int number,string reviewEvent,string body){
+   if(reviewEvent!="COMMENT"&&reviewEvent!="APPROVED"&&reviewEvent!="REQUEST_CHANGES")throw new ArgumentException("Choose a supported review outcome.");
+   if(string.IsNullOrWhiteSpace(body)&&reviewEvent!="APPROVED")throw new ArgumentException("Enter a review comment.");
+   return Request<GiteaPullReview>(HttpMethod.Post,"repos/"+RepoPath(repo)+"/pulls/"+Positive(number)+"/reviews",new{body=body,@event=reviewEvent});
+  }
   public Task<GiteaRelease[]> ReleasesAsync(string repo){return Pages<GiteaRelease>("repos/"+RepoPath(repo)+"/releases");}
   public Task<GiteaRelease> CreateReleaseAsync(string repo,string tag,string title,string body,bool draft){return Request<GiteaRelease>(HttpMethod.Post,"repos/"+RepoPath(repo)+"/releases",new{tag_name=tag,name=title,body=body,draft=draft});}
+  static string Positive(long id){if(id<=0)throw new ArgumentException("Select an existing item.");return id.ToString(System.Globalization.CultureInfo.InvariantCulture);}
+  public Task<GiteaReleaseAsset[]> ReleaseAssetsAsync(string repo,long id){return Pages<GiteaReleaseAsset>("repos/"+RepoPath(repo)+"/releases/"+Positive(id)+"/assets");}
+  public Task<GiteaRelease> PublishReleaseAsync(string repo,GiteaRelease release){
+   if(release==null||!release.draft)throw new InvalidOperationException("Select a draft release before publishing.");
+   return Request<GiteaRelease>(new HttpMethod("PATCH"),"repos/"+RepoPath(repo)+"/releases/"+Positive(release.id),new{draft=false});
+  }
+  public async Task<GiteaReleaseAsset> UploadReleaseAssetAsync(string repo,long id,string filename){
+   string path="repos/"+RepoPath(repo)+"/releases/"+Positive(id)+"/assets";
+   if(string.IsNullOrWhiteSpace(filename)||!File.Exists(filename))throw new FileNotFoundException("Select an existing release asset.",filename);
+   string name=Path.GetFileName(filename);
+   using(var file=File.OpenRead(filename))using(var form=new MultipartFormDataContent()){
+    form.Add(new StreamContent(file),"attachment",name);
+    return await RequestContent<GiteaReleaseAsset>(HttpMethod.Post,path,form).ConfigureAwait(false);
+   }
+  }
   public Task<GiteaRepository> CreateRepositoryAsync(string name,bool isPrivate){return Request<GiteaRepository>(HttpMethod.Post,"user/repos",new{name=name,@private=isPrivate,auto_init=false});}
   public Task<GiteaRepository> CreateOrganizationRepositoryAsync(string organization,string name,bool isPrivate){
    if(string.IsNullOrWhiteSpace(organization)||organization.Contains("/"))throw new ArgumentException("Select an organization from the available list.");

@@ -7,6 +7,39 @@ using DqtGit.Core;
 namespace DqtGit.Tests {
  internal static class GitTests {
   public static void Run(){
+   Program.Test("stash preview and index-aware apply preserve staged and unstaged work",()=>{using(var f=new Fixture()){
+    f.Write("staged.txt","base\n");f.Write("unstaged.txt","base\n");f.Commit("base");
+    f.Write("staged.txt","staged edit\n");f.Repo.Execute("add","--","staged.txt");f.Write("unstaged.txt","working edit\n");
+    f.Repo.Execute("stash","push","-m","test snapshot");
+    Program.Equal("stash@{0}",f.Repo.ValidStash(""));
+    Program.Throws(()=>f.Repo.ValidStash("--index"));
+    string preview=f.Repo.StashPreview("stash@{0}");Program.True(preview.Contains("staged.txt")&&preview.Contains("unstaged.txt"),"Stash preview should show both files");
+    f.Repo.ApplyStashWithIndex("stash@{0}");
+    Program.True(f.Repo.Execute("diff","--cached","--name-only").Contains("staged.txt"),"Staged snapshot not restored");
+    Program.True(f.Repo.Execute("diff","--name-only").Contains("unstaged.txt"),"Working changes not restored");
+    Program.Equal(1,f.Repo.StashReferences().Length);
+   }});
+   Program.Test("tag validation and LFS tracking keep attributes in the working tree",()=>{using(var f=new Fixture()){
+    Program.Throws(()=>GitRepository.ValidateTagName("--delete"));Program.Equal("v1.0",GitRepository.ValidateTagName("v1.0"));
+    if(f.Repo.TryExecute(new[]{"lfs","version"},null,null).ExitCode!=0)throw new SkipTest("Git LFS is not installed on this test machine");
+    f.Write("README.md","baseline\n");f.Commit("base");
+    Program.Throws(()=>f.Repo.TrackLfs("--help"));
+    f.Repo.TrackLfs("*.bin");
+    Program.True(File.ReadAllText(System.IO.Path.Combine(f.Path,".gitattributes")).Contains("*.bin"),"LFS tracking pattern was not written");
+    Program.True(f.Repo.Status().Any(x=>x.Path==".gitattributes"),"Attributes must remain available for review and commit");
+   }});
+   Program.Test("deleting an origin tag leaves the local tag intact",()=>{using(var f=new Fixture()){
+    f.Write("README.md","baseline\n");f.Commit("base");string remote=f.Path+"-tag-remote";
+    f.Repo.Execute("init","--bare",remote);f.Repo.Execute("remote","add","origin",remote);
+    f.Repo.Execute("tag","v1.0");
+    try{
+     f.Repo.Network("push","origin","refs/tags/v1.0");
+     Program.True(f.Repo.Execute("ls-remote","--tags","origin").Contains("v1.0"),"Tag missing on remote");
+     f.Repo.Network("push","origin","--delete","refs/tags/"+GitRepository.ValidateTagName("v1.0"));
+     Program.True(!f.Repo.Execute("ls-remote","--tags","origin").Contains("v1.0"),"Tag was not deleted from remote");
+     Program.True(f.Repo.Execute("tag","--list").Contains("v1.0"),"Local tag was deleted unexpectedly");
+    }catch(GitException ex){if(ex.Message.Contains("NtCreateDirectoryObject"))throw new SkipTest("Host sandbox denies MSYS local transport; verify on Windows CI.");throw;}
+   }});
    Program.Test("conflict choices preserve both sides and only stage the selected file",()=>{using(var f=new Fixture()){
     f.Write("a[1].txt","base\n");f.Write("a1.txt","keep\n");f.Commit("base");
     string original=f.Repo.CurrentBranch;

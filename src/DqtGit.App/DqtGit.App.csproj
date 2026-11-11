@@ -15,6 +15,7 @@
   <Compile Include="UpdateForm.cs"><SubType>Form</SubType></Compile><Compile Include="UpdateForm.Designer.cs"><DependentUpon>UpdateForm.cs</DependentUpon></Compile><EmbeddedResource Include="UpdateForm.resx"><DependentUpon>UpdateForm.cs</DependentUpon></EmbeddedResource>
   <Compile Include="PatchForm.cs"><SubType>Form</SubType></Compile><Compile Include="PatchForm.Designer.cs"><DependentUpon>PatchForm.cs</DependentUpon></Compile><EmbeddedResource Include="PatchForm.resx"><DependentUpon>PatchForm.cs</DependentUpon></EmbeddedResource>
   <Compile Include="ConflictDialog.cs"><SubType>Form</SubType></Compile><Compile Include="ConflictDialog.Designer.cs"><DependentUpon>ConflictDialog.cs</DependentUpon></Compile>
+  <Compile Include="WorkflowDetailsDialog.cs"><SubType>Form</SubType></Compile><Compile Include="WorkflowDetailsDialog.Designer.cs"><DependentUpon>WorkflowDetailsDialog.cs</DependentUpon></Compile>
  </ItemGroup>
  <ItemGroup><Content Include="Themes\*.json"><CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory></Content><None Include="App.config"/><None Include="app.manifest"/>
   <EmbeddedResource Include="Brand\SymbolLight.png"><LogicalName>DqtGit.App.Brand.SymbolLight.png</LogicalName></EmbeddedResource>

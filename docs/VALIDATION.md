@@ -1,5 +1,9 @@
 # Validation record
 
+## PR, release, stash, tag and LFS acceptance on the IT PC
+
+Automated HTTP fixtures verify Gitea request methods, paths, token headers, review payload, draft PATCH and byte-exact release asset upload. Git fixtures cover stash preview/index restore, remote-tag deletion and LFS `.gitattributes` tracking. These fixtures do not contact the user's Gitea LAN. On a disposable Gitea v1.27.3 repository, create a PR with a build status and review, confirm the in-app details match Gitea, submit a test review, upload a small draft-release attachment and publish the draft. In a separate disposable local repository, stage one file, modify another, stash and apply with staged state; inspect that the index and working tree match. Push a temporary tag, delete it remotely from Git actions, check the local tag remains; track `*.bin` with LFS and review `.gitattributes` before committing. Check toolbar rows and Light/Dark theme on the IT PC. No live LAN acceptance is claimed until those checks are completed.
+
 Build date: 2026-11-02, Asia/Bangkok. Development preview, not final qualification.
 
 ## Commands

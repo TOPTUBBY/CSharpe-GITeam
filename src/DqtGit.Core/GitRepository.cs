@@ -70,7 +70,20 @@ namespace DqtGit.Core {
     if(fields[i].Length<4)continue;var f=new ChangedFile{State=fields[i].Substring(0,2),Path=fields[i].Substring(3)};
     if(f.State.Contains("R")||f.State.Contains("C")){if(++i<fields.Length)f.OriginalPath=fields[i];}
     result.Add(f);
-   }return result;
+   }
+   // Porcelain status can retain a worktree-only M when file metadata differs
+   // even though Git's clean conversion produces the same content as the index.
+   // Reconcile only the worktree column; staged, untracked and conflicted states
+   // remain authoritative.
+   if(result.Any(x=>x.State.Length>1&&x.State[1]!=' '&&x.State[1]!='?'&&!x.IsConflict)){
+    var changed=new HashSet<string>(
+     Execute("-c","core.quotepath=false","diff","--no-ext-diff","--no-textconv","--ignore-submodules=none","--name-only","-z","--")
+      .Split(new[]{'\0'},StringSplitOptions.RemoveEmptyEntries),StringComparer.Ordinal);
+    foreach(var file in result.Where(x=>x.State.Length>1&&x.State[1]!=' '&&x.State[1]!='?'&&!x.IsConflict))
+     if(!changed.Contains(file.Path))file.State=file.State[0]+" ";
+    result.RemoveAll(x=>x.State=="  ");
+   }
+   return result;
   }
   public string Diff(string path,bool staged){
    return Diff(path,staged,false,3);

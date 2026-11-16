@@ -10,6 +10,7 @@ namespace DqtGit.Tests {
   public static void Throws(Action action){try{action();}catch{return;}throw new Exception("Expected rejection");}
   public static void Test(string name,Action test){try{test();Console.WriteLine("PASS "+name);passed++;}catch(SkipTest ex){Console.WriteLine("SKIP "+name+": "+ex.Message);skipped++;}catch(Exception ex){Console.WriteLine("FAIL "+name+": "+ex.Message);failed++;}}
   [STAThread] static int Main(string[] args){
+   if(Array.IndexOf(args,"--fixture-clean-phantom")>=0){string input=Console.In.ReadToEnd();Console.Out.Write(input.Replace("phantom",""));return 0;}
    if(Array.IndexOf(args,"--fixture-no-read-input")>=0){File.WriteAllText(System.IO.Path.Combine(Environment.GetEnvironmentVariable("DQT_PROCESS_FIXTURE"),"ready"),"ready");System.Threading.Thread.Sleep(60000);return 0;}
    if(Array.IndexOf(args,"--fixture-echo-input")>=0){using(var bytes=new MemoryStream()){Console.OpenStandardInput().CopyTo(bytes);Console.Write(Convert.ToBase64String(bytes.ToArray()));return 0;}}
    if(Array.IndexOf(args,"--fixture-child")>=0){string root=Environment.GetEnvironmentVariable("DQT_PROCESS_FIXTURE");File.WriteAllText(System.IO.Path.Combine(root,"ready"),"ready");System.Threading.Thread.Sleep(800);File.WriteAllText(System.IO.Path.Combine(root,"survived"),"unexpected");return 0;}

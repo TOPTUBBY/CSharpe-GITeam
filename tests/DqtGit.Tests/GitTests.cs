@@ -214,6 +214,26 @@ namespace DqtGit.Tests {
     }
    });
    Program.Test("untrusted local clean filter cannot execute while inspecting status",()=>{using(var f=new Fixture()){f.Write("a.txt","base\n");f.Commit("base");f.Repo.Execute("config","filter.dqt.clean","DQT-invalid-clean-filter-fixture");f.Write(".gitattributes","a.txt filter=dqt\n");f.Write("a.txt","changed\n");Program.Throws(()=>f.Repo.Status());Program.Equal("changed\n",File.ReadAllText(System.IO.Path.Combine(f.Path,"a.txt")));}});
+   Program.Test("status hides metadata-only worktree changes after clean conversion",()=>{using(var f=new Fixture()){
+    string testHost=System.Reflection.Assembly.GetExecutingAssembly().Location.Replace("\\","/");
+    f.Repo.Runner.AllowExecutableExtensions=true;
+    f.Repo.Execute("config","filter.dqt.clean","\""+testHost+"\" --fixture-clean-phantom");
+    f.Write(".gitattributes","a.txt filter=dqt\n");f.Write("a.txt","base\n");f.Commit("base");
+    f.Write("a.txt","phantombase\n");
+    Program.True(f.Repo.Execute("--no-optional-locks","status","--porcelain").Contains("a.txt"),"Fixture did not create the phantom status");
+    Program.Equal("",f.Repo.Execute("diff","--name-only").Trim());
+    Program.Equal(0,f.Repo.Status().Count);
+   }});
+   Program.Test("status preserves real staged worktree untracked and conflict states",()=>{using(var f=new Fixture()){
+    f.Write("staged.txt","base\n");f.Write("working.txt","base\n");f.Write("both.txt","base\n");f.Commit("base");
+    f.Write("staged.txt","staged\n");f.Repo.Execute("add","--","staged.txt");
+    f.Write("working.txt","working\n");
+    f.Write("both.txt","staged\n");f.Repo.Execute("add","--","both.txt");f.Write("both.txt","working\n");
+    f.Write("untracked.txt","new\n");
+    var status=f.Repo.Status().ToDictionary(x=>x.Path,x=>x.State);
+    Program.Equal("M ",status["staged.txt"]);Program.Equal(" M",status["working.txt"]);
+    Program.Equal("MM",status["both.txt"]);Program.Equal("??",status["untracked.txt"]);
+   }});
    Program.Test("cancellation terminates the entire owned process tree",()=>{string root=System.IO.Path.Combine(Environment.CurrentDirectory,"output","process-tests",Guid.NewGuid().ToString("N"));System.IO.Directory.CreateDirectory(root);var runner=new GitRunner(System.Reflection.Assembly.GetExecutingAssembly().Location);using(var cancel=new System.Threading.CancellationTokenSource()){var task=System.Threading.Tasks.Task.Run(()=>runner.Run(root,new[]{"--fixture-parent"},null,cancel.Token,new System.Collections.Generic.Dictionary<string,string>{{"DQT_PROCESS_FIXTURE",root}}));Program.True(System.Threading.SpinWait.SpinUntil(()=>System.IO.File.Exists(System.IO.Path.Combine(root,"ready")),5000),"Child did not start");cancel.Cancel();Program.Throws(()=>task.GetAwaiter().GetResult());System.Threading.Thread.Sleep(1000);Program.True(!System.IO.File.Exists(System.IO.Path.Combine(root,"survived")),"Cancelled helper child continued running");}});
    Program.Test("selected commit cannot prematurely finish a resolved merge",()=>{using(var f=new Fixture()){f.Write("a.txt","base\n");f.Write("b.txt","base\n");f.Commit("base");string first=f.Repo.CurrentBranch;f.Repo.Execute("checkout","-b","feature");f.Write("a.txt","feature\n");f.Write("b.txt","incoming\n");f.Commit("feature");f.Repo.Execute("checkout",first);f.Write("a.txt","main\n");f.Commit("main");Program.Throws(()=>f.Repo.Execute("merge","feature"));f.Write("a.txt","resolved\n");f.Repo.Execute("add","--","a.txt");string head=f.Repo.Execute("rev-parse","HEAD");Program.Throws(()=>f.Repo.CommitSelected(new[]{"a.txt"},"wrong subset",""));Program.Equal(head,f.Repo.Execute("rev-parse","HEAD"));f.Repo.Execute("commit","--no-edit");Program.Equal("incoming",f.Repo.Execute("show","HEAD:b.txt").Trim());}});
    Program.Test("selected literal wildcard filename does not commit its sibling",()=>{using(var f=new Fixture()){f.Write("a[1].txt","base\n");f.Write("a1.txt","base\n");f.Commit("base");f.Write("a[1].txt","selected\n");f.Write("a1.txt","not selected\n");f.Repo.CommitSelected(new[]{"a[1].txt"},"one literal file","");Program.Equal("selected",f.Repo.Execute("show","HEAD:a[1].txt").Trim());Program.Equal("base",f.Repo.Execute("show","HEAD:a1.txt").Trim());}});

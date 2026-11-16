@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Hide metadata-only working-tree entries when Git's clean conversion confirms there is no committable content; preserve staged, untracked, renamed, deleted and conflicted states.
 - Add in-app Gitea PR details (changed files, reviews, head commit checks) and review submission; list/upload release assets and publish an existing draft. Add stash patch inspection, staged-state restore, remote tag deletion and Git LFS tracking controls.
 - Guide merge/rebase/cherry-pick conflict resolution with side-by-side previews of both index versions and the working file; keep recovery copies and explicit staging, then provide Continue/Abort actions when all conflicts are resolved.
 - Fix Gitea v1.27.3 organization Publish for newly remembered sign-ins by requesting `write:organization` with repository write scope; show API operation, status, safe Gitea error detail and recovery steps for old tokens. Expand the repository selector and its dropdown without resizing the window.

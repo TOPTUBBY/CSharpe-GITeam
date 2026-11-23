@@ -856,7 +856,14 @@ namespace DqtGit.App {
    if(api!=null)dialog.LoadRepositories=()=>api.RepositoriesAsync();
    if(ShowView(dialog)!=DialogResult.OK)return;string path=dialog.TargetPath,url=dialog.RemoteUrl;
    if(dialog.GitHubToken.Length>0)githubCredential=new SessionCredential{ServerUrl="https://github.com/",Username=dialog.GitHubUsername,Secret=dialog.GitHubToken,IsToken=true};
-   if(await Work("Cloning repository",()=>Task.Run(()=>{using(var broker=CreateBroker(url)){var env=broker==null?null:broker.EnvironmentFor(AskPassPath);GitRepository.Clone(url,path,new GitRunner(GitPath),env,operation.Token);}}),false))await OpenRepository(path);
+   if(await Work("Cloning repository",()=>Task.Run(()=>{using(var broker=CreateBroker(url)){
+    var env=broker==null?null:broker.EnvironmentFor(AskPassPath),current=operation;string lastPhase=null;int lastPercent=-1;
+    GitRepository.Clone(url,path,new GitRunner(GitPath),env,current.Token,line=>{
+     GitTransferProgress progress;if(!GitTransferProgress.TryParse(line,out progress))return;
+     int percent=(int)progress.Percent;if(progress.Phase==lastPhase&&percent==lastPercent)return;
+     lastPhase=progress.Phase;lastPercent=percent;ReportTransferProgress(current,progress);
+    });
+   }}),false))await OpenRepository(path);
   }}
   string AskPassPath {get{return Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"DqtGit.AskPass.exe");}}
   CredentialBroker CreateBroker(string url){

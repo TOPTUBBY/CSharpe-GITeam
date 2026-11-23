@@ -35,9 +35,11 @@ namespace DqtGit.Core {
   public GitRepository(string path,string git){DirectoryPath=Path.GetFullPath(path);Runner=new GitRunner(git);}
   public static GitRepository Create(string path){return Create(path,null);}
   public static GitRepository Create(string path,string gitPath){Directory.CreateDirectory(path);var r=new GitRepository(path,gitPath);r.Execute("init");return r;}
-  public static GitRepository Clone(string url,string path,GitRunner runner,IDictionary<string,string> environment,CancellationToken cancel){
+  public static GitRepository Clone(string url,string path,GitRunner runner,IDictionary<string,string> environment,CancellationToken cancel){return Clone(url,path,runner,environment,cancel,null);}
+  public static GitRepository Clone(string url,string path,GitRunner runner,IDictionary<string,string> environment,CancellationToken cancel,Action<string> progress){
    ValidateRemote(url);string parent=Path.GetDirectoryName(Path.GetFullPath(path));Directory.CreateDirectory(parent);
-   var result=runner.Run(parent,new[]{"-c","credential.helper=","-c","credential.useHttpPath=true","-c","http.followRedirects=false","clone","--",url,Path.GetFullPath(path)},null,cancel,environment);
+   runner.TimeoutMilliseconds=Math.Max(runner.TimeoutMilliseconds,GitRunner.NetworkTimeoutMilliseconds);
+   var result=runner.Run(parent,new[]{"-c","credential.helper=","-c","credential.useHttpPath=true","-c","http.followRedirects=false","clone","--progress","--",url,Path.GetFullPath(path)},null,cancel,environment,progress);
    if(result.ExitCode!=0)throw new GitException(result);return new GitRepository(path,runner.ExecutablePath);
   }
   public static void ValidateRemote(string url){
@@ -48,10 +50,16 @@ namespace DqtGit.Core {
   }
   public GitResult TryExecute(IEnumerable<string> args,string input,IDictionary<string,string> env){lock(Gate){return Runner.Run(DirectoryPath,args,input,Cancellation,env);}}
   public string Execute(params string[] args){var r=TryExecute(args,null,null);if(r.ExitCode!=0)throw new GitException(r);return r.Output;}
-  public string Network(params string[] args){var r=TryExecute(new[]{"-c","credential.helper=","-c","credential.useHttpPath=true","-c","http.followRedirects=false"}.Concat(args),null,NetworkEnvironment);if(r.ExitCode!=0)throw new GitException(r);return r.Output+r.Error;}
+  GitResult RunNetwork(IEnumerable<string> args,Action<string> progress){
+   lock(Gate){
+    int timeout=Runner.TimeoutMilliseconds;Runner.TimeoutMilliseconds=Math.Max(timeout,GitRunner.NetworkTimeoutMilliseconds);
+    try{return Runner.Run(DirectoryPath,new[]{"-c","credential.helper=","-c","credential.useHttpPath=true","-c","http.followRedirects=false"}.Concat(args),null,Cancellation,NetworkEnvironment,progress);}
+    finally{Runner.TimeoutMilliseconds=timeout;}
+   }
+  }
+  public string Network(params string[] args){var r=RunNetwork(args,null);if(r.ExitCode!=0)throw new GitException(r);return r.Output+r.Error;}
   public string NetworkWithProgress(IEnumerable<string> args,Action<string> progress){
-   GitResult result;
-   lock(Gate){result=Runner.Run(DirectoryPath,new[]{"-c","credential.helper=","-c","credential.useHttpPath=true","-c","http.followRedirects=false"}.Concat(args),null,Cancellation,NetworkEnvironment,progress);}
+   var result=RunNetwork(args,progress);
    if(result.ExitCode!=0)throw new GitException(result);
    return result.Output+result.Error;
   }

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Allow long-running Clone, Fetch, Pull and Push operations up to 30 minutes, show Clone transfer progress, and distinguish a network timeout from user cancellation.
+
 - Keep Git graph commit subjects readable when many merge lanes are active; compact view shows a lane count and an optional horizontally scrollable full graph.
 
 - Add a Git graph tab beside the existing History commit list. Keep lane colors stable across commits, draw connected branch and merge lines, and show branch, tag and optional remote labels above commit subjects; preserve the History detail pane when switching tabs.

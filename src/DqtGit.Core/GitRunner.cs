@@ -18,6 +18,7 @@ namespace DqtGit.Core {
   public static string Redact(string s){return System.Text.RegularExpressions.Regex.Replace(s??"", @"(?i)(https?://)[^\s/@]+:[^\s/@]+@", "$1[redacted]@").Trim();}
  }
  public sealed class GitRunner {
+  public const int NetworkTimeoutMilliseconds=30*60*1000;
   [DllImport("kernel32.dll",SetLastError=true)] static extern bool CancelIoEx(Microsoft.Win32.SafeHandles.SafePipeHandle pipe,IntPtr overlapped);
   static void CloseInput(NamedPipeServerStream pipe){try{CancelIoEx(pipe.SafePipeHandle,IntPtr.Zero);}catch(ObjectDisposedException){}pipe.Dispose();}
   public string ExecutablePath {get;private set;}
@@ -119,7 +120,11 @@ namespace DqtGit.Core {
      });
      process.WaitForExit();
      if(!write.IsCompleted)CloseInput(inputPipe);
-     if(linked.IsCancellationRequested){try{Task.WaitAll(output,error,write);}catch(AggregateException){}throw new OperationCanceledException("Git operation cancelled or timed out.",linked.Token);}
+     if(linked.IsCancellationRequested){
+      try{Task.WaitAll(output,error,write);}catch(AggregateException){}
+      if(cancel.IsCancellationRequested)throw new OperationCanceledException("Git operation cancelled.",cancel);
+      throw new TimeoutException("Git operation timed out after "+TimeSpan.FromMilliseconds(TimeoutMilliseconds).TotalMinutes.ToString("0.#")+" minute(s).");
+     }
      Task.WaitAll(output,error,write);
      return new GitResult{ExitCode=process.ExitCode,Bytes=output.Result,Output=Encoding.UTF8.GetString(output.Result),Error=Encoding.UTF8.GetString(error.Result)};
     }

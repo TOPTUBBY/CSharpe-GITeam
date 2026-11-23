@@ -230,6 +230,12 @@ namespace DqtGit.Tests {
      Program.True(cancelled,"Expected operation cancellation");
     }
    });
+   Program.Test("automatic process timeout is reported separately from user cancellation",()=>{
+    string root=System.IO.Path.Combine(Environment.CurrentDirectory,"output","process-tests",Guid.NewGuid().ToString("N"));Directory.CreateDirectory(root);
+    var runner=new GitRunner(System.Reflection.Assembly.GetExecutingAssembly().Location){TimeoutMilliseconds=100};
+    bool timedOut=false;try{runner.Run(root,new[]{"--fixture-no-read-input"},null,System.Threading.CancellationToken.None,new System.Collections.Generic.Dictionary<string,string>{{"DQT_PROCESS_FIXTURE",root}});}catch(TimeoutException ex){timedOut=ex.Message.Contains("timed out");}
+    Program.True(timedOut,"Automatic timeout must not be presented as user cancellation");
+   });
    Program.Test("untrusted local clean filter cannot execute while inspecting status",()=>{using(var f=new Fixture()){f.Write("a.txt","base\n");f.Commit("base");f.Repo.Execute("config","filter.dqt.clean","DQT-invalid-clean-filter-fixture");f.Write(".gitattributes","a.txt filter=dqt\n");f.Write("a.txt","changed\n");Program.Throws(()=>f.Repo.Status());Program.Equal("changed\n",File.ReadAllText(System.IO.Path.Combine(f.Path,"a.txt")));}});
    Program.Test("status hides metadata-only worktree changes after clean conversion",()=>{using(var f=new Fixture()){
     string testHost=System.Reflection.Assembly.GetExecutingAssembly().Location.Replace("\\","/");

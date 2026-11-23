@@ -103,7 +103,7 @@ namespace DqtGit.App {
   private System.Windows.Forms.TextBox historySearch;
   private System.Windows.Forms.TabControl historyViews;
   private System.Windows.Forms.TabPage historyListPage,historyGraphPage;
-  private System.Windows.Forms.CheckBox historyRemote;
+  private System.Windows.Forms.CheckBox historyRemote,historyGraphAllLanes;
   private System.Windows.Forms.FlowLayoutPanel historyButtons;
   private System.Windows.Forms.Button moreHistoryButton;
   private System.Windows.Forms.Button compareButton;
@@ -249,6 +249,7 @@ namespace DqtGit.App {
   this.historyListPage=new System.Windows.Forms.TabPage("Commit list");this.historyListPage.Name="historyListPage";
   this.historyGraphPage=new System.Windows.Forms.TabPage("Git graph");this.historyGraphPage.Name="historyGraphPage";
   this.historyRemote=new System.Windows.Forms.CheckBox();this.historyRemote.Name="historyRemote";
+  this.historyGraphAllLanes=new System.Windows.Forms.CheckBox();this.historyGraphAllLanes.Name="historyGraphAllLanes";
    this.historyButtons=new System.Windows.Forms.FlowLayoutPanel();this.historyButtons.Name="historyButtons";
    this.moreHistoryButton=new System.Windows.Forms.Button();this.moreHistoryButton.Name="moreHistoryButton";
    this.compareButton=new System.Windows.Forms.Button();this.compareButton.Name="compareButton";
@@ -408,6 +409,7 @@ namespace DqtGit.App {
    this.historySplit.Dock=System.Windows.Forms.DockStyle.Fill;this.historySplit.Size=new System.Drawing.Size(1000,580);this.historySplit.SplitterDistance=427;
    this.historySearch.Dock=System.Windows.Forms.DockStyle.Top;this.historySearch.TextChanged+=new System.EventHandler(this.HistorySearch_Changed);
    this.historyRemote.Dock=System.Windows.Forms.DockStyle.Top;this.historyRemote.Height=25;this.historyRemote.Text="Show remote branches";this.historyRemote.Checked=true;this.historyRemote.CheckedChanged+=new System.EventHandler(this.HistoryRemote_Changed);
+   this.historyGraphAllLanes.Dock=System.Windows.Forms.DockStyle.Top;this.historyGraphAllLanes.Height=25;this.historyGraphAllLanes.Text="Show all graph lanes (scroll sideways)";this.historyGraphAllLanes.Visible=false;this.historyGraphAllLanes.CheckedChanged+=new System.EventHandler(this.HistoryGraphAllLanes_Changed);
    this.historyViews.Dock=System.Windows.Forms.DockStyle.Fill;this.historyViews.TabPages.AddRange(new System.Windows.Forms.TabPage[]{this.historyListPage,this.historyGraphPage});this.historyViews.SelectedIndexChanged+=new System.EventHandler(this.HistoryView_Changed);
    this.historyList.Dock=System.Windows.Forms.DockStyle.Fill;this.historyList.IntegralHeight=false;this.historyList.SelectionMode=System.Windows.Forms.SelectionMode.MultiExtended;this.historyList.SelectedIndexChanged+=new System.EventHandler(this.History_Changed);
    this.historyListPage.Controls.Add(this.historyList);
@@ -420,7 +422,7 @@ namespace DqtGit.App {
    this.historySubjectLabel.Dock=System.Windows.Forms.DockStyle.Top;this.historySubjectLabel.Height=38;this.historySubjectLabel.Font=new System.Drawing.Font("Segoe UI",13F,System.Drawing.FontStyle.Bold);this.historySubjectLabel.TextAlign=System.Drawing.ContentAlignment.MiddleLeft;this.historySubjectLabel.Padding=new System.Windows.Forms.Padding(12,0,0,0);this.historySubjectLabel.AutoEllipsis=true;
    this.historyMetaLabel.Dock=System.Windows.Forms.DockStyle.Fill;this.historyMetaLabel.Padding=new System.Windows.Forms.Padding(12,0,0,0);this.historyMetaLabel.TextAlign=System.Drawing.ContentAlignment.MiddleLeft;this.themeProvider.SetThemeRole(this.historyMetaLabel,"Muted");
    this.historyHeader.Controls.Add(this.historyMetaLabel);this.historyHeader.Controls.Add(this.historySubjectLabel);
-   this.sidebarHistoryTab.Controls.Add(this.historyViews);this.sidebarHistoryTab.Controls.Add(this.historyButtons);this.sidebarHistoryTab.Controls.Add(this.historyRemote);this.sidebarHistoryTab.Controls.Add(this.historySearch);this.historyTab.Controls.Add(this.historyDetailSplit);this.historyTab.Controls.Add(this.historyHeader);
+   this.sidebarHistoryTab.Controls.Add(this.historyViews);this.sidebarHistoryTab.Controls.Add(this.historyButtons);this.sidebarHistoryTab.Controls.Add(this.historyGraphAllLanes);this.sidebarHistoryTab.Controls.Add(this.historyRemote);this.sidebarHistoryTab.Controls.Add(this.historySearch);this.historyTab.Controls.Add(this.historyDetailSplit);this.historyTab.Controls.Add(this.historyHeader);
    this.pullsToolbar.Dock=System.Windows.Forms.DockStyle.Top;this.pullsToolbar.Height=48;this.pullsToolbar.Padding=new System.Windows.Forms.Padding(6,4,6,4);this.pullsToolbar.WrapContents=true;this.pullsToolbar.AutoScroll=false;this.pullsToolbar.Resize+=new System.EventHandler(this.WorkflowToolbar_Resize);
    this.remoteNameBox.Width=220;this.loadPullsButton.Text="Refresh";this.loadPullsButton.Width=90;this.loadPullsButton.Click+=new System.EventHandler(this.LoadPulls_Click);this.createPullButton.Text="Create PR";this.createPullButton.Width=100;this.createPullButton.Click+=new System.EventHandler(this.CreatePull_Click);this.checkoutPullButton.Text="Check out";this.checkoutPullButton.Width=100;this.checkoutPullButton.Click+=new System.EventHandler(this.CheckoutPull_Click);this.openPullButton.Text="Open review";this.openPullButton.Width=110;this.openPullButton.Click+=new System.EventHandler(this.OpenPull_Click);
    this.pullDetailsButton.Text="Details / checks";this.pullDetailsButton.Width=135;this.pullDetailsButton.Height=34;this.pullDetailsButton.Click+=new System.EventHandler(this.PullDetails_Click);

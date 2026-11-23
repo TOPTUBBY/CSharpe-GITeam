@@ -22,6 +22,10 @@ namespace DqtGit.Tests {
     var switchView=typeof(MainForm).GetMethod("HistoryView_Changed",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance);
     switchView.Invoke(form,new object[]{views,EventArgs.Empty});Program.Equal(DrawMode.OwnerDrawFixed,list.DrawMode);
     Program.Equal(3,list.Items.Count);Program.True(list.Items[0]==branch,"Graph does not include the other branch");
+    var allLanes=(CheckBox)form.Controls.Find("historyGraphAllLanes",true)[0];
+    Program.True(!allLanes.Checked&&!list.HorizontalScrollbar,"Git graph must start in compact view");
+    allLanes.Checked=true;Program.True(list.HorizontalScrollbar,"Full graph must allow horizontal scrolling");
+    allLanes.Checked=false;Program.True(!list.HorizontalScrollbar,"Compact graph must restore readable titles");
     var rows=(System.Collections.IList)typeof(MainForm).GetField("graphRows",flags).GetValue(form);
     var nodeColor=rows[0].GetType().GetField("NodeColor");
     Program.Equal(nodeColor.GetValue(rows[0]),nodeColor.GetValue(rows[1]));

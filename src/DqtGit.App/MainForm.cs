@@ -749,12 +749,20 @@ namespace DqtGit.App {
      }
      if(selected!=null)foreach(CommitInfo item in historyList.Items)if(item.Sha==selected){historyList.SelectedItem=item;break;}
     }finally{historyList.EndUpdate();}
+    ConfigureHistoryGraphLayout();
    }finally{rendering=wasRendering;}
   }
   void HistorySearch_Changed(object sender,EventArgs e){if(!rendering)RenderHistory();}
   async void HistoryRemote_Changed(object sender,EventArgs e){if(repository!=null&&!busy)try{await RefreshRepository(false,false,true);}catch(Exception ex){Error(ex);}}
+  void ConfigureHistoryGraphLayout(){
+   bool full=historyViews.SelectedTab==historyGraphPage&&historyGraphAllLanes.Checked;
+   historyList.HorizontalScrollbar=full;
+   historyList.HorizontalExtent=full?Math.Max(historyList.ClientSize.Width,12+graphRows.Select(r=>Math.Max(r.Before.Length,r.After.Length)).DefaultIfEmpty(0).Max()*16+300):0;
+  }
+  void HistoryGraphAllLanes_Changed(object sender,EventArgs e){ConfigureHistoryGraphLayout();historyList.Invalidate();}
   void HistoryView_Changed(object sender,EventArgs e){
    bool graph=historyViews.SelectedTab==historyGraphPage;
+   historyGraphAllLanes.Visible=graph;
    var page=graph?historyGraphPage:historyListPage;
    if(historyList.Parent!=page){historyList.Parent=page;historyList.Dock=DockStyle.Fill;}
    historyList.DrawMode=graph?DrawMode.OwnerDrawFixed:DrawMode.Normal;
@@ -769,7 +777,10 @@ namespace DqtGit.App {
    var row=graphRows[e.Index];var commit=(CommitInfo)historyList.Items[e.Index];bool selected=(e.State&DrawItemState.Selected)!=0;
    var background=selected?SystemColors.Highlight:historyList.BackColor;var foreground=selected?SystemColors.HighlightText:historyList.ForeColor;
    using(var brush=new SolidBrush(background))e.Graphics.FillRectangle(brush,e.Bounds);
-   int step=Math.Max(13,Math.Min(18,(e.Bounds.Width-145)/Math.Max(1,Math.Max(row.Before.Length,row.After.Length))));int left=e.Bounds.Left+12,mid=e.Bounds.Top+e.Bounds.Height/2;
+   bool full=historyGraphAllLanes.Checked;int step=16,left=e.Bounds.Left+12,mid=e.Bounds.Top+e.Bounds.Height/2;
+   int graphWidth=Math.Min(150,Math.Max(84,e.Bounds.Width/3));
+   var graphState=e.Graphics.Save();
+   if(!full)e.Graphics.SetClip(new Rectangle(e.Bounds.Left,e.Bounds.Top,graphWidth,e.Bounds.Height));
    Func<int,int> x=column=>left+column*step;
    foreach(string lane in row.Before){int from=Array.IndexOf(row.Before,lane);int to=Array.IndexOf(row.After,lane);
     using(var pen=new Pen(GraphColor(row.BeforeColors[from]),2)){
@@ -782,9 +793,19 @@ namespace DqtGit.App {
    }
    using(var brush=new SolidBrush(GraphColor(row.NodeColor)))e.Graphics.FillEllipse(brush,x(row.Column)-5,mid-5,10,10);
    if(row.Parents.Length>1)using(var pen=new Pen(foreground,1.5f))e.Graphics.DrawEllipse(pen,x(row.Column)-6,mid-6,12,12);
-   int labelX=Math.Min(e.Bounds.Right-35,left+Math.Max(4,Math.Max(row.Before.Length,row.After.Length))*step+8);
+   e.Graphics.Restore(graphState);
+   if(!full){
+    int hidden=Math.Max(0,Math.Max(row.Before.Length,row.After.Length)-(graphWidth-12)/step);
+    if(hidden>0){
+     var badge=new Rectangle(e.Bounds.Left+graphWidth-36,e.Bounds.Top+2,34,17);
+     using(var brush=new SolidBrush(background))e.Graphics.FillRectangle(brush,badge);
+     TextRenderer.DrawText(e.Graphics,"+"+hidden,historyList.Font,badge,foreground,TextFormatFlags.Right|TextFormatFlags.VerticalCenter|TextFormatFlags.SingleLine);
+    }
+   }
+   int labelX=full?left+Math.Max(4,Math.Max(row.Before.Length,row.After.Length))*step+8:e.Bounds.Left+graphWidth+8;
    string labels=commit.Labels==null?"":string.Join("  ",commit.Labels);
-   int width=Math.Max(0,e.Bounds.Right-labelX-4);
+   int right=full?Math.Max(e.Bounds.Right,e.Bounds.Left+historyList.HorizontalExtent):e.Bounds.Right;
+   int width=Math.Max(0,right-labelX-4);
    if(labels.Length>0)TextRenderer.DrawText(e.Graphics,labels,historyList.Font,new Rectangle(labelX,e.Bounds.Top+1,width,e.Bounds.Height/2),selected?foreground:GraphColor(row.NodeColor),TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis|TextFormatFlags.SingleLine);
    string title=commit.Subject+"  "+commit.Sha.Substring(0,7);
    TextRenderer.DrawText(e.Graphics,title,historyList.Font,new Rectangle(labelX,labels.Length>0?mid:e.Bounds.Top+2,width,labels.Length>0?e.Bounds.Height/2:e.Bounds.Height-4),foreground,TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis|TextFormatFlags.SingleLine);

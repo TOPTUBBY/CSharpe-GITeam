@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Keep Git graph commit subjects readable when many merge lanes are active; compact view shows a lane count and an optional horizontally scrollable full graph.
+
 - Add a Git graph tab beside the existing History commit list. Keep lane colors stable across commits, draw connected branch and merge lines, and show branch, tag and optional remote labels above commit subjects; preserve the History detail pane when switching tabs.
 
 - Hide metadata-only working-tree entries when Git's clean conversion confirms there is no committable content; preserve staged, untracked, renamed, deleted and conflicted states.

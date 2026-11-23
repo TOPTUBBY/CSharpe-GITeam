@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add a Git graph tab beside the existing History commit list. Show branch, tag and optional remote labels with merge parent lines; preserve commit selection and the History detail pane when switching tabs.
+
 - Hide metadata-only working-tree entries when Git's clean conversion confirms there is no committable content; preserve staged, untracked, renamed, deleted and conflicted states.
 - Add in-app Gitea PR details (changed files, reviews, head commit checks) and review submission; list/upload release assets and publish an existing draft. Add stash patch inspection, staged-state restore, remote tag deletion and Git LFS tracking controls.
 - Guide merge/rebase/cherry-pick conflict resolution with side-by-side previews of both index versions and the working file; keep recovery copies and explicit staging, then provide Continue/Abort actions when all conflicts are resolved.

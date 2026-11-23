@@ -18,7 +18,10 @@ namespace DqtGit.App {
   SettingsStore store;AppSettings settings;CredentialStore credentialStore;SessionCredential credential,githubCredential;GiteaClient api;
    GitRepository repository;CancellationTokenSource operation;bool busy,rendering,sessionReady,refreshing,historyRefreshPending,repositoryHasOrigin;volatile bool refreshNeeded;
   System.Windows.Forms.Timer watcherTimer,refreshAnimationTimer;FileSystemWatcher watcher;int historyLimit=200,diffVersion,historyVersion,refreshAngle,receiptVersion;
-  List<CommitInfo> history=new List<CommitInfo>();readonly List<string> log=new List<string>();
+  List<CommitInfo> history=new List<CommitInfo>(),graphHistory=new List<CommitInfo>();readonly List<string> log=new List<string>();
+  sealed class GraphRow {public string[] Before,After;public int Column;public string[] Parents;}
+  readonly List<GraphRow> graphRows=new List<GraphRow>();
+  static readonly Color[] graphColors={Color.FromArgb(0,153,207),Color.FromArgb(225,88,154),Color.FromArgb(47,180,108),Color.FromArgb(238,158,36),Color.FromArgb(145,112,220),Color.FromArgb(72,185,185)};
   HashSet<string> recentlyDiscarded=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
   readonly Dictionary<Control,bool> operationControls=new Dictionary<Control,bool>();
   long lastWatchChangeTicks,lastRepositoryRefreshTicks;
@@ -55,6 +58,7 @@ namespace DqtGit.App {
     if(diffBox.TextLength>0)SetDiff(diffBox.Text);
     if(historyBox.TextLength>0)SetHistoryContent(historyBox.Text);
    }finally{foreach(var position in positions)position.Restore();}
+   historyList.Invalidate();
   }
   public void InitializeSession(SettingsStore settingsStore){
    store=settingsStore;settings=store.Load();credentialStore=new CredentialStore(store.Root);
@@ -343,7 +347,7 @@ namespace DqtGit.App {
     if(repository==null||!string.Equals(repository.DirectoryPath,opened.DirectoryPath,StringComparison.OrdinalIgnoreCase)){
      ClearReceipt();rendering=true;try{
       fileList.Items.Clear();changesLabel.Text="Loading changes...";commitButton.Enabled=false;
-      history.Clear();historyList.Items.Clear();historyFilesList.Items.Clear();historyBox.Clear();historyVersion++;
+   history.Clear();graphHistory.Clear();graphRows.Clear();historyList.Items.Clear();historyFilesList.Items.Clear();historyBox.Clear();historyVersion++;
       SetDiff("");lastPreviewFingerprint=null;
      }finally{rendering=false;}
     }
@@ -378,7 +382,7 @@ namespace DqtGit.App {
    UpdateActiveTracking(null);
    rendering=true;
    try{
-    fileList.Items.Clear();history.Clear();historyList.Items.Clear();historyBox.Clear();historyFilesList.Items.Clear();historySubjectLabel.Text="";historyMetaLabel.Text="";historyFullText=null;historySha=null;historyVersion++;
+   fileList.Items.Clear();history.Clear();graphHistory.Clear();graphRows.Clear();historyList.Items.Clear();historyBox.Clear();historyFilesList.Items.Clear();historySubjectLabel.Text="";historyMetaLabel.Text="";historyFullText=null;historySha=null;historyVersion++;
     pullList.DataSource=null;pullList.Items.Clear();releaseList.DataSource=null;releaseList.Items.Clear();
     branchBox.Items.Clear();remoteNameBox.Clear();changesLabel.Text="Working tree";commitButton.Enabled=false;UpdateEmptyState();
     SetDiff("");
@@ -480,10 +484,10 @@ namespace DqtGit.App {
    string previousHeading=changesLabel.Text;changesLabel.Text=previousHeading+"  |  Checking changes...";
    try{
    var snapshot=await Task.Run(()=>{
-    var files=repo.Status();string gitOperation=repo.OperationInProgress();string branch=includeMetadata?repo.CurrentBranch:null;var branches=includeMetadata?repo.Branches():null;var commits=loadHistory?repo.History(historyLimit):null;
+    var files=repo.Status();string gitOperation=repo.OperationInProgress();string branch=includeMetadata?repo.CurrentBranch:null;var branches=includeMetadata?repo.Branches():null;var commits=loadHistory?repo.History(historyLimit):null;var graph=loadHistory?repo.GraphHistory(historyLimit,historyRemote.Checked):null;
     var tracking=includeMetadata?repo.TryExecute(new[]{"rev-list","--left-right","--count","HEAD...@{upstream}"},null,null):null;
     var remote=includeMetadata?repo.TryExecute(new[]{"remote","get-url","origin"},null,null):null;
-    return new {Files=files,GitOperation=gitOperation,Branch=branch,Branches=branches,History=commits,Tracking=tracking==null?null:tracking.ExitCode==0?tracking.Output.Trim():null,Origin=remote==null?null:remote.ExitCode==0?remote.Output.Trim():null};
+    return new {Files=files,GitOperation=gitOperation,Branch=branch,Branches=branches,History=commits,Graph=graph,Tracking=tracking==null?null:tracking.ExitCode==0?tracking.Output.Trim():null,Origin=remote==null?null:remote.ExitCode==0?remote.Output.Trim():null};
    });
    if(repository!=repo||IsDisposed)return;
    string selected=(fileList.SelectedItem as ChangedFile)==null?null:((ChangedFile)fileList.SelectedItem).Path;
@@ -506,7 +510,7 @@ namespace DqtGit.App {
     if(!Equals(branchBox.SelectedItem,shownBranch))branchBox.SelectedItem=shownBranch;
    }
    UpdateCommitButton();
-   if(snapshot.History!=null){history=snapshot.History;historyRefreshPending=false;RenderHistory();}
+   if(snapshot.History!=null){history=snapshot.History;graphHistory=snapshot.Graph;historyRefreshPending=false;RenderHistory();}
    if(fileList.SelectedIndex<0&&fileList.Items.Count>0)fileList.SelectedIndex=0;
    }finally{rendering=false;}
    activeGitOperation=snapshot.GitOperation;UpdateConflictControls();
@@ -735,12 +739,54 @@ namespace DqtGit.App {
    bool wasRendering=rendering;rendering=true;
    try{
     historyList.BeginUpdate();try{
-     historyList.Items.Clear();foreach(var item in history.Where(x=>(x.Subject+" "+x.Author+" "+x.Sha).IndexOf(historySearch.Text,StringComparison.OrdinalIgnoreCase)>=0))historyList.Items.Add(item);
+     historyList.Items.Clear();graphRows.Clear();var lanes=new List<string>();
+     foreach(var item in (historyViews.SelectedTab==historyGraphPage?graphHistory:history).Where(x=>(x.Subject+" "+x.Author+" "+x.Sha+" "+string.Join(" ",x.Labels??new string[0])).IndexOf(historySearch.Text,StringComparison.OrdinalIgnoreCase)>=0)){
+      int column=lanes.IndexOf(item.Sha);if(column<0){column=lanes.Count;lanes.Add(item.Sha);}
+      var before=lanes.ToArray();lanes.RemoveAt(column);
+      var parents=item.Parents??new string[0];int insert=column;
+      foreach(var parent in parents)if(!lanes.Contains(parent))lanes.Insert(Math.Min(insert++,lanes.Count),parent);
+      graphRows.Add(new GraphRow{Before=before,After=lanes.ToArray(),Column=column,Parents=parents});historyList.Items.Add(item);
+     }
      if(selected!=null)foreach(CommitInfo item in historyList.Items)if(item.Sha==selected){historyList.SelectedItem=item;break;}
     }finally{historyList.EndUpdate();}
    }finally{rendering=wasRendering;}
   }
   void HistorySearch_Changed(object sender,EventArgs e){if(!rendering)RenderHistory();}
+  async void HistoryRemote_Changed(object sender,EventArgs e){if(repository!=null&&!busy)try{await RefreshRepository(false,false,true);}catch(Exception ex){Error(ex);}}
+  void HistoryView_Changed(object sender,EventArgs e){
+   bool graph=historyViews.SelectedTab==historyGraphPage;
+   var page=graph?historyGraphPage:historyListPage;
+   if(historyList.Parent!=page){historyList.Parent=page;historyList.Dock=DockStyle.Fill;}
+   historyList.DrawMode=graph?DrawMode.OwnerDrawFixed:DrawMode.Normal;
+   historyList.ItemHeight=graph?Math.Max(26,TextRenderer.MeasureText("Ag",historyList.Font).Height+9):Math.Max(16,TextRenderer.MeasureText("Ag",historyList.Font).Height);
+   historyList.DrawItem-=HistoryGraph_DrawItem;if(graph)historyList.DrawItem+=HistoryGraph_DrawItem;
+   RenderHistory();
+   historyList.Invalidate();
+  }
+  static Color GraphColor(string sha){unchecked{int hash=0;foreach(char c in sha)hash=hash*31+c;return graphColors[(hash&int.MaxValue)%graphColors.Length];}}
+  void HistoryGraph_DrawItem(object sender,DrawItemEventArgs e){
+   if(e.Index<0||e.Index>=graphRows.Count)return;
+   var row=graphRows[e.Index];var commit=(CommitInfo)historyList.Items[e.Index];bool selected=(e.State&DrawItemState.Selected)!=0;
+   var background=selected?SystemColors.Highlight:historyList.BackColor;var foreground=selected?SystemColors.HighlightText:historyList.ForeColor;
+   using(var brush=new SolidBrush(background))e.Graphics.FillRectangle(brush,e.Bounds);
+   int step=Math.Max(13,Math.Min(18,(e.Bounds.Width-145)/Math.Max(1,Math.Max(row.Before.Length,row.After.Length))));int left=e.Bounds.Left+12,mid=e.Bounds.Top+e.Bounds.Height/2;
+   Func<int,int> x=column=>left+column*step;
+   foreach(string lane in row.Before){int from=Array.IndexOf(row.Before,lane);int to=Array.IndexOf(row.After,lane);if(to<0)continue;
+    using(var pen=new Pen(GraphColor(lane),2)){
+     e.Graphics.DrawLine(pen,x(from),e.Bounds.Top,x(from),mid);
+     e.Graphics.DrawLine(pen,x(from),mid,x(to),e.Bounds.Bottom);
+    }
+   }
+   foreach(string parent in row.Parents){int to=Array.IndexOf(row.After,parent);if(to<0)continue;
+    using(var pen=new Pen(GraphColor(parent),2))e.Graphics.DrawLine(pen,x(row.Column),mid,x(to),e.Bounds.Bottom);
+   }
+   using(var brush=new SolidBrush(GraphColor(commit.Sha)))e.Graphics.FillEllipse(brush,x(row.Column)-5,mid-5,10,10);
+   int labelX=Math.Min(e.Bounds.Right-35,left+Math.Max(row.Before.Length,row.After.Length)*step+13);
+   string labels=commit.Labels==null?"":string.Join("  ",commit.Labels);
+   string title=(labels.Length==0?"":"["+labels+"]  ")+commit.Subject+"  "+commit.Sha.Substring(0,7);
+   TextRenderer.DrawText(e.Graphics,title,historyList.Font,new Rectangle(labelX,e.Bounds.Top+2,Math.Max(0,e.Bounds.Right-labelX-4),e.Bounds.Height-4),foreground,TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis|TextFormatFlags.SingleLine);
+   e.DrawFocusRectangle();
+  }
   void SetHistoryContent(string text){
    string normalized=(text??"").Replace("\r\n","\n");if(normalized.Length>256*1024)normalized=normalized.Substring(0,256*1024)+"\n[Preview truncated.]";
    historyBox.Text=normalized;

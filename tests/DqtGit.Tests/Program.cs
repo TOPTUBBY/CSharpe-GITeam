@@ -15,7 +15,7 @@ namespace DqtGit.Tests {
    if(Array.IndexOf(args,"--fixture-echo-input")>=0){using(var bytes=new MemoryStream()){Console.OpenStandardInput().CopyTo(bytes);Console.Write(Convert.ToBase64String(bytes.ToArray()));return 0;}}
    if(Array.IndexOf(args,"--fixture-child")>=0){string root=Environment.GetEnvironmentVariable("DQT_PROCESS_FIXTURE");File.WriteAllText(System.IO.Path.Combine(root,"ready"),"ready");System.Threading.Thread.Sleep(800);File.WriteAllText(System.IO.Path.Combine(root,"survived"),"unexpected");return 0;}
    if(Array.IndexOf(args,"--fixture-parent")>=0){using(var child=System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(System.Reflection.Assembly.GetExecutingAssembly().Location,"--fixture-child"){UseShellExecute=false,CreateNoWindow=true})){child.WaitForExit();return child.ExitCode;}}
-   if(args.Length==0||args[0]=="git")GitTests.Run();if(args.Length==0||args[0]=="account")AccountTests.Run();if(args.Length==0||args[0]=="release")ReleaseTests.Run();if(args.Length==0||args[0]=="ui")UiTests.Run();Console.WriteLine(passed+" passed, "+failed+" failed, "+skipped+" skipped");return failed==0?0:1;
+   if(args.Length>0&&args[0]=="graph")GitTests.RunGraph();if(args.Length==0||args[0]=="git")GitTests.Run();if(args.Length==0||args[0]=="account")AccountTests.Run();if(args.Length==0||args[0]=="release")ReleaseTests.Run();if(args.Length==0||args[0]=="ui")UiTests.Run();Console.WriteLine(passed+" passed, "+failed+" failed, "+skipped+" skipped");return failed==0?0:1;
   }
  }
  internal sealed class SkipTest:Exception{public SkipTest(string reason):base(reason){}}

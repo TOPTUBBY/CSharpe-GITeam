@@ -13,6 +13,7 @@ namespace DqtGit.Core {
  }
  public sealed class CommitInfo {
   public string Sha {get;set;} public string Subject {get;set;} public string Author {get;set;} public string Date {get;set;}
+  public string[] Parents {get;set;} public string[] Labels {get;set;}
   public override string ToString(){return Sha.Substring(0,7)+"  "+Subject+"  ("+Author+")";}
  }
  public sealed class HistoryDetail {public string Text {get;set;}public string[] Files {get;set;}}
@@ -279,6 +280,20 @@ namespace DqtGit.Core {
   public List<CommitInfo> History(int limit){
    if(!HasHead)return new List<CommitInfo>();var fields=Execute("log","-"+Math.Max(1,Math.Min(limit,2000)),"--format=%H%x00%s%x00%an%x00%aI%x00").Split('\0');var result=new List<CommitInfo>();
    for(int i=0;i+3<fields.Length;i+=4)result.Add(new CommitInfo{Sha=fields[i].Trim(),Subject=fields[i+1],Author=fields[i+2],Date=fields[i+3]});return result;
+  }
+  public List<CommitInfo> GraphHistory(int limit,bool remote){
+   if(!HasHead)return new List<CommitInfo>();
+   var args=new List<string>{"log","--topo-order","--decorate=full","-"+Math.Max(1,Math.Min(limit,2000)),"--format=%H%x00%s%x00%an%x00%aI%x00%P%x00%D%x00","HEAD","--branches","--tags"};
+   if(remote)args.Add("--remotes");
+   var fields=Execute(args.ToArray()).Split('\0');var commits=new List<CommitInfo>();
+   for(int i=0;i+5<fields.Length;i+=6){
+    string sha=fields[i].Trim();if(sha.Length!=40)continue;
+    string[] labels=fields[i+5].Split(new[]{", "},StringSplitOptions.RemoveEmptyEntries)
+     .Select(x=>x.Trim()).Where(x=>x=="HEAD"||x.StartsWith("HEAD -> ")||x.StartsWith("refs/heads/")||(remote&&x.StartsWith("refs/remotes/"))||x.StartsWith("tag: refs/tags/"))
+     .Select(x=>x.StartsWith("HEAD -> ")?"HEAD → "+x.Substring(8).Replace("refs/heads/",""):x.StartsWith("tag: refs/tags/")?x.Substring(15):x.Replace("refs/heads/","").Replace("refs/remotes/","")).ToArray();
+    commits.Add(new CommitInfo{Sha=sha,Subject=fields[i+1],Author=fields[i+2],Date=fields[i+3],Parents=fields[i+4].Split(new[]{' '},StringSplitOptions.RemoveEmptyEntries),Labels=labels});
+   }
+   return commits;
   }
   public HistoryDetail LoadHistoryDetail(string sha){
    if(string.IsNullOrWhiteSpace(sha)||sha.Length!=40||sha.Any(c=>!Uri.IsHexDigit(c)))throw new ArgumentException("Select a valid commit.");

@@ -6,7 +6,24 @@ using DqtGit.App;
 using DqtGit.Core;
 namespace DqtGit.Tests {
  internal static class GitTests {
+  public static void RunGraph(){
+   Program.Test("Git graph shows branches, remote labels and merge parents",()=>{using(var f=new Fixture()){
+    f.Write("base.txt","base");f.Commit("base");string original=f.Repo.CurrentBranch;
+    f.Repo.Execute("checkout","-b","feature/graph");f.Write("feature.txt","feature");f.Commit("feature");
+    string feature=f.Repo.Execute("rev-parse","HEAD").Trim();
+    f.Repo.Execute("checkout",original);f.Write("main.txt","main");f.Commit("main");
+    f.Repo.Execute("merge","--no-ff","feature/graph","-m","merge feature");
+    var rows=f.Repo.GraphHistory(30,false);
+    Program.Equal(2,rows[0].Parents.Length);
+    Program.True(rows.Any(x=>x.Sha==feature&&x.Labels.Contains("feature/graph")),"Branch label missing");
+    Program.True(rows[0].Labels.Any(x=>x.Contains(original)),"Current branch missing");
+    f.Repo.Execute("update-ref","refs/remotes/origin/graph",feature);
+    Program.True(!f.Repo.GraphHistory(30,false).Any(x=>x.Labels.Contains("origin/graph")),"Remote label appeared while remote branches were hidden");
+    Program.True(f.Repo.GraphHistory(30,true).Any(x=>x.Labels.Contains("origin/graph")),"Remote label missing");
+   }});
+  }
   public static void Run(){
+   RunGraph();
    Program.Test("stash preview and index-aware apply preserve staged and unstaged work",()=>{using(var f=new Fixture()){
     f.Write("staged.txt","base\n");f.Write("unstaged.txt","base\n");f.Commit("base");
     f.Write("staged.txt","staged edit\n");f.Repo.Execute("add","--","staged.txt");f.Write("unstaged.txt","working edit\n");

@@ -6,6 +6,26 @@ using DqtGit.App;
 namespace DqtGit.Tests {
  internal static class UiTests {
   public static void Run(){
+   Program.Test("history switches between list and Git graph without losing commit selection",()=>{using(var form=new MainForm()){
+    var views=(TabControl)form.Controls.Find("historyViews",true)[0];var list=(ListBox)form.Controls.Find("historyList",true)[0];
+    var remote=(CheckBox)form.Controls.Find("historyRemote",true)[0];
+    var flags=System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance;
+    var current=new DqtGit.Core.CommitInfo{Sha=new string('a',40),Subject="current",Parents=new string[0]};
+    var branch=new DqtGit.Core.CommitInfo{Sha=new string('b',40),Subject="branch merge",Parents=new[]{current.Sha},Labels=new[]{"feature"}};
+    typeof(MainForm).GetField("history",flags).SetValue(form,new System.Collections.Generic.List<DqtGit.Core.CommitInfo>{current});
+    typeof(MainForm).GetField("graphHistory",flags).SetValue(form,new System.Collections.Generic.List<DqtGit.Core.CommitInfo>{branch,current});
+    typeof(MainForm).GetMethod("RenderHistory",flags).Invoke(form,null);Program.Equal(1,list.Items.Count);
+    Program.Equal(2,views.TabPages.Count);Program.True(remote.Checked,"Remote branches should be available initially");
+    Program.Equal(DrawMode.Normal,list.DrawMode);
+    form.CreateControl();views.CreateControl();views.SelectedIndex=1;
+    var switchView=typeof(MainForm).GetMethod("HistoryView_Changed",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance);
+    switchView.Invoke(form,new object[]{views,EventArgs.Empty});Program.Equal(DrawMode.OwnerDrawFixed,list.DrawMode);
+    Program.Equal(2,list.Items.Count);Program.True(list.Items[0]==branch,"Graph does not include the other branch");
+    Program.True(list.Parent==views.TabPages[1],"Graph must contain the same commit list used by History details");
+    views.SelectedIndex=0;switchView.Invoke(form,new object[]{views,EventArgs.Empty});Program.Equal(DrawMode.Normal,list.DrawMode);
+    Program.Equal(1,list.Items.Count);
+    Program.True(list.Parent==views.TabPages[0],"Commit list was not restored");
+   }});
    Program.Test("PR and release controls expose details review and publication without scrolling",()=>{using(var form=new MainForm()){
     var pulls=(FlowLayoutPanel)form.Controls.Find("pullsToolbar",true)[0];var releases=(FlowLayoutPanel)form.Controls.Find("releasesToolbar",true)[0];
     Program.True(pulls.WrapContents&&!pulls.AutoScroll&&releases.WrapContents&&!releases.AutoScroll,"Workflow controls should wrap at narrow widths");

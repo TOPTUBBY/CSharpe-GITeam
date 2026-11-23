@@ -1,5 +1,17 @@
 # Validation record
 
+## Current verified baseline — 2026-11-23
+
+- GitHub Actions run [45135949239](https://github.com/TOPTUBBY/CSharpe-DQTGitManager/actions/runs/45135949239) on Windows completed with **107 passed, 0 failed, 0 skipped**.
+- The process-owner regression starts a real owned child tree, terminates the GITeam owner process and verifies that the helper child cannot survive.
+- Cancellation and timeout regressions verify that user cancellation, process timeout and descendant-process cleanup remain separate behaviors.
+- Git graph fixtures cover branch labels, remote labels, merge parents and dense-lane compaction. UI fixtures cover switching between Commit list and Git graph without losing commit selection.
+- The user confirmed successful cloning of [morluto/rea](https://github.com/morluto/rea) after the long-operation timeout and Clone progress changes.
+- User-reported Gitea LAN checks cover commit, pull and push with personal and organization repositories and visible failures when networking is disabled.
+- No claim is made yet for token expiry, deliberately insufficient permissions, rejected-push recovery, reconnect/retry, full DPI/accessibility acceptance or automatic-update interruption recovery.
+
+Earlier entries below are retained as historical evidence and may contain older test totals.
+
 ## PR, release, stash, tag and LFS acceptance on the IT PC
 
 Automated HTTP fixtures verify Gitea request methods, paths, token headers, review payload, draft PATCH and byte-exact release asset upload. Git fixtures cover stash preview/index restore, remote-tag deletion and LFS `.gitattributes` tracking. These fixtures do not contact the user's Gitea LAN. On a disposable Gitea v1.27.3 repository, create a PR with a build status and review, confirm the in-app details match Gitea, submit a test review, upload a small draft-release attachment and publish the draft. In a separate disposable local repository, stage one file, modify another, stash and apply with staged state; inspect that the index and working tree match. Push a temporary tag, delete it remotely from Git actions, check the local tag remains; track `*.bin` with LFS and review `.gitattributes` before committing. Check toolbar rows and Light/Dark theme on the IT PC. No live LAN acceptance is claimed until those checks are completed.

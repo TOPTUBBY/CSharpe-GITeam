@@ -1,5 +1,19 @@
 # DQT Git Manager implementation ledger
 
+## Current development status — 2026-11-23
+
+- Branch: `develop/v1.0.0`; current development version remains `1.0.0-dev.1`.
+- Windows CI baseline: **107 passed, 0 failed, 0 skipped** on both the feature commit and the resulting development branch.
+- Daily Git workflow is implemented: add/create/clone, selected and partial commit, discard recovery, fetch/pull/push, branch operations, searchable history, commit comparison and Git graph.
+- Git graph now shows branch/remote labels and merge parents, and compacts dense histories so commit subjects remain readable.
+- Gitea organization Publish uses the required repository and organization token scopes. Automated fixtures cover remembered sign-in, password and personal access token paths, safe 401/403/409/422 errors and organization owner selection.
+- Clone, Fetch, Pull and Push allow long transfers up to 30 minutes. Clone reports transfer progress and distinguishes timeout from user cancellation. The user confirmed that `https://github.com/morluto/rea` now clones successfully.
+- `DqtGit.ProcessHost` monitors the owning GITeam process. If the application exits unexpectedly, its Windows Job closes the Git/helper process tree instead of leaving an orphan that locks build output.
+- User-reported LAN evidence covers commit, pull and push against personal and organization repositories plus failure messages when networking is disabled. Token expiry, deliberately insufficient permissions, rejected pushes and reconnect/retry remain release checks.
+- Remaining v1.0.0 work is release focused: target IT PC acceptance, DPI/keyboard/high-contrast/Designer checks, portable package qualification and safe automatic-update interruption recovery.
+
+## Historical implementation ledger
+
 Plan: docs/superpowers/plans/2026-11-02-dqt-git-manager.md
 Spec: docs/superpowers/specs/2026-11-02-dqt-git-manager-design.md
 

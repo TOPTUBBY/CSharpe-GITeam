@@ -16,3 +16,8 @@ The reviewer considered the foundation substantial and identified Important issu
 | Publish checked origin only after creating remote | Check local origin before API mutation |
 
 No final-release readiness is claimed. The reviewer declined to judge actual Visual Studio round-trip, DPI/keyboard/high-contrast appearance, live LAN/OTP/SSO/permissions, local transport under host MSYS restrictions, IT policy and full Desktop parity. These remain in VALIDATION.md/PARITY.md.
+
+
+## Post-review lifecycle correction — 2026-11-23
+
+The owned process host originally terminated descendants when an operation completed or was cancelled, but it did not observe the lifetime of the GITeam application process. A crash or forced application exit could therefore leave `DqtGit.ProcessHost.exe` orphaned and lock the build output. GitRunner now passes its owner PID, ProcessHost monitors both owner and child, and the Windows Job closes the entire helper tree if the owner exits. The Windows regression and the full **107-test** CI suite pass.

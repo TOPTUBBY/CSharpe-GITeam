@@ -29,7 +29,7 @@ Native Windows Git/Gitea client for engineering repositories, with Delta-inspire
 |---|---|
 | Appearance | Delta blue/cyan/lime, Light/Dark/System, editable palette |
 | GUI editing | Eight owned Forms with .cs/.Designer.cs/.resx and color opt-out |
-| Git work | Add/create/clone, changes, selected/partial commits, history, branches, merge/rebase actions, stash and tags |
+| Git work | Add/create/clone, changes, selected/partial commits, searchable history with Git graph, branches, merge/rebase actions, stash and tags |
 | Preserve work | Unrelated staged snapshots retained; selected commits reject in-progress merge/rebase |
 | Gitea | Password/token/OTP flow, optional encrypted token, repo/PR/draft release actions |
 | Offline | Local diff/commit/history without mandatory login |
@@ -55,7 +55,7 @@ The development GitHub repository is separate from the Gitea server used by the 
 | Debug / Release | .NET Framework 4.5 | VS2019 or earlier + net45 targeting pack, or compatible MSBuild/ref assemblies |
 | Designer48 | .NET Framework 4.8 | Modern Visual Studio + desktop .NET workload and net48 targeting pack |
 
-Microsoft documents that VS2022+ cannot target Framework 4.0–4.5.1. Use **Designer48** for the modern route. Both targets built here; actual Visual Studio Designer save/reopen acceptance is pending on the user's IDE.
+Microsoft documents that VS2022+ cannot target Framework 4.0–4.5.1. Use **Designer48** for the modern route. Both targets build on Windows CI. The latest `develop/v1.0.0` verification completed **107 tests with 0 failures and 0 skips**; actual Visual Studio Designer save/reopen acceptance remains pending on the user's IDE.
 
 ~~~powershell
 .\build.ps1 -Test
@@ -96,7 +96,7 @@ Fsmonitor is disabled on inspection. Repository hooks/local executable filters s
 
 ## Verification and troubleshooting
 
-- Run build.ps1 -Test; inspect the final passed/failed/skipped counts.
+- Run build.ps1 -Test; inspect the final passed/failed/skipped counts. The current Windows CI baseline is **107 passed, 0 failed, 0 skipped**.
 - A skipped MSYS namespace test means a host restriction, not transport success. Rerun on the target machine.
 - Missing helper: extract the entire package instead of copying only DqtGit.App.exe.
 - Designer error: check configuration/workload/targeting pack and record the full IDE error/version.

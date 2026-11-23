@@ -6,6 +6,18 @@ using DqtGit.App;
 namespace DqtGit.Tests {
  internal static class UiTests {
   public static void Run(){
+   Program.Test("existing GitHub repositories can configure a masked session credential",()=>{
+    using(var dialog=new GitHubCredentialDialog()){
+     var token=dialog.Controls.Find("tokenBox",true);
+     Program.True(token.Length==1&&((TextBox)token[0]).UseSystemPasswordChar,"GitHub token must be masked");
+     Program.True(Array.IndexOf(ActionDialog.Operations,"Set GitHub credentials")>=0,"Existing repository has no credential action");
+     Program.True(Array.IndexOf(ActionDialog.Operations,"Clear GitHub credentials")>=0,"Credential cannot be cleared from session");
+     Program.True(CloneRepositoryDialog.IsGitHubUrl("https://github.com/team/repo.git"),"GitHub URL rejected");
+     Program.True(!CloneRepositoryDialog.IsGitHubUrl("https://github.com.evil.invalid/team/repo.git"),"Credentials might leak to another host");
+     var guidance=typeof(MainForm).GetMethod("ErrorGuidance",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Static);
+     Program.True(((string)guidance.Invoke(null,new object[]{new InvalidOperationException("remote: Invalid username or token; Authentication failed for 'https://github.com/team/repo.git'")})).Contains("Set GitHub credentials"),"Failed Push does not explain how to update GitHub token");
+    }
+   });
    Program.Test("history switches between list and Git graph without losing commit selection",()=>{using(var form=new MainForm()){
     var views=(TabControl)form.Controls.Find("historyViews",true)[0];var list=(ListBox)form.Controls.Find("historyList",true)[0];
     var remote=(CheckBox)form.Controls.Find("historyRemote",true)[0];

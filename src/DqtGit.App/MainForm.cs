@@ -125,8 +125,8 @@ namespace DqtGit.App {
      return "The remote server is unreachable. Check the network connection and server availability, then retry. Your local files and commits are unchanged.";
     if(message.IndexOf("No such remote 'origin'",StringComparison.OrdinalIgnoreCase)>=0)
      return "Choose File > Publish to Gitea to create a private repository, or use Git actions > Set origin URL for an existing remote, then Push.";
-    if(message.IndexOf("github.com",StringComparison.OrdinalIgnoreCase)>=0&&(message.IndexOf("could not read Username",StringComparison.OrdinalIgnoreCase)>=0||message.IndexOf("Authentication failed",StringComparison.OrdinalIgnoreCase)>=0||message.IndexOf("Repository not found",StringComparison.OrdinalIgnoreCase)>=0))
-     return "Check the GitHub URL and your access to the repository. For a private HTTPS repository, enter your GitHub username and personal access token in Clone; Gitea sign-in does not authenticate to GitHub.";
+    if(message.IndexOf("github.com",StringComparison.OrdinalIgnoreCase)>=0&&(message.IndexOf("could not read Username",StringComparison.OrdinalIgnoreCase)>=0||message.IndexOf("Authentication failed",StringComparison.OrdinalIgnoreCase)>=0||message.IndexOf("Invalid username or token",StringComparison.OrdinalIgnoreCase)>=0||message.IndexOf("Repository not found",StringComparison.OrdinalIgnoreCase)>=0))
+     return "Check your GitHub access and HTTPS origin URL. For Push, choose Git actions > Set GitHub credentials to enter or replace your username and personal access token, then retry. Gitea sign-in does not authenticate to GitHub.";
     if(message.IndexOf("output exceeded the display limit",StringComparison.OrdinalIgnoreCase)>=0)
      return "This diff is too large to display. Select a smaller file in History, or open it in your editor.";
     if(message.IndexOf("no upstream",StringComparison.OrdinalIgnoreCase)>=0||message.IndexOf("no tracking information",StringComparison.OrdinalIgnoreCase)>=0)
@@ -866,6 +866,13 @@ namespace DqtGit.App {
    }}),false))await OpenRepository(path);
   }}
   string AskPassPath {get{return Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"DqtGit.AskPass.exe");}}
+  bool SetGitHubCredentials(){
+   using(var dialog=new GitHubCredentialDialog{Username=githubCredential==null?"":githubCredential.Username}){
+    if(ShowView(dialog)!=DialogResult.OK)return false;
+    githubCredential=new SessionCredential{ServerUrl="https://github.com/",Username=dialog.Username,Secret=dialog.Token,IsToken=true};
+    SetStatus("GitHub credentials available for this session. Retry Push.");return true;
+   }
+  }
   CredentialBroker CreateBroker(string url){
    Uri uri;
    if(Uri.TryCreate(url,UriKind.Absolute,out uri)&&(uri.Scheme=="http"||uri.Scheme=="https")){
@@ -877,6 +884,10 @@ namespace DqtGit.App {
   async Task<bool> NetworkOperation(string name,string[] args,string successMessage=null){
    if(repository==null)return false;
    string output=null;var repo=repository;
+   if(args.Length>0&&args[0]=="push"&&githubCredential==null){
+    var pushRemote=repo.TryExecute(new[]{"remote","get-url","--push","origin"},null,null);
+    if(pushRemote.ExitCode==0&&CloneRepositoryDialog.IsGitHubUrl(pushRemote.Output.Trim())&&!SetGitHubCredentials())return false;
+   }
    bool success=await Work(name,()=>Task.Run(()=>{
     string url=(args.Length>0&&args[0]=="push"?repository.Execute("remote","get-url","--push","origin"):repository.Execute("remote","get-url","origin")).Trim();GitRepository.ValidateRemote(url);
     using(var broker=CreateBroker(url)){
@@ -969,6 +980,12 @@ namespace DqtGit.App {
       repository.Runner.AllowExecutableExtensions=trust;store.Save(settings);SetStatus(trust?"Repository extensions explicitly trusted.":"Repository hooks and local filters disabled.");return;
      }
      if(action=="Push tags"){await NetworkOperation("Pushing tags",new[]{"push","origin","--tags"});return;}
+     if(action=="Set GitHub credentials"){
+      string url=repository.Execute("remote","get-url","--push","origin").Trim();
+      if(!CloneRepositoryDialog.IsGitHubUrl(url))throw new InvalidOperationException("This repository does not push to a GitHub HTTPS URL.");
+      SetGitHubCredentials();return;
+     }
+     if(action=="Clear GitHub credentials"){githubCredential=null;SetStatus("GitHub credentials cleared from this session.");return;}
      if(action=="Delete remote tag"){
       var tag=GitRepository.ValidateTagName(target);repository.Execute("check-ref-format","refs/tags/"+tag);
       if(!Confirm("Delete remote tag '"+tag+"' from origin? This changes the remote and cannot be undone by this action."))return;

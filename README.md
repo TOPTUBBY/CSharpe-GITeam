@@ -111,3 +111,7 @@ Fsmonitor is disabled on inspection. Repository hooks/local executable filters s
 [CHANGELOG.md](CHANGELOG.md). Owner: **TOPTUBBY / Patiphan Phakdeeburi**. Application source uses the existing [MIT license](LICENSE). Bundled Git/LFS/dependencies retain their licenses; see [third-party notices](third_party/NOTICE.md).
 
 <div align="center">GITeam - Gitea Manager · Engineering source control · Designer-editable Windows UI</div>
+
+### GitHub HTTPS repositories
+
+To Push an existing GitHub repository, GITeam requests your GitHub username and a personal access token with write access. Use **Git actions > Set GitHub credentials** to replace an expired token, or **Clear GitHub credentials** to remove it from this session. The token stays in memory and is not written to project settings. Gitea sign-in is separate from GitHub authentication.

@@ -19,7 +19,7 @@ namespace DqtGit.App {
    GitRepository repository;CancellationTokenSource operation;bool busy,rendering,sessionReady,refreshing,historyRefreshPending,repositoryHasOrigin;volatile bool refreshNeeded;
   System.Windows.Forms.Timer watcherTimer,refreshAnimationTimer;FileSystemWatcher watcher;int historyLimit=200,diffVersion,historyVersion,refreshAngle,receiptVersion;
   List<CommitInfo> history=new List<CommitInfo>(),graphHistory=new List<CommitInfo>();readonly List<string> log=new List<string>();
-  sealed class GraphRow {public string[] Before,After;public int Column;public string[] Parents;}
+  sealed class GraphRow {public string[] Before,After;public int[] BeforeColors,AfterColors;public int Column,NodeColor;public string[] Parents;}
   readonly List<GraphRow> graphRows=new List<GraphRow>();
   static readonly Color[] graphColors={Color.FromArgb(0,153,207),Color.FromArgb(225,88,154),Color.FromArgb(47,180,108),Color.FromArgb(238,158,36),Color.FromArgb(145,112,220),Color.FromArgb(72,185,185)};
   HashSet<string> recentlyDiscarded=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -739,13 +739,13 @@ namespace DqtGit.App {
    bool wasRendering=rendering;rendering=true;
    try{
     historyList.BeginUpdate();try{
-     historyList.Items.Clear();graphRows.Clear();var lanes=new List<string>();
+     historyList.Items.Clear();graphRows.Clear();var lanes=new List<string>();var laneColors=new Dictionary<string,int>();int nextColor=0;
      foreach(var item in (historyViews.SelectedTab==historyGraphPage?graphHistory:history).Where(x=>(x.Subject+" "+x.Author+" "+x.Sha+" "+string.Join(" ",x.Labels??new string[0])).IndexOf(historySearch.Text,StringComparison.OrdinalIgnoreCase)>=0)){
-      int column=lanes.IndexOf(item.Sha);if(column<0){column=lanes.Count;lanes.Add(item.Sha);}
-      var before=lanes.ToArray();lanes.RemoveAt(column);
+      int column=lanes.IndexOf(item.Sha);if(column<0){column=lanes.Count;lanes.Add(item.Sha);laneColors[item.Sha]=nextColor++;}
+      var before=lanes.ToArray();var beforeColors=before.Select(x=>laneColors[x]).ToArray();int nodeColor=laneColors[item.Sha];lanes.RemoveAt(column);
       var parents=item.Parents??new string[0];int insert=column;
-      foreach(var parent in parents)if(!lanes.Contains(parent))lanes.Insert(Math.Min(insert++,lanes.Count),parent);
-      graphRows.Add(new GraphRow{Before=before,After=lanes.ToArray(),Column=column,Parents=parents});historyList.Items.Add(item);
+      for(int i=0;i<parents.Length;i++)if(!lanes.Contains(parents[i])){lanes.Insert(Math.Min(insert++,lanes.Count),parents[i]);laneColors[parents[i]]=i==0?nodeColor:nextColor++;}
+      var after=lanes.ToArray();graphRows.Add(new GraphRow{Before=before,BeforeColors=beforeColors,After=after,AfterColors=after.Select(x=>laneColors[x]).ToArray(),Column=column,NodeColor=nodeColor,Parents=parents});historyList.Items.Add(item);
      }
      if(selected!=null)foreach(CommitInfo item in historyList.Items)if(item.Sha==selected){historyList.SelectedItem=item;break;}
     }finally{historyList.EndUpdate();}
@@ -758,12 +758,12 @@ namespace DqtGit.App {
    var page=graph?historyGraphPage:historyListPage;
    if(historyList.Parent!=page){historyList.Parent=page;historyList.Dock=DockStyle.Fill;}
    historyList.DrawMode=graph?DrawMode.OwnerDrawFixed:DrawMode.Normal;
-   historyList.ItemHeight=graph?Math.Max(26,TextRenderer.MeasureText("Ag",historyList.Font).Height+9):Math.Max(16,TextRenderer.MeasureText("Ag",historyList.Font).Height);
+   historyList.ItemHeight=graph?Math.Max(36,TextRenderer.MeasureText("Ag",historyList.Font).Height*2+7):Math.Max(16,TextRenderer.MeasureText("Ag",historyList.Font).Height);
    historyList.DrawItem-=HistoryGraph_DrawItem;if(graph)historyList.DrawItem+=HistoryGraph_DrawItem;
    RenderHistory();
    historyList.Invalidate();
   }
-  static Color GraphColor(string sha){unchecked{int hash=0;foreach(char c in sha)hash=hash*31+c;return graphColors[(hash&int.MaxValue)%graphColors.Length];}}
+  static Color GraphColor(int lane){return graphColors[lane%graphColors.Length];}
   void HistoryGraph_DrawItem(object sender,DrawItemEventArgs e){
    if(e.Index<0||e.Index>=graphRows.Count)return;
    var row=graphRows[e.Index];var commit=(CommitInfo)historyList.Items[e.Index];bool selected=(e.State&DrawItemState.Selected)!=0;
@@ -771,20 +771,23 @@ namespace DqtGit.App {
    using(var brush=new SolidBrush(background))e.Graphics.FillRectangle(brush,e.Bounds);
    int step=Math.Max(13,Math.Min(18,(e.Bounds.Width-145)/Math.Max(1,Math.Max(row.Before.Length,row.After.Length))));int left=e.Bounds.Left+12,mid=e.Bounds.Top+e.Bounds.Height/2;
    Func<int,int> x=column=>left+column*step;
-   foreach(string lane in row.Before){int from=Array.IndexOf(row.Before,lane);int to=Array.IndexOf(row.After,lane);if(to<0)continue;
-    using(var pen=new Pen(GraphColor(lane),2)){
+   foreach(string lane in row.Before){int from=Array.IndexOf(row.Before,lane);int to=Array.IndexOf(row.After,lane);
+    using(var pen=new Pen(GraphColor(row.BeforeColors[from]),2)){
      e.Graphics.DrawLine(pen,x(from),e.Bounds.Top,x(from),mid);
-     e.Graphics.DrawLine(pen,x(from),mid,x(to),e.Bounds.Bottom);
+     if(to>=0)e.Graphics.DrawLine(pen,x(from),mid,x(to),e.Bounds.Bottom);
     }
    }
    foreach(string parent in row.Parents){int to=Array.IndexOf(row.After,parent);if(to<0)continue;
-    using(var pen=new Pen(GraphColor(parent),2))e.Graphics.DrawLine(pen,x(row.Column),mid,x(to),e.Bounds.Bottom);
+    using(var pen=new Pen(GraphColor(row.AfterColors[to]),2))e.Graphics.DrawLine(pen,x(row.Column),mid,x(to),e.Bounds.Bottom);
    }
-   using(var brush=new SolidBrush(GraphColor(commit.Sha)))e.Graphics.FillEllipse(brush,x(row.Column)-5,mid-5,10,10);
-   int labelX=Math.Min(e.Bounds.Right-35,left+Math.Max(row.Before.Length,row.After.Length)*step+13);
+   using(var brush=new SolidBrush(GraphColor(row.NodeColor)))e.Graphics.FillEllipse(brush,x(row.Column)-5,mid-5,10,10);
+   if(row.Parents.Length>1)using(var pen=new Pen(foreground,1.5f))e.Graphics.DrawEllipse(pen,x(row.Column)-6,mid-6,12,12);
+   int labelX=Math.Min(e.Bounds.Right-35,left+Math.Max(4,Math.Max(row.Before.Length,row.After.Length))*step+8);
    string labels=commit.Labels==null?"":string.Join("  ",commit.Labels);
-   string title=(labels.Length==0?"":"["+labels+"]  ")+commit.Subject+"  "+commit.Sha.Substring(0,7);
-   TextRenderer.DrawText(e.Graphics,title,historyList.Font,new Rectangle(labelX,e.Bounds.Top+2,Math.Max(0,e.Bounds.Right-labelX-4),e.Bounds.Height-4),foreground,TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis|TextFormatFlags.SingleLine);
+   int width=Math.Max(0,e.Bounds.Right-labelX-4);
+   if(labels.Length>0)TextRenderer.DrawText(e.Graphics,labels,historyList.Font,new Rectangle(labelX,e.Bounds.Top+1,width,e.Bounds.Height/2),selected?foreground:GraphColor(row.NodeColor),TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis|TextFormatFlags.SingleLine);
+   string title=commit.Subject+"  "+commit.Sha.Substring(0,7);
+   TextRenderer.DrawText(e.Graphics,title,historyList.Font,new Rectangle(labelX,labels.Length>0?mid:e.Bounds.Top+2,width,labels.Length>0?e.Bounds.Height/2:e.Bounds.Height-4),foreground,TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis|TextFormatFlags.SingleLine);
    e.DrawFocusRectangle();
   }
   void SetHistoryContent(string text){

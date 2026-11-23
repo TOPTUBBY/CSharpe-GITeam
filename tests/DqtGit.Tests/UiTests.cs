@@ -11,16 +11,27 @@ namespace DqtGit.Tests {
     var remote=(CheckBox)form.Controls.Find("historyRemote",true)[0];
     var flags=System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance;
     var current=new DqtGit.Core.CommitInfo{Sha=new string('a',40),Subject="current",Parents=new string[0]};
-    var branch=new DqtGit.Core.CommitInfo{Sha=new string('b',40),Subject="branch merge",Parents=new[]{current.Sha},Labels=new[]{"feature"}};
+    var alternate=new DqtGit.Core.CommitInfo{Sha=new string('c',40),Subject="alternate",Parents=new string[0]};
+    var branch=new DqtGit.Core.CommitInfo{Sha=new string('b',40),Subject="branch merge",Parents=new[]{current.Sha,alternate.Sha},Labels=new[]{"feature"}};
     typeof(MainForm).GetField("history",flags).SetValue(form,new System.Collections.Generic.List<DqtGit.Core.CommitInfo>{current});
-    typeof(MainForm).GetField("graphHistory",flags).SetValue(form,new System.Collections.Generic.List<DqtGit.Core.CommitInfo>{branch,current});
+    typeof(MainForm).GetField("graphHistory",flags).SetValue(form,new System.Collections.Generic.List<DqtGit.Core.CommitInfo>{branch,current,alternate});
     typeof(MainForm).GetMethod("RenderHistory",flags).Invoke(form,null);Program.Equal(1,list.Items.Count);
     Program.Equal(2,views.TabPages.Count);Program.True(remote.Checked,"Remote branches should be available initially");
     Program.Equal(DrawMode.Normal,list.DrawMode);
     form.CreateControl();views.CreateControl();views.SelectedIndex=1;
     var switchView=typeof(MainForm).GetMethod("HistoryView_Changed",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance);
     switchView.Invoke(form,new object[]{views,EventArgs.Empty});Program.Equal(DrawMode.OwnerDrawFixed,list.DrawMode);
-    Program.Equal(2,list.Items.Count);Program.True(list.Items[0]==branch,"Graph does not include the other branch");
+    Program.Equal(3,list.Items.Count);Program.True(list.Items[0]==branch,"Graph does not include the other branch");
+    var rows=(System.Collections.IList)typeof(MainForm).GetField("graphRows",flags).GetValue(form);
+    var nodeColor=rows[0].GetType().GetField("NodeColor");
+    Program.Equal(nodeColor.GetValue(rows[0]),nodeColor.GetValue(rows[1]));
+    Program.True(!Equals(nodeColor.GetValue(rows[0]),nodeColor.GetValue(rows[2])),"Merge branches should have distinct, stable lane colors");
+    using(var bitmap=new Bitmap(480,120))using(var graphics=Graphics.FromImage(bitmap)){
+     var draw=typeof(MainForm).GetMethod("HistoryGraph_DrawItem",flags);
+     for(int i=0;i<3;i++)draw.Invoke(form,new object[]{list,new DrawItemEventArgs(graphics,list.Font,new Rectangle(0,i*40,480,40),i,DrawItemState.None,Color.Black,Color.White)});
+     Program.Equal(bitmap.GetPixel(12,39),bitmap.GetPixel(12,40));
+     Program.True(bitmap.GetPixel(12,39).ToArgb()!=Color.White.ToArgb(),"Graph branch lines are disconnected between commits");
+    }
     Program.True(list.Parent==views.TabPages[1],"Graph must contain the same commit list used by History details");
     views.SelectedIndex=0;switchView.Invoke(form,new object[]{views,EventArgs.Empty});Program.Equal(DrawMode.Normal,list.DrawMode);
     Program.Equal(1,list.Items.Count);

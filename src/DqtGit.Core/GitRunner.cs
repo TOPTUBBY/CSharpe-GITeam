@@ -98,7 +98,7 @@ namespace DqtGit.Core {
    using(var inputPipe=new NamedPipeServerStream(pipeName,PipeDirection.Out,1,PipeTransmissionMode.Byte,PipeOptions.Asynchronous,4096,4096,security)){
    var connection=Task.Factory.FromAsync(inputPipe.BeginWaitForConnection,inputPipe.EndWaitForConnection,null);
    try{
-   var info=new ProcessStartInfo(host,string.Join(" ",new[]{pipeName,ExecutablePath}.Concat(args).Select(Quote))){
+   var info=new ProcessStartInfo(host,string.Join(" ",new[]{pipeName,Process.GetCurrentProcess().Id.ToString(),ExecutablePath}.Concat(args).Select(Quote))){
     WorkingDirectory=Path.GetFullPath(dir),UseShellExecute=false,CreateNoWindow=true,
     RedirectStandardOutput=true,RedirectStandardError=true
    };

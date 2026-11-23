@@ -28,7 +28,7 @@ namespace DqtGit.ProcessHost {
   }
   static int Main(string[] args){
    try{
-    if(args.Length<2)throw new ArgumentException("Missing input pipe or process executable.");
+    if(args.Length<3)throw new ArgumentException("Missing input pipe, owner process ID or process executable.");
     job=CreateJobObject(IntPtr.Zero,null);if(job==IntPtr.Zero)throw new Win32Exception(Marshal.GetLastWin32Error());
     var limits=new ExtendedLimits();limits.Basic.Flags=0x2000;
     if(!SetInformationJobObject(job,9,ref limits,(uint)Marshal.SizeOf(typeof(ExtendedLimits))))throw new Win32Exception(Marshal.GetLastWin32Error());
@@ -41,10 +41,15 @@ namespace DqtGit.ProcessHost {
     using(var input=new NamedPipeClientStream(".",args[0],PipeDirection.In,PipeOptions.None,TokenImpersonationLevel.Anonymous,HandleInheritability.Inheritable)){
     input.Connect(10000);
     if(!SetStdHandle(-10,input.SafePipeHandle.DangerousGetHandle()))throw new Win32Exception(Marshal.GetLastWin32Error());
-    using(var child=Process.Start(new ProcessStartInfo(args[1],string.Join(" ",args.Skip(2).Select(Quote))){UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardError=true})){
+    int ownerId;if(!int.TryParse(args[1],out ownerId))throw new ArgumentException("Invalid owner process ID.");
+    using(var owner=Process.GetProcessById(ownerId))
+    using(var child=Process.Start(new ProcessStartInfo(args[2],string.Join(" ",args.Skip(3).Select(Quote))){UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardError=true})){
      var output=Task.Run(()=>child.StandardOutput.BaseStream.CopyTo(Console.OpenStandardOutput()));
      var error=Task.Run(()=>child.StandardError.BaseStream.CopyTo(Console.OpenStandardError()));
-     child.WaitForExit();Task.WaitAll(output,error);return child.ExitCode;
+     var childExit=Task.Run(()=>child.WaitForExit());
+     var ownerExit=Task.Run(()=>owner.WaitForExit());
+     if(Task.WaitAny(childExit,ownerExit)==1)return 130;
+     Task.WaitAll(output,error);return child.ExitCode;
     }
     }
    }catch(Exception ex){Console.Error.WriteLine("Cannot start an owned Git process: "+ex.Message);return 125;}

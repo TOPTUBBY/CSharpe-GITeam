@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Stop the owned Git process tree when the GITeam application process exits unexpectedly, preventing orphaned ProcessHost instances and locked build output.
+
 - Allow long-running Clone, Fetch, Pull and Push operations up to 30 minutes, show Clone transfer progress, and distinguish a network timeout from user cancellation.
 
 - Keep Git graph commit subjects readable when many merge lanes are active; compact view shows a lane count and an optional horizontally scrollable full graph.

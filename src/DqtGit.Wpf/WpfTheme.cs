@@ -66,11 +66,19 @@ namespace DqtGit.Wpf {
   public void Apply(ComboBox box) {
    box.Background=InputBackground;box.Foreground=InputText;box.BorderBrush=Border;box.BorderThickness=new Thickness(1);
    var items=new Style(typeof(ComboBoxItem));
+   var border=new FrameworkElementFactory(typeof(Border));
+   border.SetBinding(System.Windows.Controls.Border.BackgroundProperty,new System.Windows.Data.Binding("Background") {RelativeSource=new System.Windows.Data.RelativeSource(System.Windows.Data.RelativeSourceMode.TemplatedParent)});
+   var content=new FrameworkElementFactory(typeof(ContentPresenter));content.SetValue(ContentPresenter.MarginProperty,new Thickness(7,4,7,4));
+   border.AppendChild(content);var template=new ControlTemplate(typeof(ComboBoxItem));template.VisualTree=border;
+   items.Setters.Add(new Setter(Control.TemplateProperty,template));
    items.Setters.Add(new Setter(Control.BackgroundProperty,InputBackground));
    items.Setters.Add(new Setter(Control.ForegroundProperty,InputText));
    var hover=new Trigger {Property=ComboBoxItem.IsHighlightedProperty,Value=true};
-   hover.Setters.Add(new Setter(Control.BackgroundProperty,Selected));
-   hover.Setters.Add(new Setter(Control.ForegroundProperty,Dark&&!HighContrast?Text:InputText));items.Triggers.Add(hover);
+   hover.Setters.Add(new Setter(Control.BackgroundProperty,Accent));
+   hover.Setters.Add(new Setter(Control.ForegroundProperty,OnAccent));items.Triggers.Add(hover);
+   var selected=new Trigger {Property=ComboBoxItem.IsSelectedProperty,Value=true};
+   selected.Setters.Add(new Setter(Control.BackgroundProperty,Accent));
+   selected.Setters.Add(new Setter(Control.ForegroundProperty,OnAccent));items.Triggers.Add(selected);
    box.ItemContainerStyle=items;
   }
   public Style TabStyle() {

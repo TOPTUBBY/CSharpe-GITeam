@@ -26,7 +26,12 @@ namespace DqtGit.Wpf {
   readonly TabItem graphTab=new TabItem { Header="Git graph" };
   readonly CheckBox remoteBranches=new CheckBox { Content="Show remote branches",IsChecked=true,Margin=new Thickness(6,4,6,4) };
   readonly TextBlock status=new TextBlock { Margin=new Thickness(12,5,12,5) };
-  readonly TextBlock branch=new TextBlock { Margin=new Thickness(8,0,12,0), VerticalAlignment=VerticalAlignment.Center };
+  readonly ComboBox branchPicker=new ComboBox {Width=180,MinHeight=32,Margin=new Thickness(8,0,12,0),VerticalAlignment=VerticalAlignment.Center};
+  readonly Label branchLabel=new Label {Content="Branch",VerticalAlignment=VerticalAlignment.Center};
+  readonly CheckBox allGraphLanes=new CheckBox {Content="Show all lanes",Margin=new Thickness(6,4,6,4)};
+  readonly Border operationCard=new Border {Padding=new Thickness(10,4,10,4),Visibility=Visibility.Collapsed};
+  readonly TextBlock operationText=new TextBlock {VerticalAlignment=VerticalAlignment.Center,FontWeight=FontWeights.SemiBold};
+  readonly ProgressBar operationProgress=new ProgressBar {Width=115,Height=8,IsIndeterminate=true,Margin=new Thickness(12,0,0,0),VerticalAlignment=VerticalAlignment.Center};
   readonly TabControl tabs=new TabControl();
   readonly StackPanel welcome=new StackPanel { HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center,MaxWidth=600 };
   readonly Border headerCard=new Border { Padding=new Thickness(14,9,14,9) };
@@ -48,6 +53,11 @@ namespace DqtGit.Wpf {
   bool initializing=true;
   bool graphLoaded;
   bool restylingGraph;
+  bool selectingBranch;
+  bool switchingBranch;
+  string activeBranch;
+  int activeOperations;
+  string operationKind="busy";
   CommitInfo selectedCommit;
   readonly Brush[] graphColors={Brushes.DodgerBlue,Brushes.MediumVioletRed,Brushes.ForestGreen,Brushes.DarkOrange,Brushes.DarkViolet,Brushes.Teal};
 
@@ -70,11 +80,14 @@ namespace DqtGit.Wpf {
    var browse=Button("Browse",(s,e)=>Browse());DockPanel.SetDock(browse,Dock.Right);toolbar.Children.Add(browse);
    var open=Button("Open",async (s,e)=>await OpenAsync());DockPanel.SetDock(open,Dock.Right);toolbar.Children.Add(open);
    var refresh=Button("Refresh",async (s,e)=>await RefreshAsync());DockPanel.SetDock(refresh,Dock.Right);toolbar.Children.Add(refresh);
-   DockPanel.SetDock(branch,Dock.Right);toolbar.Children.Add(branch);
+   DockPanel.SetDock(branchPicker,Dock.Right);toolbar.Children.Add(branchPicker);
+   branchLabel.Target=branchPicker;DockPanel.SetDock(branchLabel,Dock.Right);toolbar.Children.Add(branchLabel);
    repoLabel.Target=repositoryPath;
    DockPanel.SetDock(repoLabel,Dock.Left);toolbar.Children.Add(repoLabel);
    repositoryPath.Margin=new Thickness(0,0,8,0);toolbar.Children.Add(repositoryPath);
    AutomationProperties.SetName(repositoryPath,"Repository folder");AutomationProperties.SetName(themeMode,"WPF preview theme");
+   AutomationProperties.SetName(branchPicker,"Current branch; select a local branch to switch");
+   branchPicker.SelectionChanged+=async(s,e)=>await ChangeBranchAsync();
    repositoryPath.KeyDown+=async(s,e)=>{if(e.Key==System.Windows.Input.Key.Return)await OpenAsync();};
    repositoryPath.SelectionChanged+=async(s,e)=>{
     if(initializing||repositoryPath.SelectedItem==null)return;
@@ -84,6 +97,9 @@ namespace DqtGit.Wpf {
     await OpenAsync();
    };
    statusCard.Child=status;DockPanel.SetDock(statusCard,Dock.Bottom);layout.Children.Add(statusCard);
+   var operationPanel=new DockPanel {LastChildFill=true};DockPanel.SetDock(operationProgress,Dock.Right);
+   operationPanel.Children.Add(operationProgress);operationPanel.Children.Add(operationText);operationCard.Child=operationPanel;
+   DockPanel.SetDock(operationCard,Dock.Bottom);layout.Children.Add(operationCard);
    var workspace=new Grid();layout.Children.Add(workspace);workspace.Children.Add(tabs);
    welcome.Children.Add(new TextBlock { Text="Open a local Git repository",FontSize=23,FontWeight=FontWeights.SemiBold,TextAlignment=TextAlignment.Center,Margin=new Thickness(0,0,0,10) });
    welcome.Children.Add(new TextBlock { Text="Choose a recent repository above, paste a folder path, or browse for a folder. Changes and History will appear here.",TextAlignment=TextAlignment.Center,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,0,0,16) });
@@ -103,11 +119,14 @@ namespace DqtGit.Wpf {
    commitStack.AppendChild(subject);commitStack.AppendChild(author);commitTemplate.VisualTree=commitStack;commits.ItemTemplate=commitTemplate;
    var fullTextHint=new Style(typeof(ListBoxItem));fullTextHint.Setters.Add(new Setter(FrameworkElement.ToolTipProperty,new Binding(".")));
    commits.ItemContainerStyle=fullTextHint;commitFiles.ItemContainerStyle=fullTextHint;
-   var graphPanel=new DockPanel();DockPanel.SetDock(remoteBranches,Dock.Top);graphPanel.Children.Add(remoteBranches);graphPanel.Children.Add(graphRows);
+   var graphPanel=new DockPanel();var graphOptions=new StackPanel {Orientation=Orientation.Horizontal};
+   graphOptions.Children.Add(remoteBranches);graphOptions.Children.Add(allGraphLanes);
+   DockPanel.SetDock(graphOptions,Dock.Top);graphPanel.Children.Add(graphOptions);graphPanel.Children.Add(graphRows);
    graphTab.Content=graphPanel;historyModes.Items.Add(graphTab);historyModes.SelectedIndex=0;
    ScrollViewer.SetHorizontalScrollBarVisibility(graphRows,ScrollBarVisibility.Auto);
    remoteBranches.Checked+=async(s,e)=>{graphLoaded=false;if(historyModes.SelectedItem==graphTab)await LoadGraphAsync();};
    remoteBranches.Unchecked+=async(s,e)=>{graphLoaded=false;if(historyModes.SelectedItem==graphTab)await LoadGraphAsync();};
+   allGraphLanes.Checked+=(s,e)=>RepaintGraph();allGraphLanes.Unchecked+=(s,e)=>RepaintGraph();
    historyModes.SelectionChanged+=async(s,e)=>{if(historyModes.SelectedItem==graphTab&&!graphLoaded)await LoadGraphAsync();};
    Grid.SetColumn(commitsPane,0);history.Children.Add(commitsPane);
    var split1=new GridSplitter { Width=5,HorizontalAlignment=HorizontalAlignment.Stretch,ResizeDirection=GridResizeDirection.Columns };
@@ -131,36 +150,81 @@ namespace DqtGit.Wpf {
   }
 
   Button Button(string label,RoutedEventHandler click) {var button=new Button { Content=label,MinWidth=70,Margin=new Thickness(4,0,4,0),Padding=new Thickness(8,4,8,4) };button.Click+=click;actions.Add(button);return button;}
+  void StartOperation(string message) {
+   activeOperations++;operationKind="busy";operationText.Text=message;operationProgress.Visibility=Visibility.Visible;
+   operationCard.Visibility=Visibility.Visible;ColorOperation();status.Text=message;
+  }
+  void EndOperation(string message,bool error=false) {
+   activeOperations=Math.Max(0,activeOperations-1);
+   if(activeOperations>0)return;
+   operationKind=error?"error":"success";operationText.Text=message;
+   operationProgress.Visibility=Visibility.Collapsed;ColorOperation();status.Text=message;
+  }
+  void ColorOperation() {
+   if(palette==null)return;
+   operationCard.Background=operationKind=="busy"?palette.Accent:operationKind=="error"?
+    new SolidColorBrush(Color.FromRgb(244,156,148)):new SolidColorBrush(Color.FromRgb(197,238,108));
+   operationText.Foreground=operationKind=="busy"?palette.OnAccent:Brushes.Black;
+   operationProgress.Foreground=palette.OnAccent;operationProgress.Background=palette.Accent;
+  }
+  async Task ChangeBranchAsync() {
+   if(selectingBranch||switchingBranch||repository==null)return;
+   string target=branchPicker.SelectedItem as string;
+   if(string.IsNullOrEmpty(target))return;
+   var repo=repository;
+   switchingBranch=true;branchPicker.IsEnabled=false;
+   bool started=false;
+   try {
+    string current=await Task.Run(()=>repo.CurrentBranch);
+    if(repo!=repository||string.Equals(current,target,StringComparison.Ordinal))return;
+    StartOperation("Switching to "+target+"...");started=true;
+    await Task.Run(()=>{if(repo.Status().Count>0)throw new InvalidOperationException("Commit or stash your changes before switching branches.");repo.Execute("checkout",target);});
+    if(repo==repository){bool loaded=await LoadAsync();EndOperation(loaded?"Switched to "+target:"Branch switched; refresh failed.",!loaded);}
+    else EndOperation("Repository changed while switching branch.",true);
+   }catch(Exception ex){
+    if(repo==repository){selectingBranch=true;try{branchPicker.SelectedItem=activeBranch;}finally{selectingBranch=false;}}
+    if(started)EndOperation("Could not switch branch: "+ex.Message,true);
+    else {StartOperation("Could not read current branch.");EndOperation("Could not read current branch: "+ex.Message,true);}
+   }finally{branchPicker.IsEnabled=true;switchingBranch=false;}
+  }
   async void Browse() { using(var dialog=new System.Windows.Forms.FolderBrowserDialog()) if(dialog.ShowDialog()==System.Windows.Forms.DialogResult.OK) { repositoryPath.Text=dialog.SelectedPath;await OpenAsync(); } }
   async Task OpenAsync() {
    var path=repositoryPath.Text.Trim();
    if(string.IsNullOrWhiteSpace(path)){status.Text="Choose a repository folder first, or click Browse.";return;}
    if(!Directory.Exists(path)){status.Text="Repository folder does not exist: "+path;return;}
-   status.Text="Opening repository…";var request=++generation;
-   repository=null;branch.Text="";files.ItemsSource=null;commits.ItemsSource=null;graphRows.Items.Clear();graphLoaded=false;selectedCommit=null;commitFiles.ItemsSource=null;diff.ShowDiff(null);
+   var request=++generation;
+   StartOperation("Opening repository...");
+   repository=null;activeBranch=null;selectingBranch=true;branchPicker.ItemsSource=null;selectingBranch=false;
+   files.ItemsSource=null;commits.ItemsSource=null;graphRows.Items.Clear();graphLoaded=false;selectedCommit=null;commitFiles.ItemsSource=null;diff.ShowDiff(null);
    try {
     var result=await Task.Run(()=>{string git=File.Exists(settings.GitPath)?settings.GitPath:null;var repo=new GitRepository(path,git);var top=repo.Execute("rev-parse","--show-toplevel").Trim();return new { Repo=new GitRepository(top,git),Path=top };});
-    if(request!=generation)return;
+    if(request!=generation){EndOperation("Repository selection changed.");return;}
     repository=result.Repo;repositoryPath.Text=result.Path;historyLimit=100;welcome.Visibility=Visibility.Collapsed;tabs.Visibility=Visibility.Visible;
-    await LoadAsync();
-   }catch(Exception ex){if(request!=generation)return;welcome.Visibility=Visibility.Visible;tabs.Visibility=Visibility.Collapsed;status.Text="Could not open repository: "+ex.Message;}
+    bool loaded=await LoadAsync();EndOperation(loaded?"Repository ready: "+System.IO.Path.GetFileName(result.Path):"Repository opened, but refresh failed.",!loaded);
+   }catch(Exception ex){if(request!=generation){EndOperation("Repository selection changed.");return;}welcome.Visibility=Visibility.Visible;tabs.Visibility=Visibility.Collapsed;EndOperation("Could not open repository: "+ex.Message,true);}
   }
   async Task RefreshAsync() {
    string selected=repositoryPath.Text.Trim();
    if(repository==null||!string.Equals(selected,repository.DirectoryPath,StringComparison.OrdinalIgnoreCase))await OpenAsync();
    else await LoadAsync();
   }
-  async Task LoadAsync() {
-   var repo=repository;var request=++generation;status.Text="Loading changes and history…";
+  async Task<bool> LoadAsync() {
+   var repo=repository;var request=++generation;
    try {
-    var result=await Task.Run(()=>new { Changed=repo.Status(),Commits=repo.History(historyLimit),Branch=repo.CurrentBranch });
-    if(request!=generation||repo!=repository)return;
-    files.ItemsSource=result.Changed;commits.ItemsSource=result.Commits;branch.Text=result.Branch;
+    StartOperation("Loading changes and history...");
+    var result=await Task.Run(()=>new { Changed=repo.Status(),Commits=repo.History(historyLimit),Branch=repo.CurrentBranch,Branches=repo.Branches() });
+    if(request!=generation||repo!=repository){EndOperation("Repository selection changed.");return false;}
+    files.ItemsSource=result.Changed;commits.ItemsSource=result.Commits;
+    selectingBranch=true;try{branchPicker.ItemsSource=result.Branches;branchPicker.SelectedItem=result.Branch;activeBranch=result.Branch;
+     branchPicker.ToolTip=string.IsNullOrEmpty(result.Branch)?"Detached HEAD; choose a local branch":result.Branch;
+    }finally{selectingBranch=false;}
     graphLoaded=false;graphRows.Items.Clear();selectedCommit=null;
     diff.ShowDiff(null);commitFiles.ItemsSource=null;
     status.Text=result.Changed.Count+" changed files · "+result.Commits.Count+" recent commits";
     if(historyModes.SelectedItem==graphTab)await LoadGraphAsync();
-   }catch(Exception ex){if(request==generation)status.Text="Refresh failed: "+ex.Message;}
+    EndOperation(status.Text);
+    return true;
+   }catch(Exception ex){EndOperation("Refresh failed: "+ex.Message,true);return false;}
   }
   static BitmapImage ReadBrand(bool dark) {
    string name="DqtGit.Wpf.Brand.Wordmark"+(dark?"Dark":"Light")+".png";
@@ -183,12 +247,14 @@ namespace DqtGit.Wpf {
    status.Foreground=palette.Muted;tagline.Foreground=palette.Text;
    brand.Source=ReadBrand(palette.Dark);
    foreach(var button in actions)palette.Apply(button,button.Content.ToString()=="Open"||button.Content.ToString()=="Browse for repository");
-   foreach(var box in new[]{repositoryPath,themeMode})palette.Apply(box);
-   themeLabel.Foreground=palette.Text;repoLabel.Foreground=palette.Text;
+   foreach(var box in new[]{repositoryPath,themeMode,branchPicker})palette.Apply(box);
+   themeLabel.Foreground=palette.Text;repoLabel.Foreground=palette.Text;branchLabel.Foreground=palette.Text;
    foreach(var list in new[]{files,commits,commitFiles,graphRows})palette.Apply(list);
    remoteBranches.Foreground=palette.Text;remoteBranches.Background=palette.Surface;
+   allGraphLanes.Foreground=palette.Text;allGraphLanes.Background=palette.Surface;
    foreach(var splitter in splitters)splitter.Background=palette.Border;
    tabs.Background=palette.Background;historyModes.Background=palette.Surface;
+   ColorOperation();
    var tabStyle=palette.TabStyle();
    tabs.ItemContainerStyle=tabStyle;historyModes.ItemContainerStyle=tabStyle;
    foreach(TabItem item in tabs.Items)item.Style=tabStyle;
@@ -201,6 +267,9 @@ namespace DqtGit.Wpf {
    foreach(var list in new[]{files,commits,commitFiles,graphRows})list.ItemContainerStyle=itemStyle;
    diff.SetTheme(palette);historyDiff.SetTheme(palette);
    foreach(var text in welcome.Children.OfType<TextBlock>())text.Foreground=palette.Text;
+   RepaintGraph();
+  }
+  void RepaintGraph() {
    if(graphRows.Items.Count>0) {
     var rows=graphRows.Items.Cast<ListBoxItem>().Select(x=>x.Tag as GraphHistoryRow).Where(x=>x!=null).ToArray();
     string selected=selectedCommit==null?null:selectedCommit.Sha;
@@ -216,47 +285,58 @@ namespace DqtGit.Wpf {
   }
   async Task ShowChangeAsync() {
    var file=files.SelectedItem as ChangedFile;var repo=repository;if(file==null||repo==null)return;
+   StartOperation("Loading diff: "+file.Path+"...");
    var request=generation;try {
     var text=await Task.Run(()=>repo.Diff(file.Path,false));
     if(request==generation&&file==files.SelectedItem&&repo==repository)diff.ShowDiff(string.IsNullOrEmpty(text)?"No text diff available.":text);
-   }catch(Exception ex){status.Text="Diff failed: "+ex.Message;}
+    EndOperation("Diff ready: "+file.Path);
+   }catch(Exception ex){EndOperation("Diff failed: "+ex.Message,true);}
   }
   async Task LoadGraphAsync() {
    var repo=repository;if(repo==null||graphLoaded)return;
-   graphLoaded=true;
+   graphLoaded=true;StartOperation("Loading Git graph...");
    int request=generation;int limit=historyLimit;bool remote=remoteBranches.IsChecked==true;
    status.Text="Loading Git graph…";
    try {
     var rows=await Task.Run(()=>GraphHistory.Load(repo,limit,remote));
-    if(request!=generation||repo!=repository||remote!=(remoteBranches.IsChecked==true))return;
+    if(request!=generation||repo!=repository||remote!=(remoteBranches.IsChecked==true)){EndOperation("Graph selection changed.");return;}
     graphRows.Items.Clear();
     foreach(var row in rows)graphRows.Items.Add(MakeGraphItem(row));
     status.Text="Git graph: "+rows.Count(x=>x.Commit!=null)+" commits"+(remote?" (including remote branches)":"");
-   }catch(Exception ex){if(request!=generation||repo!=repository)return;graphLoaded=false;status.Text="Could not load Git graph: "+ex.Message;}
+    EndOperation(status.Text);
+   }catch(Exception ex){if(request!=generation||repo!=repository){EndOperation("Graph selection changed.");return;}graphLoaded=false;EndOperation("Could not load Git graph: "+ex.Message,true);}
   }
   ListBoxItem MakeGraphItem(GraphHistoryRow row) {
    var line=new StackPanel { Orientation=Orientation.Horizontal };
-   line.Children.Add(GraphCanvas.Create(row.Lines,graphColors));
-   if(row.Commit!=null)line.Children.Add(new TextBlock { Text=row.Caption,ToolTip=row.Caption,FontSize=12,Margin=new Thickness(5,0,0,0),VerticalAlignment=VerticalAlignment.Center,Foreground=palette.Text });
-   return new ListBoxItem { Content=line,Tag=row,Padding=new Thickness(0,1,0,1),Focusable=row.Commit!=null,IsHitTestVisible=row.Commit!=null,Style=graphRows.ItemContainerStyle };
+   line.Children.Add(GraphCanvas.Create(row,graphColors,allGraphLanes.IsChecked==true));
+   var description=new StackPanel {Margin=new Thickness(6,3,0,3),VerticalAlignment=VerticalAlignment.Center};
+   description.Children.Add(new TextBlock {Text=row.Caption,ToolTip=row.Caption,FontSize=12,Foreground=palette.Text,
+    TextTrimming=TextTrimming.CharacterEllipsis,MaxWidth=520});
+   description.Children.Add(new TextBlock {Text=row.Commit.Author,FontSize=11,Foreground=palette.Muted});
+   line.Children.Add(description);
+   return new ListBoxItem {Content=line,Tag=row,Padding=new Thickness(0),Style=graphRows.ItemContainerStyle};
   }
   async Task ShowCommitAsync(CommitInfo commit,DiffView historyDiff) {
    var repo=repository;
    if(commit==null||repo==null){commitFiles.ItemsSource=null;historyDiff.ShowDiff(null);return;}
    selectedCommit=commit;
+   StartOperation("Loading commit details...");
    var request=generation;try {
     var detail=await Task.Run(()=>repo.LoadHistoryDetail(commit.Sha));
-    if(request!=generation||commit!=selectedCommit||repo!=repository)return;
+    if(request!=generation||commit!=selectedCommit||repo!=repository){EndOperation("Commit selection changed.");return;}
     commitFiles.ItemsSource=detail.Files;historyDiff.ShowDiff(detail.Text);
-   }catch(Exception ex){status.Text="History failed: "+ex.Message;}
+    EndOperation("Commit ready: "+commit.Sha.Substring(0,7));
+   }catch(Exception ex){EndOperation("History failed: "+ex.Message,true);}
   }
   async Task ShowCommitFileAsync(DiffView historyDiff) {
    var commit=selectedCommit;var file=commitFiles.SelectedItem as string;var repo=repository;
    if(commit==null||file==null||repo==null)return;
+   StartOperation("Loading history diff: "+file+"...");
    var request=generation;try {
     var patch=await Task.Run(()=>repo.Execute("show","--no-color","--format=","--no-ext-diff","--no-textconv",commit.Sha,"--",file));
     if(request==generation&&repo==repository&&string.Equals(file,commitFiles.SelectedItem as string,StringComparison.Ordinal)&&commit==selectedCommit)historyDiff.ShowDiff(patch);
-   }catch(Exception ex){status.Text="History diff failed: "+ex.Message;}
+    EndOperation("History diff ready: "+file);
+   }catch(Exception ex){EndOperation("History diff failed: "+ex.Message,true);}
   }
  }
 }

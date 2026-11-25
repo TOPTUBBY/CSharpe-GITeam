@@ -31,6 +31,10 @@ namespace DqtGit.Wpf {
      if(!themeSwitch.IsDark||!System.Windows.Automation.AutomationProperties.GetName(themeSwitch).Contains("dark mode"))return 17;
      themeSwitch.SetAppearance(WpfTheme.FromMode("Light"));
      if(themeSwitch.IsDark||!System.Windows.Automation.AutomationProperties.GetName(themeSwitch).Contains("light mode"))return 18;
+     if(RepositoryActionDialog.CloneFolderName("https://github.com/example/sample.git",null)!="sample"||
+      RepositoryActionDialog.CloneFolderName("https://example.com/other.git","my-repo")!="my-repo")return 19;
+     try {RepositoryActionDialog.CloneFolderName("https://example.com/CON.git",null);return 20;}
+     catch(ArgumentException) {}
      if(!MainWindow.CanStage(new DqtGit.Core.ChangedFile {Path="new.txt",State="??"})||
       !MainWindow.CanStage(new DqtGit.Core.ChangedFile {Path="edit.txt",State=" M"})||
       MainWindow.CanStage(new DqtGit.Core.ChangedFile {Path="staged.txt",State="M "})||

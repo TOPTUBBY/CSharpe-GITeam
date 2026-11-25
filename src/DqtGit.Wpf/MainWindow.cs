@@ -37,6 +37,7 @@ namespace DqtGit.Wpf {
   readonly Border headerCard=new Border { Padding=new Thickness(14,9,14,9) };
   readonly Border toolbarCard=new Border { Padding=new Thickness(10,8,10,8),Margin=new Thickness(10,8,10,8),CornerRadius=new CornerRadius(5) };
   readonly Grid toolbar=new Grid();
+  Button addRepositoryButton;
   readonly Image brand=new Image { Height=60,Width=238,Stretch=Stretch.Uniform,HorizontalAlignment=HorizontalAlignment.Left };
   readonly TextBlock tagline=new TextBlock { Text="Engineering Git workflows for Windows and Gitea",VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(18,0,0,0),FontWeight=FontWeights.SemiBold,TextTrimming=TextTrimming.CharacterEllipsis };
   readonly ThemeSwitch themeMode=new ThemeSwitch {Margin=new Thickness(6,0,0,0)};
@@ -51,13 +52,19 @@ namespace DqtGit.Wpf {
   readonly TextBlock workingDiffTitle=new TextBlock {Text="Working tree diff"};
   readonly TextBlock historyFilesTitle=new TextBlock {Text="Files in commit"};
   readonly TextBlock historyDiffTitle=new TextBlock {Text="Commit diff"};
+  readonly Expander commitEditor=new Expander {Header="Commit selected files",Margin=new Thickness(6,4,6,5)};
+  readonly TextBox commitSummary=new TextBox {Margin=new Thickness(0,3,0,7),MaxLength=200};
+  readonly TextBox commitDescription=new TextBox {Margin=new Thickness(0,3,0,7),Height=55,AcceptsReturn=true,TextWrapping=TextWrapping.Wrap,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};
   Button stageButton;
   Button unstageButton;
+  Button commitButton;
   bool staging;
+  bool committing;
   readonly List<GridSplitter> splitters=new List<GridSplitter>();
   readonly DiffView historyDiff=new DiffView();
   WpfTheme palette;
   readonly AppSettings settings;
+  readonly string settingsRoot;
   GitRepository repository;
   int generation;
   int historyLimit=100;
@@ -66,6 +73,7 @@ namespace DqtGit.Wpf {
   bool restylingGraph;
   bool selectingBranch;
   bool switchingBranch;
+  bool updatingRepositoryList;
   string activeBranch;
   int activeOperations;
   string operationKind="busy";
@@ -79,6 +87,7 @@ namespace DqtGit.Wpf {
    Width=workArea.Width>0?Math.Min(1050,Math.Max(MinWidth,workArea.Width-24)):1050;
    Height=workArea.Height>0?Math.Min(700,Math.Max(MinHeight,workArea.Height-24)):700;
    FontFamily=new FontFamily("Segoe UI");FontSize=13;
+   settingsRoot=dataRoot;
    string settingsError=null;
    try {settings=new SettingsStore(dataRoot).Load();}catch(Exception ex){settings=new AppSettings();settingsError=ex.Message;}
    repositoryPath.ItemsSource=settings.Repositories.Where(Directory.Exists).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
@@ -95,14 +104,23 @@ namespace DqtGit.Wpf {
    toolbar.RowDefinitions.Add(new RowDefinition {Height=GridLength.Auto});
    toolbar.ColumnDefinitions.Add(new ColumnDefinition {Width=GridLength.Auto});
    toolbar.ColumnDefinitions.Add(new ColumnDefinition {Width=new GridLength(1,GridUnitType.Star)});
-   for(int i=0;i<5;i++)toolbar.ColumnDefinitions.Add(new ColumnDefinition {Width=GridLength.Auto});
+   for(int i=0;i<6;i++)toolbar.ColumnDefinitions.Add(new ColumnDefinition {Width=GridLength.Auto});
    toolbarCard.Child=toolbar;DockPanel.SetDock(toolbarCard,Dock.Top);layout.Children.Add(toolbarCard);
-   var browse=Button("Browse",(s,e)=>Browse());Grid.SetColumn(browse,6);toolbar.Children.Add(browse);
-   var open=Button("Open",async (s,e)=>await OpenAsync());Grid.SetColumn(open,5);toolbar.Children.Add(open);
-   var refresh=Button("Refresh",async (s,e)=>await RefreshAsync());Grid.SetColumn(refresh,4);toolbar.Children.Add(refresh);
+   var browse=Button("Browse",(s,e)=>Browse());Grid.SetColumn(browse,7);toolbar.Children.Add(browse);
+   var open=Button("Open",async (s,e)=>await OpenAsync());Grid.SetColumn(open,6);toolbar.Children.Add(open);
+   var refresh=Button("Refresh",async (s,e)=>await RefreshAsync());Grid.SetColumn(refresh,5);toolbar.Children.Add(refresh);
    toolbarActions.Add(browse);toolbarActions.Add(open);toolbarActions.Add(refresh);
-   Grid.SetColumn(branchPicker,3);toolbar.Children.Add(branchPicker);
-   branchLabel.Target=branchPicker;Grid.SetColumn(branchLabel,2);toolbar.Children.Add(branchLabel);
+   Grid.SetColumn(branchPicker,4);toolbar.Children.Add(branchPicker);
+   branchLabel.Target=branchPicker;Grid.SetColumn(branchLabel,3);toolbar.Children.Add(branchLabel);
+   addRepositoryButton=Button("Add ▾",(s,e)=>addRepositoryButton.ContextMenu.IsOpen=true);
+   Grid.SetColumn(addRepositoryButton,2);toolbar.Children.Add(addRepositoryButton);
+   var addMenu=new ContextMenu();
+   foreach(var entry in new[]{new {Title="Clone repository...",Tab=0},new {Title="Create new repository...",Tab=1},new {Title="Add existing repository...",Tab=2}}){
+    int tab=entry.Tab;
+    var item=new MenuItem {Header=entry.Title};item.Click+=async(s,e)=>await ShowRepositoryDialogAsync(tab);
+    addMenu.Items.Add(item);
+   }
+   addRepositoryButton.ContextMenu=addMenu;
    repoLabel.Target=repositoryPath;
    toolbar.Children.Add(repoLabel);
    repositoryPath.Margin=new Thickness(0,0,8,0);Grid.SetColumn(repositoryPath,1);toolbar.Children.Add(repositoryPath);
@@ -113,7 +131,7 @@ namespace DqtGit.Wpf {
    branchPicker.SelectionChanged+=async(s,e)=>await ChangeBranchAsync();
    repositoryPath.KeyDown+=async(s,e)=>{if(e.Key==System.Windows.Input.Key.Return)await OpenAsync();};
    repositoryPath.SelectionChanged+=async(s,e)=>{
-    if(initializing||repositoryPath.SelectedItem==null)return;
+    if(initializing||updatingRepositoryList||repositoryPath.SelectedItem==null)return;
     string selected=repositoryPath.SelectedItem as string;
     if(string.IsNullOrWhiteSpace(selected))return;
     repositoryPath.Text=selected;
@@ -134,11 +152,24 @@ namespace DqtGit.Wpf {
    stageButton=Button("Stage",async(s,e)=>await StageSelectedAsync(true));
    unstageButton=Button("Unstage",async(s,e)=>await StageSelectedAsync(false));
    stageBar.Children.Add(stageButton);stageBar.Children.Add(unstageButton);
+   var selectAll=Button("All",(s,e)=>SetCommitSelection(true));selectAll.MinWidth=46;
+   selectAll.ToolTip="Include all changed files in the commit";
+   var selectNone=Button("None",(s,e)=>SetCommitSelection(false));selectNone.MinWidth=46;
+   selectNone.ToolTip="Exclude all changed files from the commit";
+   stageBar.Children.Add(selectAll);stageBar.Children.Add(selectNone);
    DockPanel.SetDock(stageBar,Dock.Top);changedPane.Children.Insert(1,stageBar);
+   var commitForm=new StackPanel {Margin=new Thickness(6,4,6,4)};
+   commitForm.Children.Add(new TextBlock {Text="Summary",FontWeight=FontWeights.SemiBold});commitForm.Children.Add(commitSummary);
+   commitForm.Children.Add(new TextBlock {Text="Description (optional)"});commitForm.Children.Add(commitDescription);
+   commitButton=Button("Commit selected",async(s,e)=>await CommitSelectedAsync());
+   commitButton.HorizontalAlignment=HorizontalAlignment.Stretch;commitForm.Children.Add(commitButton);
+   commitEditor.Content=commitForm;DockPanel.SetDock(commitEditor,Dock.Bottom);changedPane.Children.Insert(2,commitEditor);
+   commitSummary.TextChanged+=(s,e)=>UpdateCommitActions();
    Grid.SetColumn(changedPane,0);changes.Children.Add(changedPane);
    var workingDiffPane=Pane(workingDiffTitle,diff);Grid.SetColumn(workingDiffPane,1);changes.Children.Add(workingDiffPane);
    files.SelectionChanged+=async(s,e)=>{UpdateStageActions();await ShowChangeAsync();};
    UpdateStageActions();
+   UpdateCommitActions();
    AutomationProperties.SetName(files,"Changed files");AutomationProperties.SetName(diff,"Working tree diff");
    tabs.Items.Add(new TabItem { Header="Changes",Content=changes });
    var history=new Grid();history.ColumnDefinitions.Add(new ColumnDefinition { Width=new GridLength(40,GridUnitType.Star),MinWidth=180 });history.ColumnDefinitions.Add(new ColumnDefinition { Width=new GridLength(5) });history.ColumnDefinitions.Add(new ColumnDefinition { Width=new GridLength(23,GridUnitType.Star),MinWidth=100 });history.ColumnDefinitions.Add(new ColumnDefinition { Width=new GridLength(5) });history.ColumnDefinitions.Add(new ColumnDefinition { Width=new GridLength(37,GridUnitType.Star),MinWidth=90 });
@@ -194,9 +225,10 @@ namespace DqtGit.Wpf {
    bool compact=width<900;
    bool narrow=width<640;
    Grid.SetRow(repoLabel,0);Grid.SetRow(repositoryPath,0);
-   Grid.SetColumnSpan(repositoryPath,compact?6:1);
-   Grid.SetRow(branchLabel,compact?1:0);Grid.SetColumn(branchLabel,compact?0:2);
-   Grid.SetRow(branchPicker,compact?1:0);Grid.SetColumn(branchPicker,compact?1:3);
+   Grid.SetColumnSpan(repositoryPath,compact?7:1);
+   Grid.SetRow(branchLabel,compact?1:0);Grid.SetColumn(branchLabel,compact?0:3);
+   Grid.SetRow(branchPicker,compact?1:0);Grid.SetColumn(branchPicker,compact?1:4);
+   Grid.SetRow(addRepositoryButton,compact?1:0);
    foreach(var button in toolbarActions)Grid.SetRow(button,narrow?2:compact?1:0);
    branchPicker.Margin=compact?new Thickness(8,6,12,0):new Thickness(8,0,12,0);
    brand.Width=width<720?195:238;
@@ -221,15 +253,31 @@ namespace DqtGit.Wpf {
    return file!=null&&!file.IsConflict&&file.State!=null&&file.State.Length==2&&
     file.State[0]!=' '&&file.State[0]!='?';
   }
+  ChangedFile SelectedChangedFile {get{var item=files.SelectedItem as ListBoxItem;return item==null?null:item.Tag as ChangedFile;}}
+  ListBoxItem[] SelectedCommitItems {get{return files.Items.OfType<ListBoxItem>().Where(item=>((CheckBox)item.Content).IsChecked==true).ToArray();}}
+  void SetCommitSelection(bool included) {
+   if(committing)return;
+   foreach(var item in files.Items.OfType<ListBoxItem>())((CheckBox)item.Content).IsChecked=included;
+   UpdateCommitActions();
+  }
+  void UpdateCommitActions() {
+   if(commitButton==null)return;
+   int selectedCount=SelectedCommitItems.Length;
+   commitEditor.Header="Commit selected files ("+selectedCount+")";
+   commitButton.Content="Commit "+selectedCount+" files";
+   commitButton.IsEnabled=repository!=null&&!staging&&!committing&&
+    !string.IsNullOrWhiteSpace(commitSummary.Text)&&selectedCount>0;
+  }
   void UpdateStageActions() {
    if(stageButton==null)return;
-   var file=files.SelectedItem as ChangedFile;
-   stageButton.IsEnabled=!staging&&CanStage(file);
-   unstageButton.IsEnabled=!staging&&CanUnstage(file);
+   var file=SelectedChangedFile;
+   stageButton.IsEnabled=!staging&&!committing&&CanStage(file);
+   unstageButton.IsEnabled=!staging&&!committing&&CanUnstage(file);
+   UpdateCommitActions();
   }
   async Task StageSelectedAsync(bool stage) {
-   var repo=repository;var selected=files.SelectedItem as ChangedFile;
-   if(repo==null||selected==null||staging)return;
+   var repo=repository;var selected=SelectedChangedFile;
+   if(repo==null||selected==null||staging||committing)return;
    if(!(stage?CanStage(selected):CanUnstage(selected)))return;
    staging=true;UpdateStageActions();StartOperation((stage?"Staging ":"Unstaging ")+selected.Path+"...");
    try {
@@ -245,6 +293,32 @@ namespace DqtGit.Wpf {
     else EndOperation("Repository changed; refresh to inspect the file.",true);
    }catch(Exception ex){EndOperation((stage?"Stage":"Unstage")+" failed: "+ex.Message,true);}
    finally{staging=false;UpdateStageActions();}
+  }
+  async Task CommitSelectedAsync() {
+   var repo=repository;
+   if(repo==null||staging||committing)return;
+   var paths=SelectedCommitItems.Select(item=>((ChangedFile)item.Tag).Path).ToArray();
+   string summary=commitSummary.Text.Trim(),body=commitDescription.Text;
+   if(paths.Length==0||string.IsNullOrWhiteSpace(summary))return;
+   committing=true;UpdateStageActions();branchPicker.IsEnabled=false;repositoryPath.IsEnabled=false;addRepositoryButton.IsEnabled=false;
+   foreach(var button in toolbarActions)button.IsEnabled=false;
+   foreach(var item in files.Items.OfType<ListBoxItem>())((CheckBox)item.Content).IsEnabled=false;
+   StartOperation("Committing "+paths.Length+" selected files...");
+   try {
+    var sha=await Task.Run(()=>repo.CommitSelected(paths,summary,body,(done,total,phase)=>
+     Dispatcher.BeginInvoke(new Action(()=>{if(committing&&repo==repository)operationText.Text=phase+" ("+done+"/"+total+")";}))));
+    if(repo==repository){
+     commitSummary.Clear();commitDescription.Clear();
+     bool loaded=await LoadAsync();
+     EndOperation(loaded?"Committed "+sha.Substring(0,7)+": "+summary:"Commit created; refresh failed.",!loaded);
+    } else EndOperation("Commit created in the previous repository: "+sha.Substring(0,7));
+   }catch(Exception ex){EndOperation("Commit failed: "+ex.Message,true);}
+   finally {
+    committing=false;branchPicker.IsEnabled=repository!=null;repositoryPath.IsEnabled=true;addRepositoryButton.IsEnabled=true;
+    foreach(var button in toolbarActions)button.IsEnabled=true;
+    foreach(var item in files.Items.OfType<ListBoxItem>())((CheckBox)item.Content).IsEnabled=true;
+    UpdateStageActions();
+   }
   }
   Button Button(string label,RoutedEventHandler click) {var button=new Button { Content=label,MinWidth=70,Margin=new Thickness(4,0,4,0),Padding=new Thickness(8,4,8,4) };button.Click+=click;actions.Add(button);return button;}
   void StartOperation(string message) {
@@ -270,7 +344,7 @@ namespace DqtGit.Wpf {
    operationProgress.Foreground=palette.OnAccent;operationProgress.Background=palette.Accent;
   }
   async Task ChangeBranchAsync() {
-   if(selectingBranch||switchingBranch||repository==null)return;
+   if(selectingBranch||switchingBranch||committing||repository==null)return;
    string target=branchPicker.SelectedItem as string;
    if(string.IsNullOrEmpty(target))return;
    var repo=repository;
@@ -290,6 +364,24 @@ namespace DqtGit.Wpf {
    }finally{branchPicker.IsEnabled=true;switchingBranch=false;}
   }
   async void Browse() { using(var dialog=new System.Windows.Forms.FolderBrowserDialog()) if(dialog.ShowDialog()==System.Windows.Forms.DialogResult.OK) { repositoryPath.Text=dialog.SelectedPath;await OpenAsync(); } }
+  async Task ShowRepositoryDialogAsync(int selectedTab) {
+   var git=File.Exists(settings.GitPath)?settings.GitPath:null;
+   var dialog=new RepositoryActionDialog(git,palette,selectedTab) {Owner=this};
+   if(dialog.ShowDialog()==true&&!string.IsNullOrEmpty(dialog.SelectedPath)) {
+    repositoryPath.Text=dialog.SelectedPath;await OpenAsync();
+   }
+  }
+  void RememberRepository(string path) {
+   try {
+    var store=new SettingsStore(settingsRoot);var saved=store.Load();
+    if(!saved.Repositories.Contains(path,StringComparer.OrdinalIgnoreCase))saved.Repositories.Add(path);
+    saved.LastRepository=path;store.Save(saved);
+    updatingRepositoryList=true;
+    try {repositoryPath.ItemsSource=saved.Repositories.Where(Directory.Exists).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+     repositoryPath.Text=path;
+    } finally {updatingRepositoryList=false;}
+   }catch(Exception ex){ShowNotice("Repository opened; could not save it to recent repositories: "+ex.Message,true);}
+  }
   async Task OpenAsync() {
    var path=repositoryPath.Text.Trim();
    if(string.IsNullOrWhiteSpace(path)){ShowNotice("Choose a repository folder first, or click Browse.",true);return;}
@@ -305,6 +397,7 @@ namespace DqtGit.Wpf {
     if(request!=generation){EndOperation("Repository selection changed.");return;}
     repository=result.Repo;repositoryPath.Text=result.Path;historyLimit=100;welcome.Visibility=Visibility.Collapsed;tabs.Visibility=Visibility.Visible;
     bool loaded=await LoadAsync();EndOperation(loaded?"Repository ready: "+System.IO.Path.GetFileName(result.Path):"Repository opened, but refresh failed.",!loaded);
+    if(loaded)RememberRepository(result.Path);
    }catch(Exception ex){if(request!=generation){EndOperation("Repository selection changed.");return;}welcome.Visibility=Visibility.Visible;tabs.Visibility=Visibility.Collapsed;EndOperation("Could not open repository: "+ex.Message,true);}
   }
   async Task RefreshAsync() {
@@ -318,7 +411,18 @@ namespace DqtGit.Wpf {
     StartOperation("Loading changes and history...");
     var result=await Task.Run(()=>new { Changed=repo.Status(),Commits=repo.History(historyLimit),Branch=repo.CurrentBranch,Branches=repo.Branches() });
     if(request!=generation||repo!=repository){EndOperation("Repository selection changed.");return false;}
-    files.ItemsSource=result.Changed;commits.ItemsSource=result.Commits;
+    var priorChecks=files.Items.OfType<ListBoxItem>().ToDictionary(item=>((ChangedFile)item.Tag).Path,
+     item=>((CheckBox)item.Content).IsChecked==true,StringComparer.Ordinal);
+    var changeItems=result.Changed.Select(change=>{
+     bool included;
+     var box=new CheckBox {Content=change.ToString(),IsChecked=priorChecks.TryGetValue(change.Path,out included)?included:true,
+      Margin=new Thickness(3,2,3,2),ToolTip=change.Path};
+     palette.Apply(box);
+     var item=new ListBoxItem {Tag=change,Content=box};
+     box.Click+=(s,e)=>{files.SelectedItem=item;UpdateCommitActions();};
+     return item;
+    }).ToArray();
+    files.ItemsSource=changeItems;commits.ItemsSource=result.Commits;
     changedFilesTitle.Text="Changed files ("+result.Changed.Count+")";
     workingDiffTitle.Text="Working tree diff";historyFilesTitle.Text="Files in commit";historyDiffTitle.Text="Commit diff";
     UpdateStageActions();
@@ -353,11 +457,14 @@ namespace DqtGit.Wpf {
    foreach(var title in paneTitles)title.Foreground=palette.Text;
    tagline.Foreground=palette.Text;
    brand.Source=ReadBrand(palette.Dark);
-   foreach(var button in actions)palette.Apply(button,button.Content.ToString()=="Open"||button.Content.ToString()=="Browse for repository");
+   foreach(var button in actions)palette.Apply(button,button==commitButton||button.Content.ToString()=="Open"||button.Content.ToString()=="Browse for repository");
    foreach(var box in new[]{repositoryPath,branchPicker})palette.Apply(box);
    themeMode.SetAppearance(palette,animateSwitch);
    themeLabel.Foreground=palette.Text;repoLabel.Foreground=palette.Text;branchLabel.Foreground=palette.Text;
    foreach(var list in new[]{files,commits,commitFiles,graphRows})palette.Apply(list);
+   palette.Apply(commitSummary);palette.Apply(commitDescription);
+   commitEditor.Background=palette.Surface;commitEditor.Foreground=palette.Text;commitEditor.BorderBrush=palette.Border;
+   foreach(var item in files.Items.OfType<ListBoxItem>())palette.Apply((CheckBox)item.Content);
    remoteBranches.Foreground=palette.Text;remoteBranches.Background=palette.Surface;
    allGraphLanes.Foreground=palette.Text;allGraphLanes.Background=palette.Surface;
    palette.Apply(remoteBranches);palette.Apply(allGraphLanes);
@@ -393,7 +500,7 @@ namespace DqtGit.Wpf {
    }
   }
   async Task ShowChangeAsync() {
-   var file=files.SelectedItem as ChangedFile;var repo=repository;if(file==null||repo==null)return;
+   var file=SelectedChangedFile;var repo=repository;if(file==null||repo==null)return;
    workingDiffTitle.Text="Working tree diff · "+file.Path;
    StartOperation("Loading diff: "+file.Path+"...");
    var request=generation;try {

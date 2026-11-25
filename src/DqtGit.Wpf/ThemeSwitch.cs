@@ -3,14 +3,19 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Media.Effects;
 using System.Windows.Shapes;
 
 namespace DqtGit.Wpf {
  // A two-position theme switch. The button retains native keyboard and automation behavior.
  public sealed class ThemeSwitch : Button {
-  readonly Border track=new Border {Width=102,Height=38,CornerRadius=new CornerRadius(19),BorderThickness=new Thickness(1)};
-  readonly Border thumb=new Border {Width=34,Height=34,CornerRadius=new CornerRadius(17),BorderThickness=new Thickness(1),VerticalAlignment=VerticalAlignment.Center};
+  const double LeftPosition=2;
+  const double RightPosition=52;
+  readonly Border track=new Border {Width=88,Height=34,CornerRadius=new CornerRadius(17),BorderThickness=new Thickness(1)};
+  readonly Border thumb=new Border {Width=40,Height=40,CornerRadius=new CornerRadius(20),BorderThickness=new Thickness(1)};
+  readonly Grid switchFace=new Grid {Width=94,Height=50,Background=Brushes.Transparent};
+  readonly Canvas thumbLayer=new Canvas {Width=94,Height=50,IsHitTestVisible=false};
   readonly Grid trackContents=new Grid();
   readonly Grid thumbContents=new Grid();
   readonly FrameworkElement sun=Icon(false);
@@ -21,25 +26,34 @@ namespace DqtGit.Wpf {
   public bool IsDark {get;private set;}
 
   public ThemeSwitch() {
-   Width=108;Height=44;Padding=new Thickness(0);Background=Brushes.Transparent;
+   Width=98;Height=52;Padding=new Thickness(0);Background=Brushes.Transparent;
    BorderThickness=new Thickness(0);Cursor=System.Windows.Input.Cursors.Hand;
    FocusVisualStyle=null;
    var templateBorder=new FrameworkElementFactory(typeof(ContentPresenter));
    templateBorder.SetValue(ContentPresenter.HorizontalAlignmentProperty,HorizontalAlignment.Center);
    templateBorder.SetValue(ContentPresenter.VerticalAlignmentProperty,VerticalAlignment.Center);
    var template=new ControlTemplate(typeof(Button));template.VisualTree=templateBorder;Template=template;
-   trackContents.Width=102;trackContents.Height=38;
-   thumbContents.Width=34;thumbContents.Height=34;
+   trackContents.Width=88;trackContents.Height=34;
+   thumbContents.Width=40;thumbContents.Height=40;
    sun.HorizontalAlignment=HorizontalAlignment.Center;sun.VerticalAlignment=VerticalAlignment.Center;
    moon.HorizontalAlignment=HorizontalAlignment.Center;moon.VerticalAlignment=VerticalAlignment.Center;
+   sun.LayoutTransform=new ScaleTransform(1.22,1.22);
+   moon.LayoutTransform=new ScaleTransform(1.22,1.22);
    thumbContents.Children.Add(sun);thumbContents.Children.Add(moon);
    thumb.Child=thumbContents;
-   thumb.Effect=new DropShadowEffect {BlurRadius=7,ShadowDepth=2,Opacity=.24};
-   trackContents.Children.Add(modeLabel);trackContents.Children.Add(thumb);
-   track.Child=trackContents;Content=track;
+   thumb.Effect=new DropShadowEffect {BlurRadius=4,ShadowDepth=1,Opacity=.16};
+   trackContents.Children.Add(modeLabel);
+   track.Child=trackContents;
+   Canvas.SetTop(thumb,5);Canvas.SetLeft(thumb,LeftPosition);thumbLayer.Children.Add(thumb);
+   switchFace.Children.Add(track);switchFace.Children.Add(thumbLayer);
+   Content=switchFace;
   }
 
-  public void SetAppearance(WpfTheme palette) {
+  public void SetAppearance(WpfTheme palette,bool animate=false) {
+   bool changed=IsDark!=palette.Dark;
+   // Read the current animated position before replacing a running transition.
+   double start=Canvas.GetLeft(thumb);
+   if(animate&&changed)start=(double)thumb.GetValue(Canvas.LeftProperty);
    IsDark=palette.Dark;
    track.Background=palette.HighContrast?palette.Surface:
     new SolidColorBrush(IsDark?Color.FromRgb(48,68,91):Color.FromRgb(210,224,235));
@@ -48,8 +62,17 @@ namespace DqtGit.Wpf {
    track.BorderThickness=new Thickness(IsKeyboardFocused?2:1);
    thumb.Background=palette.HighContrast?palette.Background:Brushes.White;
    thumb.BorderBrush=palette.HighContrast?palette.Border:new SolidColorBrush(Color.FromRgb(234,238,243));
-   thumb.HorizontalAlignment=IsDark?HorizontalAlignment.Right:HorizontalAlignment.Left;
-   thumb.Margin=new Thickness(IsDark?0:2,0,IsDark?2:0,0);
+   double target=IsDark?RightPosition:LeftPosition;
+   thumb.BeginAnimation(Canvas.LeftProperty,null);
+   Canvas.SetLeft(thumb,target);
+   if(animate&&changed) {
+    thumb.BeginAnimation(Canvas.LeftProperty,new DoubleAnimation(start,target,TimeSpan.FromMilliseconds(210)) {
+     EasingFunction=new CubicEase {EasingMode=EasingMode.EaseInOut}
+    });
+    modeLabel.BeginAnimation(OpacityProperty,new DoubleAnimation(0,1,TimeSpan.FromMilliseconds(90)) {
+     BeginTime=TimeSpan.FromMilliseconds(140)
+    });
+   }
    sun.Visibility=IsDark?Visibility.Collapsed:Visibility.Visible;
    moon.Visibility=IsDark?Visibility.Visible:Visibility.Collapsed;
    modeLabel.Text=IsDark?"DARK":"LIGHT";

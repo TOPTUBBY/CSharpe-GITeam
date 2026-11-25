@@ -4,7 +4,7 @@ The existing WinForms application remains the production UI. `DqtGit.Wpf` is a s
 
 ## First usable slice
 
-The WPF application opens the last available repository from the existing GITeam settings, or lets you choose a saved repository, type a local path, or browse for a folder. `--repository <directory>` takes precedence; `--data-dir <directory>` selects a different settings folder. Until a repository is opened, the workspace gives a clear prompt instead of an empty diff panel. It can inspect changed files, show working-tree diffs, browse commit history, inspect changed files in a commit, and load more history. Git work runs off the UI thread. The full solution builds both front ends; the existing `DqtGit.App` remains unchanged.
+The WPF application opens the last available repository from the existing GITeam settings, or lets you choose a saved repository, type a local path, or browse for a folder. Selecting a saved repository opens it immediately; Refresh also opens the selected path if it differs from the current repository. `--repository <directory>` takes precedence; `--data-dir <directory>` selects a different settings folder. Until a repository is opened, the workspace gives a clear prompt instead of an empty diff panel. It can inspect changed files, show colored working-tree diffs, browse commit history, inspect colored file diffs in a commit, and load more history. Long diff previews are limited to 4,000 lines. Git work runs off the UI thread. The full solution builds both front ends; the existing `DqtGit.App` remains unchanged.
 
 Run the preview after building:
 

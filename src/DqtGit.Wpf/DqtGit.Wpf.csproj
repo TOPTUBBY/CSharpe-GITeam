@@ -2,7 +2,7 @@
  <PropertyGroup><Configuration Condition="'$(Configuration)' == ''">Debug</Configuration><Platform Condition="'$(Platform)' == ''">AnyCPU</Platform><ProjectGuid>{E912A1AE-4598-47B2-98D4-C89F4692E950}</ProjectGuid><OutputType>WinExe</OutputType><RootNamespace>DqtGit.Wpf</RootNamespace><AssemblyName>DqtGit.Wpf</AssemblyName><TargetFrameworkVersion>v4.5</TargetFrameworkVersion><OutputPath>bin\$(Configuration)\</OutputPath><LangVersion>5</LangVersion><UseSharedCompilation>false</UseSharedCompilation><StartupObject>DqtGit.Wpf.Program</StartupObject></PropertyGroup>
  <PropertyGroup Condition="'$(Configuration)' == 'Designer48'"><TargetFrameworkVersion>v4.8</TargetFrameworkVersion></PropertyGroup>
  <ItemGroup><Reference Include="System"/><Reference Include="System.Core"/><Reference Include="PresentationCore"/><Reference Include="PresentationFramework"/><Reference Include="WindowsBase"/><Reference Include="System.Xaml"/><Reference Include="System.Windows.Forms"/></ItemGroup>
- <ItemGroup><Compile Include="Program.cs"/><Compile Include="MainWindow.cs"/></ItemGroup>
+ <ItemGroup><Compile Include="Program.cs"/><Compile Include="MainWindow.cs"/><Compile Include="DiffView.cs"/></ItemGroup>
  <ItemGroup><ProjectReference Include="..\DqtGit.Core\DqtGit.Core.csproj"><Project>{621D31D1-C760-4E6C-95F4-A25D2398F211}</Project><Name>DqtGit.Core</Name></ProjectReference>
   <ProjectReference Include="..\DqtGit.ProcessHost\DqtGit.ProcessHost.csproj"><Project>{A1F0EB02-A92B-4A68-95D6-27261C53F90A}</Project><Name>DqtGit.ProcessHost</Name><ReferenceOutputAssembly>false</ReferenceOutputAssembly></ProjectReference></ItemGroup>
  <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets"/>

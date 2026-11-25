@@ -1,0 +1,27 @@
+# WPF migration (`migration/wpf`)
+
+The existing WinForms application remains the production UI. `DqtGit.Wpf` is a separate native WPF executable targeting the same .NET Framework configurations and referencing the existing `DqtGit.Core` assembly. This branch is an incremental migration, not a replacement release.
+
+## First usable slice
+
+The WPF application can open a local repository using `--repository <directory>` or the folder picker, inspect changed files, show working-tree diffs, browse commit history, inspect changed files in a commit, and load more history. Git work runs off the UI thread. The full solution builds both front ends; the existing `DqtGit.App` remains unchanged.
+
+Run the preview after building:
+
+```powershell
+.\build.ps1 -Configuration Designer48 -Test
+.\src\DqtGit.Wpf\bin\Designer48\DqtGit.Wpf.exe --repository "C:\path\to\repository"
+```
+
+## Remaining parity work
+
+| Area | Next migration step |
+| --- | --- |
+| Changes | Staging, partial commit, conflict resolution, discard and recovery, rich diff and image preview |
+| History | Graph, remote labels, compare, and history actions |
+| Repository | Recent repositories, add/create/clone, branch selection, stash, tags, LFS |
+| Network | Fetch, pull, push, progress, cancellation, credential prompts for Gitea and GitHub |
+| Gitea | Login, remember sign-in, organization publishing, collaboration and settings |
+| Desktop | Themes, DPI and accessibility, updater and installer, full UI acceptance tests |
+
+Before switching the default executable, test every flow above against the same repository and Gitea/GitHub accounts used to validate WinForms. Keep credentials in the existing secure storage; avoid putting tokens in WPF view models or logs. Discuss Rust only after WPF reaches functional parity.

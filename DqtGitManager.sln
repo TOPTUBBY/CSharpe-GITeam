@@ -14,6 +14,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "DqtGit.Updater", "src\DqtGi
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "DqtGit.ProcessHost", "src\DqtGit.ProcessHost\DqtGit.ProcessHost.csproj", "{A1F0EB02-A92B-4A68-95D6-27261C53F90A}"
 EndProject
+Project("{60DC8134-EBA5-43B8-BCC9-BB4BC16C2548}") = "DqtGit.Wpf", "src\DqtGit.Wpf\DqtGit.Wpf.csproj", "{E912A1AE-4598-47B2-98D4-C89F4692E950}"
+EndProject
 Global
  GlobalSection(SolutionConfigurationPlatforms) = preSolution
   Debug|Any CPU = Debug|Any CPU
@@ -21,6 +23,12 @@ Global
   Designer48|Any CPU = Designer48|Any CPU
  EndGlobalSection
  GlobalSection(ProjectConfigurationPlatforms) = postSolution
+  {E912A1AE-4598-47B2-98D4-C89F4692E950}.Debug|Any CPU.ActiveCfg = Debug|AnyCPU
+  {E912A1AE-4598-47B2-98D4-C89F4692E950}.Debug|Any CPU.Build.0 = Debug|AnyCPU
+  {E912A1AE-4598-47B2-98D4-C89F4692E950}.Release|Any CPU.ActiveCfg = Release|AnyCPU
+  {E912A1AE-4598-47B2-98D4-C89F4692E950}.Release|Any CPU.Build.0 = Release|AnyCPU
+  {E912A1AE-4598-47B2-98D4-C89F4692E950}.Designer48|Any CPU.ActiveCfg = Designer48|AnyCPU
+  {E912A1AE-4598-47B2-98D4-C89F4692E950}.Designer48|Any CPU.Build.0 = Designer48|AnyCPU
   {A1F0EB02-A92B-4A68-95D6-27261C53F90A}.Debug|Any CPU.ActiveCfg = Debug|AnyCPU
   {A1F0EB02-A92B-4A68-95D6-27261C53F90A}.Debug|Any CPU.Build.0 = Debug|AnyCPU
   {A1F0EB02-A92B-4A68-95D6-27261C53F90A}.Release|Any CPU.ActiveCfg = Release|AnyCPU

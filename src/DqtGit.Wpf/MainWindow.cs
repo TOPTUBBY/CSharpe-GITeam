@@ -15,7 +15,7 @@ using DqtGit.Core;
 
 namespace DqtGit.Wpf {
  // First native WPF view: browsing local changes and history using the existing Git core.
- public sealed class MainWindow : Window {
+ public sealed partial class MainWindow : Window {
   readonly ComboBox repositoryPath=new ComboBox { IsEditable=true, MinWidth=260, VerticalContentAlignment=VerticalAlignment.Center };
   readonly DiffView diff=new DiffView();
   readonly ListBox files=new ListBox();
@@ -98,6 +98,7 @@ namespace DqtGit.Wpf {
    DockPanel.SetDock(themeMode,Dock.Right);header.Children.Add(themeMode);
    themeLabel.Target=themeMode;
    DockPanel.SetDock(themeLabel,Dock.Right);header.Children.Add(themeLabel);
+   InitializeAccountControls(header);
    DockPanel.SetDock(brand,Dock.Left);header.Children.Add(brand);header.Children.Add(tagline);
    toolbar.RowDefinitions.Add(new RowDefinition {Height=GridLength.Auto});
    toolbar.RowDefinitions.Add(new RowDefinition {Height=GridLength.Auto});
@@ -125,6 +126,7 @@ namespace DqtGit.Wpf {
    repoLabel.Target=repositoryPath;
    toolbar.Children.Add(repoLabel);
    repositoryPath.Margin=new Thickness(0,0,8,0);Grid.SetColumn(repositoryPath,1);toolbar.Children.Add(repositoryPath);
+   InitializeNetworkControls(layout);
    SizeChanged+=(s,e)=>UpdateToolbarLayout();
    UpdateToolbarLayout();
    AutomationProperties.SetName(repositoryPath,"Repository folder");
@@ -367,7 +369,7 @@ namespace DqtGit.Wpf {
   async void Browse() { using(var dialog=new System.Windows.Forms.FolderBrowserDialog()) if(dialog.ShowDialog()==System.Windows.Forms.DialogResult.OK) { repositoryPath.Text=dialog.SelectedPath;await OpenAsync(); } }
   async Task ShowRepositoryDialogAsync(int selectedTab) {
    var git=File.Exists(settings.GitPath)?settings.GitPath:null;
-   var dialog=new RepositoryActionDialog(git,palette,selectedTab) {Owner=this};
+   var dialog=new RepositoryActionDialog(git,palette,selectedTab,giteaSession,githubSession) {Owner=this};
    if(dialog.ShowDialog()==true&&!string.IsNullOrEmpty(dialog.SelectedPath)) {
     repositoryPath.Text=dialog.SelectedPath;await OpenAsync();
    }
@@ -389,14 +391,14 @@ namespace DqtGit.Wpf {
    if(!Directory.Exists(path)){ShowNotice("Repository folder does not exist: "+path,true);return;}
    var request=++generation;
    StartOperation("Opening repository...");
-   repository=null;activeBranch=null;selectingBranch=true;branchPicker.ItemsSource=null;selectingBranch=false;
+   repository=null;UpdateNetworkActions();activeBranch=null;selectingBranch=true;branchPicker.ItemsSource=null;selectingBranch=false;
    files.ItemsSource=null;commits.ItemsSource=null;graphRows.Items.Clear();graphLoaded=false;selectedCommit=null;commitFiles.ItemsSource=null;diff.ShowDiff(null);
    changedFilesTitle.Text="Changed files";workingDiffTitle.Text="Working tree diff";
    historyFilesTitle.Text="Files in commit";historyDiffTitle.Text="Commit diff";UpdateStageActions();
    try {
     var result=await Task.Run(()=>{string git=File.Exists(settings.GitPath)?settings.GitPath:null;var repo=new GitRepository(path,git);var top=repo.Execute("rev-parse","--show-toplevel").Trim();return new { Repo=new GitRepository(top,git),Path=top };});
     if(request!=generation){EndOperation("Repository selection changed.");return;}
-    repository=result.Repo;repositoryPath.Text=result.Path;historyLimit=100;welcome.Visibility=Visibility.Collapsed;tabs.Visibility=Visibility.Visible;
+    repository=result.Repo;UpdateNetworkActions();repositoryPath.Text=result.Path;historyLimit=100;welcome.Visibility=Visibility.Collapsed;tabs.Visibility=Visibility.Visible;
     bool loaded=await LoadAsync();EndOperation(loaded?"Repository ready: "+System.IO.Path.GetFileName(result.Path):"Repository opened, but refresh failed.",!loaded);
     if(loaded)RememberRepository(result.Path);
    }catch(Exception ex){if(request!=generation){EndOperation("Repository selection changed.");return;}welcome.Visibility=Visibility.Visible;tabs.Visibility=Visibility.Collapsed;EndOperation("Could not open repository: "+ex.Message,true);}
@@ -461,6 +463,7 @@ namespace DqtGit.Wpf {
    foreach(var button in actions)palette.Apply(button,button==commitButton||button.Content.ToString()=="Open"||button.Content.ToString()=="Browse for repository");
    foreach(var box in new[]{repositoryPath,branchPicker})palette.Apply(box);
    themeMode.SetAppearance(palette,animateSwitch);
+   ApplyAccountAndNetworkTheme();
    var addMenu=addRepositoryButton.ContextMenu;
    addMenu.Background=palette.Surface;addMenu.Foreground=palette.Text;addMenu.BorderBrush=palette.Border;
    var menuStyle=new Style(typeof(MenuItem));

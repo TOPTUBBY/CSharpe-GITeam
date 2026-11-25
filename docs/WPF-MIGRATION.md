@@ -13,6 +13,14 @@ Run the preview after building:
 .\src\DqtGit.Wpf\bin\Designer48\DqtGit.Wpf.exe --repository "C:\path\to\repository"
 ```
 
+## Network and account preview
+
+The WPF toolbar now offers Fetch origin (`--prune`), Pull (`--ff-only`) and Push (`--set-upstream origin HEAD`). A progress banner shows Git transfer percentages, offers Cancel, and refreshes repository state after a successful operation. Pull refuses uncommitted changes; pushing `main` or `master` asks for confirmation. Git operations use a ten-minute timeout and run off the UI thread. GitHub and Gitea HTTPS failures can open a sign-in form and retry once; public repositories work without sign-in. Signed-in credentials also apply to Clone when the remote URL matches. Tokens are kept in Windows user-scoped protected storage only when Remember is checked; Gitea passwords remain in memory for the running session. GitHub and Gitea accounts use separate stores; sign-out removes the local saved credential, and token revocation remains a server-side action. GitHub token sign-in checks the GitHub user endpoint; Gitea sign-in checks the Gitea user endpoint and supports one-time passwords. SSH remotes rely on the user's configured SSH authentication.
+
+An optional `DqtGit.Wpf.exe --network-self-test` creates a disposable local bare repository and exercises Push, Clone, Fetch and fast-forward Pull with the bundled process host. Exit code 0 means success; code 27 writes a diagnostic to `%TEMP%\GITeam-wpf-network-test.log`. Run it on the target PC before testing a remote with real credentials. The restricted build workspace can compile the app and run its UI health check but cannot complete owned Git process operations.
+
+Settings now covers the Git executable, Gitea server, editor, and appearance. Settings and the Gitea account share the existing WinForms configuration and protected credential store. Saving reloads the latest settings before changing these fields so recently added repositories remain intact. This is the first network/account slice; publishing, account onboarding, and complete GitHub Desktop parity still need work and real server validation.
+
 ## Remaining parity work
 
 | Area | Next migration step |
@@ -20,8 +28,8 @@ Run the preview after building:
 | Changes | Partial commit, conflict resolution, discard and recovery, rich diff and image preview |
 | History | Compare, history actions, and validation of the graph with very large repositories |
 | Repository | Remote repository list, create/delete branches, stash, tags, LFS |
-| Network | Fetch, pull, push, progress, cancellation, Gitea credential prompts and persistent GitHub sign-in |
-| Gitea | Login, remember sign-in, organization publishing, collaboration and settings |
+| Network | End-to-end private GitHub/Gitea acceptance, tracked upstream indicator, richer transfer receipts and network edge cases |
+| Gitea | Organization publishing, collaboration, advanced settings and account onboarding |
 | Desktop | DPI and accessibility verification, updater and installer, full UI acceptance tests |
 
 Before switching the default executable, test every flow above against the same repository and Gitea/GitHub accounts used to validate WinForms. Keep credentials in the existing secure storage; avoid putting tokens in WPF view models or logs. Discuss Rust only after WPF reaches functional parity.

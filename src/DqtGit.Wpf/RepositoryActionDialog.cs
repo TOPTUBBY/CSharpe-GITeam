@@ -11,6 +11,7 @@ namespace DqtGit.Wpf {
  // Each Add menu action opens its own focused dialog.
  public sealed class RepositoryActionDialog : Window {
   readonly string gitPath;
+  readonly SessionCredential savedGitea,savedGitHub;
   readonly int mode;
   readonly TextBox cloneUrl=new TextBox();
   readonly TextBox cloneParent=new TextBox();
@@ -35,8 +36,9 @@ namespace DqtGit.Wpf {
   bool busy;
   public string SelectedPath {get;private set;}
 
-  public RepositoryActionDialog(string gitPath,WpfTheme theme,int initialTab) {
+  public RepositoryActionDialog(string gitPath,WpfTheme theme,int initialTab,SessionCredential gitea=null,SessionCredential github=null) {
    this.gitPath=gitPath;mode=Math.Max(0,Math.Min(2,initialTab));
+   savedGitea=gitea;savedGitHub=github;
    Title=(mode==0?"Clone repository":mode==1?"Create new repository":"Add existing repository")+" - GITeam";
    var workArea=SystemParameters.WorkArea;
    MinWidth=470;Width=workArea.Width>0?Math.Min(780,Math.Max(MinWidth,workArea.Width-24)):780;
@@ -224,6 +226,8 @@ namespace DqtGit.Wpf {
      throw new ArgumentException("Enter both GitHub username and personal access token, or leave both blank for a public repository.");
     SessionCredential credential=IsGitHubUrl(url)&&token.Length>0?
      new SessionCredential {ServerUrl="https://github.com/",Username=username,Secret=token,IsToken=true}:null;
+    if(credential==null&&savedGitHub!=null&&CredentialBroker.IsInScope(savedGitHub.ServerUrl,url))credential=savedGitHub;
+    if(credential==null&&savedGitea!=null&&CredentialBroker.IsInScope(savedGitea.ServerUrl,url))credential=savedGitea;
     if(!Directory.Exists(parent))throw new DirectoryNotFoundException("Choose an existing local parent folder.");
     string target=Path.Combine(Path.GetFullPath(parent),name);
     if(Directory.Exists(target)||File.Exists(target))throw new IOException("Destination already exists: "+target);

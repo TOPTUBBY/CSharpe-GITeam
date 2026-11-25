@@ -1,7 +1,9 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using System.Windows;
+using DqtGit.Core;
 
 namespace DqtGit.Wpf {
  internal static class Program {
@@ -13,6 +15,7 @@ namespace DqtGit.Wpf {
      if(args[i]=="--repository"&&i+1<args.Length)repository=Path.GetFullPath(args[++i]);
      else if(args[i]=="--data-dir"&&i+1<args.Length)dataRoot=Path.GetFullPath(args[++i]);
     }
+    if(Array.IndexOf(args,"--network-self-test")>=0)return NetworkSelfTest();
     if(Array.IndexOf(args,"--health-check")>=0) {
      if(!File.Exists(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"DqtGit.ProcessHost.exe")))return 2;
      if(!File.Exists(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"DqtGit.AskPass.exe")))return 24;
@@ -28,6 +31,10 @@ namespace DqtGit.Wpf {
      if(canvas.Children.Cast<UIElement>().Count(x=>x is System.Windows.Shapes.Line)<2||canvas.Children.Cast<UIElement>().Count(x=>x is System.Windows.Shapes.Ellipse)!=2)return 5;
      var dark=WpfTheme.FromMode("Dark");
      if(!dark.Dark||dark.InputBackground==dark.InputText)return 6;
+     var account=new AccountDialog(dark,"https://gitea.example/",false);
+     var preferences=new PreferencesDialog(new DqtGit.Core.AppSettings(),"Dark",dark);
+     if(account.Content==null||preferences.Content==null||
+      !Equals(account.Background,dark.Background)||!Equals(preferences.Background,dark.Background))return 25;
      var themeSwitch=new ThemeSwitch();themeSwitch.SetAppearance(dark);
      if(!themeSwitch.IsDark||!System.Windows.Automation.AutomationProperties.GetName(themeSwitch).Contains("dark mode"))return 17;
      themeSwitch.SetAppearance(WpfTheme.FromMode("Light"));
@@ -65,7 +72,38 @@ namespace DqtGit.Wpf {
     var app=new Application { ShutdownMode=ShutdownMode.OnMainWindowClose };
     app.Run(new MainWindow(repository,dataRoot));
     return 0;
-   } catch(Exception ex) { MessageBox.Show(ex.Message,"GITeam WPF could not start",MessageBoxButton.OK,MessageBoxImage.Error);return 1; }
+   } catch(Exception ex) {
+    if(Array.IndexOf(args,"--network-self-test")>=0){
+     File.WriteAllText(Path.Combine(Path.GetTempPath(),"GITeam-wpf-network-test.log"),ex.ToString());return 27;
+    }
+    MessageBox.Show(ex.Message,"GITeam WPF could not start",MessageBoxButton.OK,MessageBoxImage.Error);return 1;
+   }
+  }
+  static int NetworkSelfTest(){
+   string root=Path.Combine(Path.GetTempPath(),"GITeam-wpf-network-"+Guid.NewGuid().ToString("N"));
+   Directory.CreateDirectory(root);
+   try {
+   var runner=new GitRunner(null){TimeoutMilliseconds=45000};
+   string bare=Path.Combine(root,"origin.git"),seedPath=Path.Combine(root,"seed"),clonePath=Path.Combine(root,"clone");
+   var result=runner.Run(root,new[]{"init","--bare",bare},null,CancellationToken.None);
+   if(result.ExitCode!=0)throw new GitException(result);
+   var seed=GitRepository.Create(seedPath,runner.ExecutablePath);
+   seed.Execute("config","user.name","GITeam smoke test");seed.Execute("config","user.email","git-test@example.invalid");
+   seed.Execute("remote","add","origin",bare);
+   File.WriteAllText(Path.Combine(seedPath,"check.txt"),"first");seed.Execute("add","--","check.txt");seed.Execute("commit","-m","first");
+   seed.NetworkWithProgress(new[]{"push","--progress","--set-upstream","origin","HEAD"},line=>{});
+   var clone=GitRepository.Clone(bare,clonePath,runner,null,CancellationToken.None);
+   File.WriteAllText(Path.Combine(seedPath,"check.txt"),"second");seed.Execute("add","--","check.txt");seed.Execute("commit","-m","second");
+   seed.NetworkWithProgress(new[]{"push","--progress","origin","HEAD"},line=>{});
+   clone.NetworkWithProgress(new[]{"fetch","--progress","--prune","origin"},line=>{});
+   clone.NetworkWithProgress(new[]{"pull","--progress","--ff-only","origin"},line=>{});
+   if(File.ReadAllText(Path.Combine(clonePath,"check.txt"))!="second")return 26;
+   return 0;
+   }finally{
+    string temp=Path.GetFullPath(Path.GetTempPath()).TrimEnd(Path.DirectorySeparatorChar)+Path.DirectorySeparatorChar;
+    if(Path.GetFullPath(root).StartsWith(temp+"GITeam-wpf-network-",StringComparison.OrdinalIgnoreCase)&&Directory.Exists(root))
+     try{Directory.Delete(root,true);}catch(IOException){}catch(UnauthorizedAccessException){}
+   }
   }
  }
 }

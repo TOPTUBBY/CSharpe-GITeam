@@ -17,6 +17,8 @@ namespace DqtGit.Wpf {
   public Brush Accent {get;private set;}
   public Brush Selected {get;private set;}
   public Brush OnAccent {get;private set;}
+  public Brush InputBackground {get;private set;}
+  public Brush InputText {get;private set;}
 
   static Brush Color(byte r,byte g,byte b) {var brush=new SolidColorBrush(System.Windows.Media.Color.FromRgb(r,g,b));brush.Freeze();return brush;}
   public static WpfTheme FromMode(string mode) {
@@ -25,7 +27,8 @@ namespace DqtGit.Wpf {
     bool contrastDark=(baseColor.R*299+baseColor.G*587+baseColor.B*114)<128000;
     return new WpfTheme { Dark=contrastDark,HighContrast=true,Background=SystemColors.WindowBrush,Surface=SystemColors.WindowBrush,Header=SystemColors.ControlBrush,
      Text=SystemColors.WindowTextBrush,Muted=SystemColors.WindowTextBrush,Border=SystemColors.WindowTextBrush,
-     Accent=SystemColors.HighlightBrush,Selected=SystemColors.HighlightBrush,OnAccent=SystemColors.HighlightTextBrush };
+     Accent=SystemColors.HighlightBrush,Selected=SystemColors.HighlightBrush,OnAccent=SystemColors.HighlightTextBrush,
+     InputBackground=SystemColors.WindowBrush,InputText=SystemColors.WindowTextBrush };
    }
    bool dark=string.Equals(mode,"Dark",StringComparison.OrdinalIgnoreCase);
    if(string.Equals(mode,"System",StringComparison.OrdinalIgnoreCase)) {
@@ -34,9 +37,9 @@ namespace DqtGit.Wpf {
     }catch(Exception){dark=false;}
    }
    return dark?new WpfTheme {
-    Dark=true,Background=Color(16,27,40),Surface=Color(23,38,53),Header=Color(30,52,74),Text=Color(242,247,252),Muted=Color(188,207,223),Border=Color(58,83,106),Accent=Color(8,124,178),Selected=Color(36,67,90),OnAccent=Brushes.White
+    Dark=true,Background=Color(16,27,40),Surface=Color(23,38,53),Header=Color(30,52,74),Text=Color(242,247,252),Muted=Color(188,207,223),Border=Color(58,83,106),Accent=Color(8,124,178),Selected=Color(36,67,90),OnAccent=Brushes.White,InputBackground=Brushes.White,InputText=Color(23,50,77)
    }:new WpfTheme {
-    Dark=false,Background=Color(245,248,251),Surface=Brushes.White,Header=Color(235,244,250),Text=Color(23,50,77),Muted=Color(78,101,121),Border=Color(193,211,225),Accent=Color(0,106,154),Selected=Color(218,239,249),OnAccent=Brushes.White
+    Dark=false,Background=Color(245,248,251),Surface=Brushes.White,Header=Color(235,244,250),Text=Color(23,50,77),Muted=Color(78,101,121),Border=Color(193,211,225),Accent=Color(0,106,154),Selected=Color(218,239,249),OnAccent=Brushes.White,InputBackground=Brushes.White,InputText=Color(23,50,77)
    };
   }
   public void Apply(Control control) {
@@ -47,6 +50,49 @@ namespace DqtGit.Wpf {
    button.Background=primary?Accent:Header;button.Foreground=primary?OnAccent:Text;
    button.BorderBrush=primary?Accent:Border;button.BorderThickness=new Thickness(1);
    button.Padding=new Thickness(12,6,12,6);button.MinHeight=32;
+   var border=new FrameworkElementFactory(typeof(Border));
+   border.SetBinding(System.Windows.Controls.Border.BackgroundProperty,new System.Windows.Data.Binding("Background") { RelativeSource=new System.Windows.Data.RelativeSource(System.Windows.Data.RelativeSourceMode.TemplatedParent) });
+   border.SetBinding(System.Windows.Controls.Border.BorderBrushProperty,new System.Windows.Data.Binding("BorderBrush") { RelativeSource=new System.Windows.Data.RelativeSource(System.Windows.Data.RelativeSourceMode.TemplatedParent) });
+   border.SetValue(System.Windows.Controls.Border.BorderThicknessProperty,new Thickness(1));border.SetValue(System.Windows.Controls.Border.CornerRadiusProperty,new CornerRadius(3));
+   var content=new FrameworkElementFactory(typeof(ContentPresenter));
+   content.SetValue(ContentPresenter.HorizontalAlignmentProperty,HorizontalAlignment.Center);
+   content.SetValue(ContentPresenter.VerticalAlignmentProperty,VerticalAlignment.Center);
+   content.SetBinding(ContentPresenter.MarginProperty,new System.Windows.Data.Binding("Padding") { RelativeSource=new System.Windows.Data.RelativeSource(System.Windows.Data.RelativeSourceMode.TemplatedParent) });
+   border.AppendChild(content);
+   var template=new ControlTemplate(typeof(Button));template.VisualTree=border;
+   var focus=new Trigger {Property=Button.IsKeyboardFocusedProperty,Value=true};focus.Setters.Add(new Setter(System.Windows.Controls.Border.BorderBrushProperty,Accent));template.Triggers.Add(focus);
+   button.Template=template;
+  }
+  public void Apply(ComboBox box) {
+   box.Background=InputBackground;box.Foreground=InputText;box.BorderBrush=Border;box.BorderThickness=new Thickness(1);
+   var items=new Style(typeof(ComboBoxItem));
+   items.Setters.Add(new Setter(Control.BackgroundProperty,InputBackground));
+   items.Setters.Add(new Setter(Control.ForegroundProperty,InputText));
+   var hover=new Trigger {Property=ComboBoxItem.IsHighlightedProperty,Value=true};
+   hover.Setters.Add(new Setter(Control.BackgroundProperty,Selected));
+   hover.Setters.Add(new Setter(Control.ForegroundProperty,Dark&&!HighContrast?Text:InputText));items.Triggers.Add(hover);
+   box.ItemContainerStyle=items;
+  }
+  public Style TabStyle() {
+   var border=new FrameworkElementFactory(typeof(Border));
+   border.SetBinding(System.Windows.Controls.Border.BackgroundProperty,new System.Windows.Data.Binding("Background") { RelativeSource=new System.Windows.Data.RelativeSource(System.Windows.Data.RelativeSourceMode.TemplatedParent) });
+   border.SetBinding(System.Windows.Controls.Border.BorderBrushProperty,new System.Windows.Data.Binding("BorderBrush") { RelativeSource=new System.Windows.Data.RelativeSource(System.Windows.Data.RelativeSourceMode.TemplatedParent) });
+   border.SetValue(System.Windows.Controls.Border.BorderThicknessProperty,new Thickness(1,1,1,0));
+   var content=new FrameworkElementFactory(typeof(ContentPresenter));
+   content.SetValue(ContentPresenter.ContentSourceProperty,"Header");
+   content.SetValue(ContentPresenter.HorizontalAlignmentProperty,HorizontalAlignment.Center);
+   content.SetValue(ContentPresenter.VerticalAlignmentProperty,VerticalAlignment.Center);
+   content.SetValue(ContentPresenter.MarginProperty,new Thickness(16,7,16,7));
+   border.AppendChild(content);
+   var template=new ControlTemplate(typeof(TabItem));template.VisualTree=border;
+   var style=new Style(typeof(TabItem));style.Setters.Add(new Setter(Control.TemplateProperty,template));
+   style.Setters.Add(new Setter(Control.BackgroundProperty,Header));
+   style.Setters.Add(new Setter(Control.ForegroundProperty,Text));
+   style.Setters.Add(new Setter(Control.BorderBrushProperty,Border));
+   var selected=new Trigger {Property=TabItem.IsSelectedProperty,Value=true};
+   selected.Setters.Add(new Setter(Control.BackgroundProperty,Accent));selected.Setters.Add(new Setter(Control.ForegroundProperty,OnAccent));style.Triggers.Add(selected);
+   var focus=new Trigger {Property=TabItem.IsKeyboardFocusedProperty,Value=true};focus.Setters.Add(new Setter(Control.BorderBrushProperty,Accent));style.Triggers.Add(focus);
+   return style;
   }
  }
 }

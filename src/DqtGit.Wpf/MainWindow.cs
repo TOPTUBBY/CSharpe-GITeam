@@ -35,6 +35,8 @@ namespace DqtGit.Wpf {
   readonly Image brand=new Image { Height=46,Width=182,Stretch=Stretch.Uniform,HorizontalAlignment=HorizontalAlignment.Left };
   readonly TextBlock tagline=new TextBlock { Text="Engineering Git workflows for Windows and Gitea",VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(18,0,0,0),FontWeight=FontWeights.SemiBold,TextTrimming=TextTrimming.CharacterEllipsis };
   readonly ComboBox themeMode=new ComboBox { Width=104,MinHeight=30,VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(6,0,0,0) };
+  readonly Label themeLabel=new Label { Content="Theme",VerticalAlignment=VerticalAlignment.Center };
+  readonly Label repoLabel=new Label { Content="Repository",VerticalAlignment=VerticalAlignment.Center };
   readonly List<Button> actions=new List<Button>();
   readonly List<GridSplitter> splitters=new List<GridSplitter>();
   readonly DiffView historyDiff=new DiffView();
@@ -60,7 +62,7 @@ namespace DqtGit.Wpf {
    themeMode.ItemsSource=new[]{"System","Light","Dark"};themeMode.SelectedItem=new[]{"System","Light","Dark"}.FirstOrDefault(x=>string.Equals(x,settings.Theme,StringComparison.OrdinalIgnoreCase))??"System";
    themeMode.SelectionChanged+=(s,e)=>ApplyTheme();
    DockPanel.SetDock(themeMode,Dock.Right);header.Children.Add(themeMode);
-   var themeLabel=new Label { Content="Theme",Target=themeMode,VerticalAlignment=VerticalAlignment.Center };
+   themeLabel.Target=themeMode;
    DockPanel.SetDock(themeLabel,Dock.Right);header.Children.Add(themeLabel);
    DockPanel.SetDock(brand,Dock.Left);header.Children.Add(brand);header.Children.Add(tagline);
    var toolbar=new DockPanel { Margin=new Thickness(12,10,12,10), LastChildFill=true };
@@ -69,7 +71,7 @@ namespace DqtGit.Wpf {
    var open=Button("Open",async (s,e)=>await OpenAsync());DockPanel.SetDock(open,Dock.Right);toolbar.Children.Add(open);
    var refresh=Button("Refresh",async (s,e)=>await RefreshAsync());DockPanel.SetDock(refresh,Dock.Right);toolbar.Children.Add(refresh);
    DockPanel.SetDock(branch,Dock.Right);toolbar.Children.Add(branch);
-   var repoLabel=new Label { Content="Repository",Target=repositoryPath,VerticalAlignment=VerticalAlignment.Center };
+   repoLabel.Target=repositoryPath;
    DockPanel.SetDock(repoLabel,Dock.Left);toolbar.Children.Add(repoLabel);
    repositoryPath.Margin=new Thickness(0,0,8,0);toolbar.Children.Add(repositoryPath);
    AutomationProperties.SetName(repositoryPath,"Repository folder");AutomationProperties.SetName(themeMode,"WPF preview theme");
@@ -182,14 +184,12 @@ namespace DqtGit.Wpf {
    brand.Source=ReadBrand(palette.Dark);
    foreach(var button in actions)palette.Apply(button,button.Content.ToString()=="Open"||button.Content.ToString()=="Browse for repository");
    foreach(var box in new[]{repositoryPath,themeMode})palette.Apply(box);
+   themeLabel.Foreground=palette.Text;repoLabel.Foreground=palette.Text;
    foreach(var list in new[]{files,commits,commitFiles,graphRows})palette.Apply(list);
    remoteBranches.Foreground=palette.Text;remoteBranches.Background=palette.Surface;
    foreach(var splitter in splitters)splitter.Background=palette.Border;
    tabs.Background=palette.Background;historyModes.Background=palette.Surface;
-   var tabStyle=new Style(typeof(TabItem));
-   tabStyle.Setters.Add(new Setter(Control.BackgroundProperty,palette.Header));tabStyle.Setters.Add(new Setter(Control.ForegroundProperty,palette.Text));
-   var selectedTab=new Trigger { Property=TabItem.IsSelectedProperty,Value=true };
-   selectedTab.Setters.Add(new Setter(Control.BackgroundProperty,palette.Accent));selectedTab.Setters.Add(new Setter(Control.ForegroundProperty,palette.OnAccent));tabStyle.Triggers.Add(selectedTab);
+   var tabStyle=palette.TabStyle();
    tabs.ItemContainerStyle=tabStyle;historyModes.ItemContainerStyle=tabStyle;
    foreach(TabItem item in tabs.Items)item.Style=tabStyle;
    foreach(TabItem item in historyModes.Items)item.Style=tabStyle;
@@ -236,10 +236,8 @@ namespace DqtGit.Wpf {
   }
   ListBoxItem MakeGraphItem(GraphHistoryRow row) {
    var line=new StackPanel { Orientation=Orientation.Horizontal };
-   var lanes=new TextBlock { FontFamily=new FontFamily("Consolas"),FontSize=12 };
-   for(int i=0;i<row.Lines.Length;i++)lanes.Inlines.Add(new Run(row.Lines[i].ToString()) { Foreground=graphColors[(i/2)%graphColors.Length] });
-   line.Children.Add(lanes);
-   if(row.Commit!=null)line.Children.Add(new TextBlock { Text=row.Caption,ToolTip=row.Caption,FontSize=12,Margin=new Thickness(5,0,0,0) });
+   line.Children.Add(GraphCanvas.Create(row.Lines,graphColors));
+   if(row.Commit!=null)line.Children.Add(new TextBlock { Text=row.Caption,ToolTip=row.Caption,FontSize=12,Margin=new Thickness(5,0,0,0),VerticalAlignment=VerticalAlignment.Center,Foreground=palette.Text });
    return new ListBoxItem { Content=line,Tag=row,Padding=new Thickness(0,1,0,1),Focusable=row.Commit!=null,IsHitTestVisible=row.Commit!=null,Style=graphRows.ItemContainerStyle };
   }
   async Task ShowCommitAsync(CommitInfo commit,DiffView historyDiff) {

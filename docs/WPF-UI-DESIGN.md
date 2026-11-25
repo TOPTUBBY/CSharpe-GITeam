@@ -1,6 +1,6 @@
 # WPF preview UI
 
-The preview uses the existing GITeam wordmark and a compact desktop layout. Repository selection and the theme control have visible labels. History has separate Commit list and Git graph views; selecting either uses the same commit details and diff. The two separators in History can be dragged to give more space to long commit subjects or paths. Commit subjects wrap, and full names remain available on hover. Branch paths are drawn from Git's graph output; color is secondary to the line and node shapes.
+The preview uses the existing GITeam wordmark and a compact desktop layout. Repository selection and the theme control have visible labels. History has separate Commit list and Git graph views; selecting either uses the same commit details and diff. The two separators in History can be dragged to give more space to long commit subjects or paths. Commit subjects wrap, and full names remain available on hover. Git provides the lane topology, and WPF draws connected colored strokes and circular commit markers rather than showing the graph's text characters. Color is secondary to the line and node shapes.
 
 | Role | Light | Dark |
 | --- | --- | --- |
@@ -12,5 +12,7 @@ The preview uses the existing GITeam wordmark and a compact desktop layout. Repo
 | Selected row | `#DAEFF9` | `#24435A` |
 
 Normal text and the accent buttons use at least 4.5:1 contrast with their backgrounds. Light and Dark are preview-only selections; System follows the existing GITeam Windows application theme preference and uses Windows system brushes in High Contrast mode. Theme switching rerenders open diffs and graph lanes without requiring a repository reload. The WinForms theme setting is read but not modified.
+
+The repository and theme dropdowns use dark text on an explicit white input surface in both normal themes, including editable text and popup choices. Buttons and tabs use WPF templates that honor the active palette for normal and selected states, avoiding white system chrome with white text in dark mode. High Contrast uses Windows system window/text brushes for inputs.
 
 Before promoting this preview, check keyboard focus and Tab order, DPI scaling at 100/150/200%, both themes, High Contrast, narrow windows, long paths, and dense Git graphs on a real Windows desktop.

@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using System.Windows;
 
 namespace DqtGit.Wpf {
@@ -16,6 +17,10 @@ namespace DqtGit.Wpf {
      if(!File.Exists(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"DqtGit.ProcessHost.exe")))return 2;
      var resources=typeof(Program).Assembly.GetManifestResourceNames();
      if(Array.IndexOf(resources,"DqtGit.Wpf.Brand.WordmarkLight.png")<0||Array.IndexOf(resources,"DqtGit.Wpf.Brand.WordmarkDark.png")<0)return 4;
+     var canvas=GraphCanvas.Create("|\\*",new System.Windows.Media.Brush[]{System.Windows.Media.Brushes.Blue,System.Windows.Media.Brushes.Green});
+     if(canvas.Children.Cast<UIElement>().Count(x=>x is System.Windows.Shapes.Line)<2||canvas.Children.Cast<UIElement>().Count(x=>x is System.Windows.Shapes.Ellipse)!=1)return 5;
+     var dark=WpfTheme.FromMode("Dark");
+     if(!dark.Dark||dark.InputBackground==dark.InputText)return 6;
      return new MainWindow(null,dataRoot).Content==null?3:0;
     }
     var app=new Application { ShutdownMode=ShutdownMode.OnMainWindowClose };

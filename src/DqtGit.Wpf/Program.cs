@@ -14,6 +14,8 @@ namespace DqtGit.Wpf {
     }
     if(Array.IndexOf(args,"--health-check")>=0) {
      if(!File.Exists(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"DqtGit.ProcessHost.exe")))return 2;
+     var resources=typeof(Program).Assembly.GetManifestResourceNames();
+     if(Array.IndexOf(resources,"DqtGit.Wpf.Brand.WordmarkLight.png")<0||Array.IndexOf(resources,"DqtGit.Wpf.Brand.WordmarkDark.png")<0)return 4;
      return new MainWindow(null,dataRoot).Content==null?3:0;
     }
     var app=new Application { ShutdownMode=ShutdownMode.OnMainWindowClose };

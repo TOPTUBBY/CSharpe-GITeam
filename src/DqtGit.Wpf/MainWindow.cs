@@ -42,6 +42,15 @@ namespace DqtGit.Wpf {
   readonly Label themeLabel=new Label { Content="Theme",VerticalAlignment=VerticalAlignment.Center };
   readonly Label repoLabel=new Label { Content="Repository",VerticalAlignment=VerticalAlignment.Center };
   readonly List<Button> actions=new List<Button>();
+  readonly List<Border> paneHeaders=new List<Border>();
+  readonly List<TextBlock> paneTitles=new List<TextBlock>();
+  readonly TextBlock changedFilesTitle=new TextBlock {Text="Changed files"};
+  readonly TextBlock workingDiffTitle=new TextBlock {Text="Working tree diff"};
+  readonly TextBlock historyFilesTitle=new TextBlock {Text="Files in commit"};
+  readonly TextBlock historyDiffTitle=new TextBlock {Text="Commit diff"};
+  Button stageButton;
+  Button unstageButton;
+  bool staging;
   readonly List<GridSplitter> splitters=new List<GridSplitter>();
   readonly DiffView historyDiff=new DiffView();
   WpfTheme palette;
@@ -104,11 +113,23 @@ namespace DqtGit.Wpf {
    var choose=Button("Browse for repository",(s,e)=>Browse());choose.MinWidth=190;choose.HorizontalAlignment=HorizontalAlignment.Center;welcome.Children.Add(choose);
    workspace.Children.Add(welcome);
    var changes=new Grid();changes.ColumnDefinitions.Add(new ColumnDefinition { Width=new GridLength(310) });changes.ColumnDefinitions.Add(new ColumnDefinition { Width=new GridLength(1,GridUnitType.Star) });
-   Grid.SetColumn(files,0);changes.Children.Add(files);Grid.SetColumn(diff,1);changes.Children.Add(diff);
-   files.SelectionChanged+=async(s,e)=>await ShowChangeAsync();
+   var changedPane=Pane(changedFilesTitle,files);
+   var stageBar=new StackPanel {Orientation=Orientation.Horizontal,Margin=new Thickness(6,5,0,5)};
+   stageButton=Button("Stage",async(s,e)=>await StageSelectedAsync(true));
+   unstageButton=Button("Unstage",async(s,e)=>await StageSelectedAsync(false));
+   stageBar.Children.Add(stageButton);stageBar.Children.Add(unstageButton);
+   DockPanel.SetDock(stageBar,Dock.Top);changedPane.Children.Insert(1,stageBar);
+   Grid.SetColumn(changedPane,0);changes.Children.Add(changedPane);
+   var workingDiffPane=Pane(workingDiffTitle,diff);Grid.SetColumn(workingDiffPane,1);changes.Children.Add(workingDiffPane);
+   files.SelectionChanged+=async(s,e)=>{UpdateStageActions();await ShowChangeAsync();};
+   UpdateStageActions();
+   AutomationProperties.SetName(files,"Changed files");AutomationProperties.SetName(diff,"Working tree diff");
    tabs.Items.Add(new TabItem { Header="Changes",Content=changes });
    var history=new Grid();history.ColumnDefinitions.Add(new ColumnDefinition { Width=new GridLength(40,GridUnitType.Star),MinWidth=220 });history.ColumnDefinitions.Add(new ColumnDefinition { Width=new GridLength(5) });history.ColumnDefinitions.Add(new ColumnDefinition { Width=new GridLength(23,GridUnitType.Star),MinWidth=145 });history.ColumnDefinitions.Add(new ColumnDefinition { Width=new GridLength(5) });history.ColumnDefinitions.Add(new ColumnDefinition { Width=new GridLength(37,GridUnitType.Star),MinWidth=120 });
-   var commitsPane=new DockPanel();var more=Button("Load more",async(s,e)=>{historyLimit+=100;await RefreshAsync();});DockPanel.SetDock(more,Dock.Bottom);commitsPane.Children.Add(more);commitsPane.Children.Add(historyModes);
+   var commitsPane=new DockPanel();
+   var historyTitle=new TextBlock {Text="Commit history"};
+   var historyHeading=Heading(historyTitle);DockPanel.SetDock(historyHeading,Dock.Top);commitsPane.Children.Add(historyHeading);
+   var more=Button("Load more",async(s,e)=>{historyLimit+=100;await RefreshAsync();});DockPanel.SetDock(more,Dock.Bottom);commitsPane.Children.Add(more);commitsPane.Children.Add(historyModes);
    historyModes.Items.Add(new TabItem { Header="Commit list",Content=commits });
    var commitTemplate=new DataTemplate();
    var commitStack=new FrameworkElementFactory(typeof(StackPanel));commitStack.SetValue(FrameworkElement.MarginProperty,new Thickness(4,3,4,3));
@@ -130,11 +151,15 @@ namespace DqtGit.Wpf {
    var split1=new GridSplitter { Width=5,HorizontalAlignment=HorizontalAlignment.Stretch,ResizeDirection=GridResizeDirection.Columns };
    Grid.SetColumn(split1,1);history.Children.Add(split1);
    splitters.Add(split1);
-   Grid.SetColumn(commitFiles,2);history.Children.Add(commitFiles);
+   var historyFilesPane=Pane(historyFilesTitle,commitFiles);
+   AutomationProperties.SetName(commitFiles,"Files in selected commit");
+   Grid.SetColumn(historyFilesPane,2);history.Children.Add(historyFilesPane);
    var split2=new GridSplitter { Width=5,HorizontalAlignment=HorizontalAlignment.Stretch,ResizeDirection=GridResizeDirection.Columns };
    Grid.SetColumn(split2,3);history.Children.Add(split2);
    splitters.Add(split2);
-   Grid.SetColumn(historyDiff,4);history.Children.Add(historyDiff);
+   var historyDiffPane=Pane(historyDiffTitle,historyDiff);
+   AutomationProperties.SetName(historyDiff,"Selected commit diff");
+   Grid.SetColumn(historyDiffPane,4);history.Children.Add(historyDiffPane);
    commits.SelectionChanged+=async(s,e)=>{var selected=commits.SelectedItem as CommitInfo;if(selected!=null)await ShowCommitAsync(selected,historyDiff);};
    graphRows.SelectionChanged+=async(s,e)=>{if(restylingGraph)return;var selected=graphRows.SelectedItem as ListBoxItem;var row=selected==null?null:selected.Tag as GraphHistoryRow;if(row!=null&&row.Commit!=null)await ShowCommitAsync(row.Commit,historyDiff);};
    commitFiles.SelectionChanged+=async(s,e)=>await ShowCommitFileAsync(historyDiff);
@@ -148,6 +173,49 @@ namespace DqtGit.Wpf {
    initializing=false;
   }
 
+  Border Heading(TextBlock title) {
+   title.FontWeight=FontWeights.SemiBold;title.TextTrimming=TextTrimming.CharacterEllipsis;
+   var header=new Border {Child=title,Padding=new Thickness(11,7,8,7)};
+   paneHeaders.Add(header);paneTitles.Add(title);return header;
+  }
+  DockPanel Pane(TextBlock title,UIElement content) {
+   var panel=new DockPanel {LastChildFill=true};var header=Heading(title);
+   DockPanel.SetDock(header,Dock.Top);panel.Children.Add(header);panel.Children.Add(content);
+   return panel;
+  }
+  public static bool CanStage(ChangedFile file) {
+   return file!=null&&!file.IsConflict&&file.State!=null&&file.State.Length==2&&
+    (file.State=="??"||file.State[1]!=' ');
+  }
+  public static bool CanUnstage(ChangedFile file) {
+   return file!=null&&!file.IsConflict&&file.State!=null&&file.State.Length==2&&
+    file.State[0]!=' '&&file.State[0]!='?';
+  }
+  void UpdateStageActions() {
+   if(stageButton==null)return;
+   var file=files.SelectedItem as ChangedFile;
+   stageButton.IsEnabled=!staging&&CanStage(file);
+   unstageButton.IsEnabled=!staging&&CanUnstage(file);
+  }
+  async Task StageSelectedAsync(bool stage) {
+   var repo=repository;var selected=files.SelectedItem as ChangedFile;
+   if(repo==null||selected==null||staging)return;
+   if(!(stage?CanStage(selected):CanUnstage(selected)))return;
+   staging=true;UpdateStageActions();StartOperation((stage?"Staging ":"Unstaging ")+selected.Path+"...");
+   try {
+    await Task.Run(()=>{
+     var current=repo.Status().FirstOrDefault(x=>string.Equals(x.Path,selected.Path,StringComparison.Ordinal));
+     if(!(stage?CanStage(current):CanUnstage(current)))throw new InvalidOperationException("File status changed. Refresh and select it again.");
+     var paths=new[]{current.Path,current.OriginalPath}.Where(x=>!string.IsNullOrEmpty(x)).Select(repo.ValidatePath).Distinct(StringComparer.Ordinal).ToArray();
+     if(stage)repo.Execute(new[]{"add","-A","--"}.Concat(paths).ToArray());
+     else if(repo.HasHead)repo.Execute(new[]{"reset","-q","HEAD","--"}.Concat(paths).ToArray());
+     else repo.Execute(new[]{"rm","--cached","--"}.Concat(paths).ToArray());
+    });
+    if(repo==repository){bool loaded=await LoadAsync();EndOperation(loaded?(stage?"Staged: ":"Unstaged: ")+selected.Path:"File updated, but refresh failed.",!loaded);}
+    else EndOperation("Repository changed; refresh to inspect the file.",true);
+   }catch(Exception ex){EndOperation((stage?"Stage":"Unstage")+" failed: "+ex.Message,true);}
+   finally{staging=false;UpdateStageActions();}
+  }
   Button Button(string label,RoutedEventHandler click) {var button=new Button { Content=label,MinWidth=70,Margin=new Thickness(4,0,4,0),Padding=new Thickness(8,4,8,4) };button.Click+=click;actions.Add(button);return button;}
   void StartOperation(string message) {
    activeOperations++;operationKind="busy";operationText.Text=message;operationProgress.Visibility=Visibility.Visible;
@@ -200,6 +268,8 @@ namespace DqtGit.Wpf {
    StartOperation("Opening repository...");
    repository=null;activeBranch=null;selectingBranch=true;branchPicker.ItemsSource=null;selectingBranch=false;
    files.ItemsSource=null;commits.ItemsSource=null;graphRows.Items.Clear();graphLoaded=false;selectedCommit=null;commitFiles.ItemsSource=null;diff.ShowDiff(null);
+   changedFilesTitle.Text="Changed files";workingDiffTitle.Text="Working tree diff";
+   historyFilesTitle.Text="Files in commit";historyDiffTitle.Text="Commit diff";UpdateStageActions();
    try {
     var result=await Task.Run(()=>{string git=File.Exists(settings.GitPath)?settings.GitPath:null;var repo=new GitRepository(path,git);var top=repo.Execute("rev-parse","--show-toplevel").Trim();return new { Repo=new GitRepository(top,git),Path=top };});
     if(request!=generation){EndOperation("Repository selection changed.");return;}
@@ -219,6 +289,9 @@ namespace DqtGit.Wpf {
     var result=await Task.Run(()=>new { Changed=repo.Status(),Commits=repo.History(historyLimit),Branch=repo.CurrentBranch,Branches=repo.Branches() });
     if(request!=generation||repo!=repository){EndOperation("Repository selection changed.");return false;}
     files.ItemsSource=result.Changed;commits.ItemsSource=result.Commits;
+    changedFilesTitle.Text="Changed files ("+result.Changed.Count+")";
+    workingDiffTitle.Text="Working tree diff";historyFilesTitle.Text="Files in commit";historyDiffTitle.Text="Commit diff";
+    UpdateStageActions();
     selectingBranch=true;try{branchPicker.ItemsSource=result.Branches;branchPicker.SelectedItem=result.Branch;activeBranch=result.Branch;
      branchPicker.ToolTip=string.IsNullOrEmpty(result.Branch)?"Detached HEAD; choose a local branch":result.Branch;
     }finally{selectingBranch=false;}
@@ -247,6 +320,8 @@ namespace DqtGit.Wpf {
    Background=palette.Background;Foreground=palette.Text;
    headerCard.Background=palette.Header;headerCard.BorderBrush=palette.Border;headerCard.BorderThickness=new Thickness(0,0,0,1);
    toolbarCard.Background=palette.Surface;toolbarCard.BorderBrush=palette.Border;toolbarCard.BorderThickness=new Thickness(1);
+   foreach(var heading in paneHeaders){heading.Background=palette.Header;heading.BorderBrush=palette.Border;heading.BorderThickness=new Thickness(0,0,0,1);}
+   foreach(var title in paneTitles)title.Foreground=palette.Text;
    tagline.Foreground=palette.Text;
    brand.Source=ReadBrand(palette.Dark);
    foreach(var button in actions)palette.Apply(button,button.Content.ToString()=="Open"||button.Content.ToString()=="Browse for repository");
@@ -289,6 +364,7 @@ namespace DqtGit.Wpf {
   }
   async Task ShowChangeAsync() {
    var file=files.SelectedItem as ChangedFile;var repo=repository;if(file==null||repo==null)return;
+   workingDiffTitle.Text="Working tree diff · "+file.Path;
    StartOperation("Loading diff: "+file.Path+"...");
    var request=generation;try {
     var text=await Task.Run(()=>repo.Diff(file.Path,false));
@@ -328,13 +404,15 @@ namespace DqtGit.Wpf {
    var request=generation;try {
     var detail=await Task.Run(()=>repo.LoadHistoryDetail(commit.Sha));
     if(request!=generation||commit!=selectedCommit||repo!=repository){EndOperation("Commit selection changed.");return;}
-    commitFiles.ItemsSource=detail.Files;historyDiff.ShowDiff(detail.Text);
+    commitFiles.ItemsSource=detail.Files;historyFilesTitle.Text="Files in commit ("+detail.Files.Length+")";
+    historyDiffTitle.Text="Commit diff · "+commit.Sha.Substring(0,7);historyDiff.ShowDiff(detail.Text);
     EndOperation("Commit ready: "+commit.Sha.Substring(0,7));
    }catch(Exception ex){EndOperation("History failed: "+ex.Message,true);}
   }
   async Task ShowCommitFileAsync(DiffView historyDiff) {
    var commit=selectedCommit;var file=commitFiles.SelectedItem as string;var repo=repository;
    if(commit==null||file==null||repo==null)return;
+   historyDiffTitle.Text="Commit diff · "+file;
    StartOperation("Loading history diff: "+file+"...");
    var request=generation;try {
     var patch=await Task.Run(()=>repo.Execute("show","--no-color","--format=","--no-ext-diff","--no-textconv",commit.Sha,"--",file));

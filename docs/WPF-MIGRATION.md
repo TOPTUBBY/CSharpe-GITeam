@@ -4,7 +4,7 @@ The existing WinForms application remains the production UI. `DqtGit.Wpf` is a s
 
 ## First usable slice
 
-The WPF application opens the last available repository from the existing GITeam settings, or lets you choose a saved repository, type a local path, or browse for a folder. Selecting a saved repository opens it immediately; Refresh also opens the selected path if it differs from the current repository. `--repository <directory>` takes precedence; `--data-dir <directory>` selects a different settings folder. Until a repository is opened, the workspace gives a clear prompt instead of an empty diff panel. It can inspect changed files, show colored working-tree diffs, browse commit history as either a readable commit list or a Git graph with branch/merge topology and optional remote branches, inspect colored file diffs in a commit, and load more history. A branch selector lists local branches and checks the working tree before checkout; commit or stash changes before switching. The colored operation banner displays loading and result states for repository, history, graph and diff requests. Long diff previews are limited to 4,000 lines. Git work runs off the UI thread. The full solution builds both front ends; the existing `DqtGit.App` remains unchanged. UI colors, layout and desktop acceptance checks are documented in [WPF-UI-DESIGN.md](WPF-UI-DESIGN.md).
+The WPF application opens the last available repository from the existing GITeam settings, or lets you choose a saved repository, type a local path, or browse for a folder. Selecting a saved repository opens it immediately; Refresh also opens the selected path if it differs from the current repository. `--repository <directory>` takes precedence; `--data-dir <directory>` selects a different settings folder. Until a repository is opened, the workspace gives a clear prompt instead of an empty diff panel. It can inspect changed files, show colored working-tree diffs, browse commit history as either a readable commit list or a Git graph with branch/merge topology and optional remote branches, inspect colored file diffs in a commit, and load more history. Changes supports staging or unstaging the selected file, refreshing afterward; conflict files require a separate resolution flow. Unstage preserves worktree edits, and staging a rename also includes its original path. A branch selector lists local branches and checks the working tree before checkout; commit or stash changes before switching. The colored operation banner displays loading and result states for repository, history, graph and diff requests. Long diff previews are limited to 4,000 lines. Git work runs off the UI thread. The full solution builds both front ends; the existing `DqtGit.App` remains unchanged. UI colors, layout and desktop acceptance checks are documented in [WPF-UI-DESIGN.md](WPF-UI-DESIGN.md).
 
 Run the preview after building:
 
@@ -17,7 +17,7 @@ Run the preview after building:
 
 | Area | Next migration step |
 | --- | --- |
-| Changes | Staging, partial commit, conflict resolution, discard and recovery, rich diff and image preview |
+| Changes | Commit selected changes, partial commit, conflict resolution, discard and recovery, rich diff and image preview |
 | History | Compare, history actions, and validation of the graph with very large repositories |
 | Repository | Add/create/clone, create/delete branches, stash, tags, LFS |
 | Network | Fetch, pull, push, progress, cancellation, credential prompts for Gitea and GitHub |

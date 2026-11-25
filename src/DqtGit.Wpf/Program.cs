@@ -27,6 +27,12 @@ namespace DqtGit.Wpf {
      if(canvas.Children.Cast<UIElement>().Count(x=>x is System.Windows.Shapes.Line)<2||canvas.Children.Cast<UIElement>().Count(x=>x is System.Windows.Shapes.Ellipse)!=2)return 5;
      var dark=WpfTheme.FromMode("Dark");
      if(!dark.Dark||dark.InputBackground==dark.InputText)return 6;
+     if(!MainWindow.CanStage(new DqtGit.Core.ChangedFile {Path="new.txt",State="??"})||
+      !MainWindow.CanStage(new DqtGit.Core.ChangedFile {Path="edit.txt",State=" M"})||
+      MainWindow.CanStage(new DqtGit.Core.ChangedFile {Path="staged.txt",State="M "})||
+      !MainWindow.CanUnstage(new DqtGit.Core.ChangedFile {Path="staged.txt",State="M "})||
+      MainWindow.CanUnstage(new DqtGit.Core.ChangedFile {Path="new.txt",State="??"})||
+      MainWindow.CanStage(new DqtGit.Core.ChangedFile {Path="conflict.txt",State="UU"}))return 16;
      var checkedBox=new System.Windows.Controls.CheckBox {Content="Show remote branches",IsChecked=true};
      dark.Apply(checkedBox);checkedBox.Measure(new Size(220,32));
      checkedBox.Arrange(new Rect(0,0,220,32));checkedBox.ApplyTemplate();checkedBox.UpdateLayout();

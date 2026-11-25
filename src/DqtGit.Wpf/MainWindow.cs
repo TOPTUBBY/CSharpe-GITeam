@@ -16,7 +16,7 @@ using DqtGit.Core;
 namespace DqtGit.Wpf {
  // First native WPF view: browsing local changes and history using the existing Git core.
  public sealed partial class MainWindow : Window {
-  readonly ComboBox repositoryPath=new ComboBox { IsEditable=true, MinWidth=260,MaxWidth=700, VerticalContentAlignment=VerticalAlignment.Center };
+  readonly ComboBox repositoryPath=new ComboBox { IsEditable=true,MinWidth=260,MaxWidth=700,HorizontalAlignment=HorizontalAlignment.Left,VerticalContentAlignment=VerticalAlignment.Center };
   readonly DiffView diff=new DiffView();
   readonly ListBox files=new ListBox();
   readonly ListBox commits=new ListBox();
@@ -29,7 +29,7 @@ namespace DqtGit.Wpf {
   readonly ComboBox branchPicker=new ComboBox {Width=180,MinHeight=32,HorizontalContentAlignment=HorizontalAlignment.Left,VerticalContentAlignment=VerticalAlignment.Center,Margin=new Thickness(8,0,12,0),VerticalAlignment=VerticalAlignment.Center};
   readonly Label branchLabel=new Label {Content="Branch",VerticalAlignment=VerticalAlignment.Center};
   readonly CheckBox allGraphLanes=new CheckBox {Content="Show all lanes",ToolTip="Expand graph lanes when more than eight are present",Margin=new Thickness(6,4,6,4)};
-  readonly Border operationCard=new Border {Padding=new Thickness(14,9,14,9),MinHeight=42,Visibility=Visibility.Visible};
+  readonly Border operationCard=new Border {Padding=new Thickness(14,9,14,9),MinHeight=45,Visibility=Visibility.Visible};
   readonly TextBlock operationText=new TextBlock {VerticalAlignment=VerticalAlignment.Center,FontWeight=FontWeights.SemiBold};
   readonly ProgressBar operationProgress=new ProgressBar {Width=115,Height=8,IsIndeterminate=true,Margin=new Thickness(12,0,0,0),VerticalAlignment=VerticalAlignment.Center};
   readonly TabControl tabs=new TabControl();
@@ -39,11 +39,11 @@ namespace DqtGit.Wpf {
   readonly Grid toolbar=new Grid();
   Button addRepositoryButton;
   readonly Image brand=new Image { Height=60,Width=238,Stretch=Stretch.Uniform,HorizontalAlignment=HorizontalAlignment.Left };
+  readonly Border giteaHeader=GiteaBrand.Badge(130,42,false);
   readonly TextBlock tagline=new TextBlock { Text="Engineering Git workflows for Windows and Gitea",VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(18,0,0,0),FontWeight=FontWeights.SemiBold,TextTrimming=TextTrimming.CharacterEllipsis };
   readonly ThemeSwitch themeMode=new ThemeSwitch {Margin=new Thickness(6,0,0,0)};
   string currentThemeMode;
-  readonly Label themeLabel=new Label { Content="Theme",VerticalAlignment=VerticalAlignment.Center };
-  readonly Label repoLabel=new Label { Content="Repository",VerticalAlignment=VerticalAlignment.Center };
+  readonly Label repoLabel=new Label { Content="Repository",VerticalAlignment=VerticalAlignment.Center,Padding=new Thickness(5,0,10,0) };
   readonly List<Button> actions=new List<Button>();
   readonly List<Button> toolbarActions=new List<Button>();
   readonly List<Border> paneHeaders=new List<Border>();
@@ -52,9 +52,10 @@ namespace DqtGit.Wpf {
   readonly TextBlock workingDiffTitle=new TextBlock {Text="Working tree diff"};
   readonly TextBlock historyFilesTitle=new TextBlock {Text="Files in commit"};
   readonly TextBlock historyDiffTitle=new TextBlock {Text="Commit diff"};
-  readonly Expander commitEditor=new Expander {Header="Commit selected files",Margin=new Thickness(6,4,6,5)};
+  readonly Border commitEditor=new Border {Margin=new Thickness(6,4,6,5),Padding=new Thickness(8,6,8,8),MinHeight=185};
+  readonly TextBlock commitEditorTitle=new TextBlock {Text="Commit selected files",FontWeight=FontWeights.SemiBold};
   readonly TextBox commitSummary=new TextBox {Margin=new Thickness(0,3,0,7),MaxLength=200};
-  readonly TextBox commitDescription=new TextBox {Margin=new Thickness(0,3,0,7),Height=55,AcceptsReturn=true,TextWrapping=TextWrapping.Wrap,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};
+  readonly TextBox commitDescription=new TextBox {Margin=new Thickness(0,3,0,7),Height=72,AcceptsReturn=true,TextWrapping=TextWrapping.Wrap,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};
   Button stageButton;
   Button unstageButton;
   Button commitButton;
@@ -82,6 +83,7 @@ namespace DqtGit.Wpf {
 
   public MainWindow(string initialPath,string dataRoot) {
    Title="GITeam WPF migration preview";
+   MaximizeBounds.Install(this);
    MinWidth=480;MinHeight=320;
    var workArea=SystemParameters.WorkArea;
    Width=workArea.Width>0?Math.Min(1050,Math.Max(MinWidth,workArea.Width-24)):1050;
@@ -96,10 +98,10 @@ namespace DqtGit.Wpf {
    currentThemeMode=new[]{"System","Light","Dark"}.FirstOrDefault(x=>string.Equals(x,settings.Theme,StringComparison.OrdinalIgnoreCase))??"System";
    themeMode.Click+=(s,e)=>{currentThemeMode=themeMode.IsDark?"Light":"Dark";ApplyTheme(true);};
    DockPanel.SetDock(themeMode,Dock.Right);header.Children.Add(themeMode);
-   themeLabel.Target=themeMode;
-   DockPanel.SetDock(themeLabel,Dock.Right);header.Children.Add(themeLabel);
    InitializeAccountControls(header);
-   DockPanel.SetDock(brand,Dock.Left);header.Children.Add(brand);header.Children.Add(tagline);
+   DockPanel.SetDock(brand,Dock.Left);header.Children.Add(brand);
+   giteaHeader.Margin=new Thickness(13,0,0,0);giteaHeader.VerticalAlignment=VerticalAlignment.Center;
+   DockPanel.SetDock(giteaHeader,Dock.Left);header.Children.Add(giteaHeader);header.Children.Add(tagline);
    toolbar.RowDefinitions.Add(new RowDefinition {Height=GridLength.Auto});
    toolbar.RowDefinitions.Add(new RowDefinition {Height=GridLength.Auto});
    toolbar.RowDefinitions.Add(new RowDefinition {Height=GridLength.Auto});
@@ -126,7 +128,7 @@ namespace DqtGit.Wpf {
    addRepositoryButton.ContextMenu=addMenu;
    repoLabel.Target=repositoryPath;
    toolbar.Children.Add(repoLabel);
-   repositoryPath.Margin=new Thickness(0,0,8,0);Grid.SetColumn(repositoryPath,1);toolbar.Children.Add(repositoryPath);
+   repositoryPath.Margin=new Thickness(4,0,8,0);Grid.SetColumn(repositoryPath,1);toolbar.Children.Add(repositoryPath);
    InitializeNetworkControls(toolbar);
    SizeChanged+=(s,e)=>UpdateToolbarLayout();
    UpdateToolbarLayout();
@@ -163,11 +165,12 @@ namespace DqtGit.Wpf {
    stageBar.Children.Add(selectAll);stageBar.Children.Add(selectNone);
    DockPanel.SetDock(stageBar,Dock.Top);changedPane.Children.Insert(1,stageBar);
    var commitForm=new StackPanel {Margin=new Thickness(6,4,6,4)};
+   commitForm.Children.Add(commitEditorTitle);
    commitForm.Children.Add(new TextBlock {Text="Summary",FontWeight=FontWeights.SemiBold});commitForm.Children.Add(commitSummary);
    commitForm.Children.Add(new TextBlock {Text="Description (optional)"});commitForm.Children.Add(commitDescription);
    commitButton=Button("Commit selected",async(s,e)=>await CommitSelectedAsync());
    commitButton.HorizontalAlignment=HorizontalAlignment.Stretch;commitForm.Children.Add(commitButton);
-   commitEditor.Content=commitForm;DockPanel.SetDock(commitEditor,Dock.Bottom);changedPane.Children.Insert(2,commitEditor);
+   commitEditor.Child=commitForm;DockPanel.SetDock(commitEditor,Dock.Bottom);changedPane.Children.Insert(2,commitEditor);
    commitSummary.TextChanged+=(s,e)=>UpdateCommitActions();
    Grid.SetColumn(changedPane,0);changes.Children.Add(changedPane);
    var workingDiffPane=Pane(workingDiffTitle,diff);Grid.SetColumn(workingDiffPane,1);changes.Children.Add(workingDiffPane);
@@ -228,6 +231,7 @@ namespace DqtGit.Wpf {
    double width=ActualWidth>0?ActualWidth:Width;
    bool compact=width<1450;
    bool narrow=width<640;
+   repositoryPath.Width=Math.Max(260,Math.Min(700,width-(compact?120:1050)));
    Grid.SetRow(repoLabel,0);Grid.SetRow(repositoryPath,0);
    Grid.SetColumnSpan(repositoryPath,compact?11:1);
    Grid.SetRow(branchLabel,compact?1:0);Grid.SetColumn(branchLabel,compact?0:3);
@@ -238,6 +242,7 @@ namespace DqtGit.Wpf {
    foreach(var button in new[]{fetchButton,pullButton,pushButton,stopNetworkButton})Grid.SetRow(button,networkRow);
    branchPicker.Margin=compact?new Thickness(8,6,12,0):new Thickness(8,0,12,0);
    brand.Width=width<720?195:238;
+   giteaHeader.Visibility=width<900?Visibility.Collapsed:Visibility.Visible;
    tagline.Visibility=width<760?Visibility.Collapsed:Visibility.Visible;
   }
 
@@ -269,7 +274,7 @@ namespace DqtGit.Wpf {
   void UpdateCommitActions() {
    if(commitButton==null)return;
    int selectedCount=SelectedCommitItems.Length;
-   commitEditor.Header="Commit selected files ("+selectedCount+")";
+   commitEditorTitle.Text="Commit selected files ("+selectedCount+")";
    commitButton.Content="Commit "+selectedCount+" files";
    commitButton.IsEnabled=repository!=null&&!staging&&!committing&&
     !string.IsNullOrWhiteSpace(commitSummary.Text)&&selectedCount>0;
@@ -490,10 +495,10 @@ namespace DqtGit.Wpf {
    highlighted.Setters.Add(new Setter(Control.BackgroundProperty,palette.Selected));
    highlighted.Setters.Add(new Setter(Control.ForegroundProperty,palette.Text));menuStyle.Triggers.Add(highlighted);
    foreach(MenuItem item in addMenu.Items)item.Style=menuStyle;
-   themeLabel.Foreground=palette.Text;repoLabel.Foreground=palette.Text;branchLabel.Foreground=palette.Text;
+   repoLabel.Foreground=palette.Text;branchLabel.Foreground=palette.Text;commitEditorTitle.Foreground=palette.Text;
    foreach(var list in new[]{files,commits,commitFiles,graphRows})palette.Apply(list);
    palette.Apply(commitSummary);palette.Apply(commitDescription);
-   commitEditor.Background=palette.Surface;commitEditor.Foreground=palette.Text;commitEditor.BorderBrush=palette.Border;
+   commitEditor.Background=palette.Surface;commitEditor.BorderBrush=palette.Border;commitEditor.BorderThickness=new Thickness(1);
    foreach(var item in files.Items.OfType<ListBoxItem>())palette.Apply((CheckBox)item.Content);
    remoteBranches.Foreground=palette.Text;remoteBranches.Background=palette.Surface;
    allGraphLanes.Foreground=palette.Text;allGraphLanes.Background=palette.Surface;

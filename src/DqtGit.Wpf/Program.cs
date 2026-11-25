@@ -20,7 +20,18 @@ namespace DqtGit.Wpf {
      if(!File.Exists(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"DqtGit.ProcessHost.exe")))return 2;
      if(!File.Exists(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"DqtGit.AskPass.exe")))return 24;
      var resources=typeof(Program).Assembly.GetManifestResourceNames();
-     if(Array.IndexOf(resources,"DqtGit.Wpf.Brand.WordmarkLight.png")<0||Array.IndexOf(resources,"DqtGit.Wpf.Brand.WordmarkDark.png")<0)return 4;
+     if(Array.IndexOf(resources,"DqtGit.Wpf.Brand.WordmarkLight.png")<0||Array.IndexOf(resources,"DqtGit.Wpf.Brand.WordmarkDark.png")<0||
+      Array.IndexOf(resources,"DqtGit.Wpf.Brand.Gitea.png")<0||GiteaBrand.Full.PixelWidth<100)return 4;
+     string accountTest=Path.Combine(Path.GetTempPath(),"giteam-account-check-"+Guid.NewGuid().ToString("N"));
+     try{
+      var store=new WpfAccountStore(accountTest);
+      store.Save(new SessionCredential {ServerUrl="https://gitea.example/",Username="tester",Secret="temporary-password"},DateTime.UtcNow.AddMinutes(1));
+      DateTime expiry;
+      var loaded=store.Load(out expiry);
+      if(loaded==null||loaded.Secret!="temporary-password"||expiry<=DateTime.UtcNow)return 25;
+      store.Save(loaded,DateTime.UtcNow.AddSeconds(-1));
+      if(store.Load(out expiry)!=null)return 26;
+     }finally{if(Directory.Exists(accountTest))Directory.Delete(accountTest);}
      var sha1=new string('a',40);var sha2=new string('b',40);var sha3=new string('c',40);
      var sample=sha1+"\u001f"+sha2+" "+sha3+"\u001fMerge\u001fTester\u001f2026-11-25\u001fHEAD\n"+
       sha2+"\u001f"+sha3+"\u001fParent\u001fTester\u001f2026-11-25\u001f\n";

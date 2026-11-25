@@ -6,51 +6,71 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Threading;
 using DqtGit.Core;
 
 namespace DqtGit.Wpf {
  public sealed partial class MainWindow {
-  readonly Button accountButton=new Button {MinWidth=120,Margin=new Thickness(8,0,0,0)};
-  readonly Button preferencesButton=new Button {Content="⚙  Settings",MinWidth=98,Margin=new Thickness(8,0,0,0)};
+  readonly Button accountButton=new Button {MinWidth=105,Margin=new Thickness(6,0,0,0),Padding=new Thickness(8,3,8,3)};
+  readonly Button preferencesButton=new Button {Content="Settings",MinWidth=76,Margin=new Thickness(6,0,0,0),Padding=new Thickness(8,3,8,3)};
   readonly Button fetchButton=new Button {Content="Fetch origin",MinWidth=105,Margin=new Thickness(5,0,0,0)};
   readonly Button pullButton=new Button {Content="Pull",MinWidth=80,Margin=new Thickness(7,0,0,0)};
   readonly Button pushButton=new Button {Content="Push",MinWidth=80,Margin=new Thickness(7,0,0,0)};
   readonly Button stopNetworkButton=new Button {Content="Cancel",MinWidth=80,Margin=new Thickness(7,0,0,0),Visibility=Visibility.Collapsed};
   SessionCredential giteaSession;
+  DateTime giteaExpiresUtc;
   CancellationTokenSource networkCancel;
   bool networkBusy;
 
   void InitializeAccountControls(DockPanel header){
-   try{giteaSession=new CredentialStore(settingsRoot).Load();}catch(Exception ex){ShowNotice("Saved Gitea sign-in unavailable: "+ex.Message,true);}
+   try{giteaSession=new WpfAccountStore(settingsRoot).Load(out giteaExpiresUtc);}
+   catch(Exception ex){ShowNotice("Saved Gitea sign-in unavailable: "+ex.Message,true);}
    accountButton.Content=AccountLabel();
-   accountButton.Click+=(s,e)=>ShowAccountMenu();
+   accountButton.Click+=async(s,e)=>await SignInAsync(null);
+   var expiryTimer=new DispatcherTimer {Interval=TimeSpan.FromMinutes(1)};
+   expiryTimer.Tick+=(s,e)=>CurrentGiteaSession();expiryTimer.Start();
+   Closed+=(s,e)=>expiryTimer.Stop();
+   if(giteaSession!=null)Loaded+=async(s,e)=>await VerifySavedGiteaAsync();
    preferencesButton.Click+=(s,e)=>OpenPreferences();
    DockPanel.SetDock(preferencesButton,Dock.Right);header.Children.Add(preferencesButton);
    DockPanel.SetDock(accountButton,Dock.Right);header.Children.Add(accountButton);
   }
-  string AccountLabel(){return giteaSession!=null?"●  "+giteaSession.Username+" / Gitea":"●  Sign in to Gitea";}
-  void ShowAccountMenu(){
-   var menu=new ContextMenu {PlacementTarget=accountButton,Placement=System.Windows.Controls.Primitives.PlacementMode.Bottom,
-    Background=palette.Surface,Foreground=palette.Text};
-   var gitea=new MenuItem {Header=giteaSession==null?"Sign in to Gitea":"Gitea: "+giteaSession.Username+" (switch account)"};
-   gitea.Click+=async(s,e)=>await SignInAsync(null);
-   menu.Items.Add(gitea);
-   if(giteaSession!=null){var outItem=new MenuItem {Header="Sign out of Gitea"};outItem.Click+=(s,e)=>{
-    try{new CredentialStore(settingsRoot).Clear();giteaSession=null;accountButton.Content=AccountLabel();ShowNotice("Signed out of Gitea.");}
-    catch(Exception ex){ShowNotice("Sign-out failed: "+ex.Message,true);}};menu.Items.Add(outItem);}
-   var menuStyle=((MenuItem)addRepositoryButton.ContextMenu.Items[0]).Style;
-   foreach(MenuItem item in menu.Items)item.Style=menuStyle;
-   accountButton.ContextMenu=menu;menu.IsOpen=true;
+  string AccountLabel(){return giteaSession!=null?giteaSession.Username+" / Gitea":"Sign in to Gitea";}
+  SessionCredential CurrentGiteaSession(){
+   if(giteaSession!=null&&DateTime.UtcNow>=giteaExpiresUtc){
+    giteaSession=null;giteaExpiresUtc=DateTime.MinValue;
+    try{new WpfAccountStore(settingsRoot).Clear();}catch(Exception ex){ShowNotice("Could not clear expired sign-in: "+ex.Message,true);}
+    accountButton.Content=AccountLabel();ShowNotice("Gitea sign-in expired after one hour. Please sign in again.");
+   }
+   return giteaSession;
+  }
+  async Task VerifySavedGiteaAsync(){
+   var saved=CurrentGiteaSession();if(saved==null)return;
+   try{using(var client=new GiteaClient(saved))await client.GetUserAsync();
+    if(giteaSession==saved)ShowNotice("Signed in to Gitea as "+saved.Username);}
+   catch(Exception ex){if(giteaSession!=saved)return;
+    if(AuthenticationFailed(ex)){
+     giteaSession=null;giteaExpiresUtc=DateTime.MinValue;
+     try{new WpfAccountStore(settingsRoot).Clear();}catch(Exception){}
+     accountButton.Content=AccountLabel();
+    }
+    ShowNotice("Gitea automatic sign-in failed: "+ex.Message,true);}
   }
   async Task<bool> SignInAsync(string remote){
-   var dialog=new AccountDialog(palette,settings.ServerUrl) {Owner=this};
+   var names=(settings.RememberedGiteaUsers??new System.Collections.Generic.List<RememberedGiteaUser>())
+    .Where(x=>x!=null&&string.Equals(x.ServerUrl,settings.ServerUrl,StringComparison.OrdinalIgnoreCase))
+    .Select(x=>x.Username);
+   var dialog=new AccountDialog(palette,settings.ServerUrl,names,CurrentGiteaSession()!=null) {Owner=this};
    if(dialog.ShowDialog()!=true)return false;
    try {
+    if(dialog.SignOutRequested){new WpfAccountStore(settingsRoot).Clear();giteaSession=null;
+     giteaExpiresUtc=DateTime.MinValue;accountButton.Content=AccountLabel();ShowNotice("Signed out of Gitea.");return false;}
     if(remote!=null&&!CredentialBroker.IsInScope(dialog.Credential.ServerUrl,remote))
      throw new InvalidOperationException("This account does not match the origin URL. Sign in to the correct server.");
-    if(dialog.Remember)new CredentialStore(settingsRoot).Save(dialog.Credential);
-    else new CredentialStore(settingsRoot).Clear();
-    {giteaSession=dialog.Credential;
+    var expiry=DateTime.UtcNow.AddHours(1);
+    if(dialog.Remember)new WpfAccountStore(settingsRoot).Save(dialog.Credential,expiry);
+    else new WpfAccountStore(settingsRoot).Clear();
+    {giteaSession=dialog.Credential;giteaExpiresUtc=expiry;
      var store=new SettingsStore(settingsRoot);var saved=store.Load();
      saved.ServerUrl=dialog.Credential.ServerUrl;
      saved.RememberGiteaUser(saved.ServerUrl,dialog.Credential.Username);store.Save(saved);
@@ -131,13 +151,13 @@ namespace DqtGit.Wpf {
      githubPushCredential=prompt.Credential;
     }
     if(https&&!isGitHub&&
-       (giteaSession==null||!CredentialBroker.IsInScope(giteaSession.ServerUrl,remote))&&settings.ServerUrl.Length>0&&
+       (CurrentGiteaSession()==null||!CredentialBroker.IsInScope(giteaSession.ServerUrl,remote))&&settings.ServerUrl.Length>0&&
        CredentialBroker.IsInScope(settings.ServerUrl,remote)){
      if(!await SignInAsync(remote)){EndOperation(action+" cancelled: sign-in required.");return;}
     }
     Exception failure=null;
     for(int attempt=0;attempt<2;attempt++){
-     var selected=isGitHub?githubPushCredential:giteaSession;
+     var selected=isGitHub?githubPushCredential:CurrentGiteaSession();
      if(selected!=null&&!CredentialBroker.IsInScope(selected.ServerUrl,remote))selected=null;
      try{
       var credential=selected;

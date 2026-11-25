@@ -1,5 +1,7 @@
 using System;
 using System.IO;
+using System.Collections.Generic;
+using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
@@ -9,15 +11,16 @@ using DqtGit.Core;
 namespace DqtGit.Wpf {
  // Only the Gitea account has a persistent sign-in; GitHub push tokens are per operation.
  public sealed class AccountDialog : Window {
-  readonly TextBox server=new TextBox();readonly TextBox user=new TextBox();
+  readonly TextBox server=new TextBox();readonly ComboBox user=new ComboBox {IsEditable=true,IsTextSearchEnabled=true};
   readonly PasswordBox secret=new PasswordBox();readonly TextBox otp=new TextBox();
   readonly CheckBox token=new CheckBox {Content="Use an access token",IsChecked=false};
-  readonly CheckBox remember=new CheckBox {Content="Remember token on this Windows account",IsEnabled=false};
+  readonly CheckBox remember=new CheckBox {Content="Remember username and password for 1 hour"};
   readonly TextBlock message=new TextBlock {TextWrapping=TextWrapping.Wrap};
   readonly Button signIn=new Button {Content="Sign in",MinWidth=96};
   public SessionCredential Credential {get;private set;}
+  public bool SignOutRequested {get;private set;}
   public bool Remember {get{return remember.IsChecked==true;}}
-  public AccountDialog(WpfTheme theme,string defaultServer) {
+  public AccountDialog(WpfTheme theme,string defaultServer,IEnumerable<string> previousUsers=null,bool signedIn=false) {
    Title="Sign in to Gitea - GITeam";MinWidth=440;MinHeight=440;
    var area=SystemParameters.WorkArea;
    Width=area.Width>0?Math.Min(560,Math.Max(MinWidth,area.Width-24)):560;
@@ -29,12 +32,13 @@ namespace DqtGit.Wpf {
    DockPanel.SetDock(footer,Dock.Bottom);root.Children.Add(footer);
    var cancel=new Button {Content="Cancel",MinWidth=85,Margin=new Thickness(0,0,8,0)};
    theme.Apply(cancel,false);theme.Apply(signIn,true);footer.Children.Add(cancel);footer.Children.Add(signIn);
+   if(signedIn){var signOut=new Button {Content="Sign out",MinWidth=85,Margin=new Thickness(0,0,8,0)};
+    theme.Apply(signOut,false);footer.Children.Insert(0,signOut);
+    signOut.Click+=(s,e)=>{SignOutRequested=true;DialogResult=true;};}
    cancel.Click+=(s,e)=>DialogResult=false;signIn.Click+=async(s,e)=>await SignInAsync();
    var form=new StackPanel();root.Children.Add(form);
    var identity=new StackPanel {Orientation=Orientation.Horizontal,Margin=new Thickness(0,0,0,5)};
-   identity.Children.Add(new Border {Width=34,Height=34,CornerRadius=new CornerRadius(7),Background=theme.Accent,
-    Child=new TextBlock {Text="G",FontWeight=FontWeights.Bold,FontSize=23,Foreground=theme.OnAccent,
-     HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center}});
+   identity.Children.Add(GiteaBrand.Badge(48,37,true));
    identity.Children.Add(new TextBlock {Text="Gitea account",FontWeight=FontWeights.SemiBold,FontSize=18,
     Foreground=theme.Text,VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(10,0,0,0)});
    form.Children.Add(identity);
@@ -45,20 +49,22 @@ namespace DqtGit.Wpf {
    }
    theme.Apply(token);theme.Apply(remember);
    server.Text=defaultServer;
+   user.ItemsSource=(previousUsers??Enumerable.Empty<string>()).Where(x=>!string.IsNullOrWhiteSpace(x)).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
    Add(form,"Server URL",server,theme);Add(form,"Username",user,theme);
    Add(form,"Password or access token",secret,theme);
    Add(form,"Gitea one-time password (if required)",otp,theme);
    token.Margin=new Thickness(0,7,0,0);form.Children.Add(token);
    remember.Margin=new Thickness(0,2,0,0);form.Children.Add(remember);
    message.Foreground=theme.Muted;message.Margin=new Thickness(0,6,0,0);form.Children.Add(message);
-   token.Checked+=(s,e)=>{remember.IsEnabled=true;message.Text="Access token: this may be remembered on this Windows account.";};
-   token.Unchecked+=(s,e)=>{remember.IsChecked=false;remember.IsEnabled=false;
-    message.Text="Password: sign in for this session. Passwords are never saved.";};
-   message.Text="Password: sign in for this session. Passwords are never saved.";
+   token.Checked+=(s,e)=>{message.Text="Token mode. Remember saves the token securely for up to one hour.";};
+   token.Unchecked+=(s,e)=>{message.Text="Password mode. Remember securely saves this account for up to one hour.";};
+   message.Text="Choose Remember to sign in automatically on this Windows account for up to one hour.";
   }
   static void Add(StackPanel panel,string title,Control field,WpfTheme theme){
    panel.Children.Add(new TextBlock {Text=title,Foreground=theme.Text,Margin=new Thickness(0,4,0,2)});
-   panel.Children.Add(field);
+   string hint=title=="Server URL"?"http://gitea.company.local:3000/":title=="Username"?"Type or select a previous username":
+    title.StartsWith("Gitea one-time")?"Enter the one-time code if requested":"Enter your password or personal access token";
+   panel.Children.Add(FieldHint.Wrap(field,hint,theme.Muted));
   }
   async Task SignInAsync(){
    try {
@@ -110,10 +116,10 @@ namespace DqtGit.Wpf {
     field.MinHeight=28;field.VerticalContentAlignment=VerticalAlignment.Center;
    }
    form.Children.Add(new TextBlock {Text="GitHub username",Foreground=theme.Text,Margin=new Thickness(0,8,0,3)});
-   form.Children.Add(username);
+   form.Children.Add(FieldHint.Wrap(username,"Your GitHub username",theme.Muted));
    form.Children.Add(new TextBlock {Text="Personal access token (GitHub does not accept an account password for Git HTTPS)",
     Foreground=theme.Text,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,8,0,3)});
-   form.Children.Add(token);
+   form.Children.Add(FieldHint.Wrap(token,"Personal access token for this push",theme.Muted));
    warning.Foreground=theme.Muted;warning.Text="Used only for this push. The token is not saved.";
    warning.Margin=new Thickness(0,7,0,0);form.Children.Add(warning);
   }
@@ -161,16 +167,20 @@ namespace DqtGit.Wpf {
    AddExecutable(form,"Git executable (leave blank to find Git automatically)",git,theme);
    Add(form,"Gitea server URL",server,theme);
    AddExecutable(form,"Editor executable (optional)",editor,theme);
-   Add(form,"Appearance",themeChoice,theme);
+   themeChoice.HorizontalAlignment=HorizontalAlignment.Stretch;
+   Add(form,"Theme",themeChoice,theme);
    error.Foreground=theme.Muted;error.Margin=new Thickness(0,5,0,0);form.Children.Add(error);
   }
   static void Add(StackPanel panel,string title,Control field,WpfTheme theme){
-   panel.Children.Add(new TextBlock {Text=title,Foreground=theme.Text,Margin=new Thickness(0,5,0,2)});panel.Children.Add(field);
+   panel.Children.Add(new TextBlock {Text=title,Foreground=theme.Text,Margin=new Thickness(0,5,0,2)});
+   panel.Children.Add(field is ComboBox?(UIElement)field:FieldHint.Wrap(field,title=="Gitea server URL"?"http://gitea.company.local:3000/":"Enter a value",theme.Muted));
   }
   static void AddExecutable(StackPanel panel,string title,TextBox field,WpfTheme theme){
    panel.Children.Add(new TextBlock {Text=title,Foreground=theme.Text,Margin=new Thickness(0,5,0,2)});
    var row=new DockPanel();var browse=new Button {Content="Browse",MinWidth=82,Margin=new Thickness(7,0,0,0)};
    theme.Apply(browse,false);DockPanel.SetDock(browse,Dock.Right);row.Children.Add(browse);row.Children.Add(field);
+   field.ToolTip=title;row.Children.Remove(field);row.Children.Add(FieldHint.Wrap(field,
+    title.StartsWith("Git executable")?"Path to git.exe (optional)":"Path to editor.exe (optional)",theme.Muted));
    browse.Click+=(s,e)=>{
     var picker=new Microsoft.Win32.OpenFileDialog {CheckFileExists=true,Filter="Executables (*.exe)|*.exe|All files (*.*)|*.*"};
     if(picker.ShowDialog()==true)field.Text=picker.FileName;

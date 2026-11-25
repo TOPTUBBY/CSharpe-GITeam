@@ -36,6 +36,7 @@ namespace DqtGit.Wpf {
   readonly StackPanel welcome=new StackPanel { HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center,MaxWidth=600 };
   readonly Border headerCard=new Border { Padding=new Thickness(14,9,14,9) };
   readonly Border toolbarCard=new Border { Padding=new Thickness(10,8,10,8),Margin=new Thickness(10,8,10,8),CornerRadius=new CornerRadius(5) };
+  readonly Grid toolbar=new Grid();
   readonly Image brand=new Image { Height=60,Width=238,Stretch=Stretch.Uniform,HorizontalAlignment=HorizontalAlignment.Left };
   readonly TextBlock tagline=new TextBlock { Text="Engineering Git workflows for Windows and Gitea",VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(18,0,0,0),FontWeight=FontWeights.SemiBold,TextTrimming=TextTrimming.CharacterEllipsis };
   readonly ThemeSwitch themeMode=new ThemeSwitch {Margin=new Thickness(6,0,0,0)};
@@ -43,6 +44,7 @@ namespace DqtGit.Wpf {
   readonly Label themeLabel=new Label { Content="Theme",VerticalAlignment=VerticalAlignment.Center };
   readonly Label repoLabel=new Label { Content="Repository",VerticalAlignment=VerticalAlignment.Center };
   readonly List<Button> actions=new List<Button>();
+  readonly List<Button> toolbarActions=new List<Button>();
   readonly List<Border> paneHeaders=new List<Border>();
   readonly List<TextBlock> paneTitles=new List<TextBlock>();
   readonly TextBlock changedFilesTitle=new TextBlock {Text="Changed files"};
@@ -71,7 +73,11 @@ namespace DqtGit.Wpf {
   readonly Brush[] graphColors={Brushes.DodgerBlue,Brushes.MediumVioletRed,Brushes.ForestGreen,Brushes.DarkOrange,Brushes.DarkViolet,Brushes.Teal};
 
   public MainWindow(string initialPath,string dataRoot) {
-   Title="GITeam WPF migration preview"; Width=1050;Height=700;MinWidth=680;MinHeight=420;
+   Title="GITeam WPF migration preview";
+   MinWidth=480;MinHeight=320;
+   var workArea=SystemParameters.WorkArea;
+   Width=workArea.Width>0?Math.Min(1050,Math.Max(MinWidth,workArea.Width-24)):1050;
+   Height=workArea.Height>0?Math.Min(700,Math.Max(MinHeight,workArea.Height-24)):700;
    FontFamily=new FontFamily("Segoe UI");FontSize=13;
    string settingsError=null;
    try {settings=new SettingsStore(dataRoot).Load();}catch(Exception ex){settings=new AppSettings();settingsError=ex.Message;}
@@ -79,21 +85,29 @@ namespace DqtGit.Wpf {
    var layout=new DockPanel();Content=layout;
    var header=new DockPanel();headerCard.Child=header;DockPanel.SetDock(headerCard,Dock.Top);layout.Children.Add(headerCard);
    currentThemeMode=new[]{"System","Light","Dark"}.FirstOrDefault(x=>string.Equals(x,settings.Theme,StringComparison.OrdinalIgnoreCase))??"System";
-   themeMode.Click+=(s,e)=>{currentThemeMode=themeMode.IsDark?"Light":"Dark";ApplyTheme();};
+   themeMode.Click+=(s,e)=>{currentThemeMode=themeMode.IsDark?"Light":"Dark";ApplyTheme(true);};
    DockPanel.SetDock(themeMode,Dock.Right);header.Children.Add(themeMode);
    themeLabel.Target=themeMode;
    DockPanel.SetDock(themeLabel,Dock.Right);header.Children.Add(themeLabel);
    DockPanel.SetDock(brand,Dock.Left);header.Children.Add(brand);header.Children.Add(tagline);
-   var toolbar=new DockPanel { Margin=new Thickness(12,10,12,10), LastChildFill=true };
-   toolbar.Margin=new Thickness(0);toolbarCard.Child=toolbar;DockPanel.SetDock(toolbarCard,Dock.Top);layout.Children.Add(toolbarCard);
-   var browse=Button("Browse",(s,e)=>Browse());DockPanel.SetDock(browse,Dock.Right);toolbar.Children.Add(browse);
-   var open=Button("Open",async (s,e)=>await OpenAsync());DockPanel.SetDock(open,Dock.Right);toolbar.Children.Add(open);
-   var refresh=Button("Refresh",async (s,e)=>await RefreshAsync());DockPanel.SetDock(refresh,Dock.Right);toolbar.Children.Add(refresh);
-   DockPanel.SetDock(branchPicker,Dock.Right);toolbar.Children.Add(branchPicker);
-   branchLabel.Target=branchPicker;DockPanel.SetDock(branchLabel,Dock.Right);toolbar.Children.Add(branchLabel);
+   toolbar.RowDefinitions.Add(new RowDefinition {Height=GridLength.Auto});
+   toolbar.RowDefinitions.Add(new RowDefinition {Height=GridLength.Auto});
+   toolbar.RowDefinitions.Add(new RowDefinition {Height=GridLength.Auto});
+   toolbar.ColumnDefinitions.Add(new ColumnDefinition {Width=GridLength.Auto});
+   toolbar.ColumnDefinitions.Add(new ColumnDefinition {Width=new GridLength(1,GridUnitType.Star)});
+   for(int i=0;i<5;i++)toolbar.ColumnDefinitions.Add(new ColumnDefinition {Width=GridLength.Auto});
+   toolbarCard.Child=toolbar;DockPanel.SetDock(toolbarCard,Dock.Top);layout.Children.Add(toolbarCard);
+   var browse=Button("Browse",(s,e)=>Browse());Grid.SetColumn(browse,6);toolbar.Children.Add(browse);
+   var open=Button("Open",async (s,e)=>await OpenAsync());Grid.SetColumn(open,5);toolbar.Children.Add(open);
+   var refresh=Button("Refresh",async (s,e)=>await RefreshAsync());Grid.SetColumn(refresh,4);toolbar.Children.Add(refresh);
+   toolbarActions.Add(browse);toolbarActions.Add(open);toolbarActions.Add(refresh);
+   Grid.SetColumn(branchPicker,3);toolbar.Children.Add(branchPicker);
+   branchLabel.Target=branchPicker;Grid.SetColumn(branchLabel,2);toolbar.Children.Add(branchLabel);
    repoLabel.Target=repositoryPath;
-   DockPanel.SetDock(repoLabel,Dock.Left);toolbar.Children.Add(repoLabel);
-   repositoryPath.Margin=new Thickness(0,0,8,0);toolbar.Children.Add(repositoryPath);
+   toolbar.Children.Add(repoLabel);
+   repositoryPath.Margin=new Thickness(0,0,8,0);Grid.SetColumn(repositoryPath,1);toolbar.Children.Add(repositoryPath);
+   SizeChanged+=(s,e)=>UpdateToolbarLayout();
+   UpdateToolbarLayout();
    AutomationProperties.SetName(repositoryPath,"Repository folder");
    AutomationProperties.SetName(branchPicker,"Current branch; select a local branch to switch");
    branchPicker.SelectionChanged+=async(s,e)=>await ChangeBranchAsync();
@@ -106,6 +120,7 @@ namespace DqtGit.Wpf {
     await OpenAsync();
    };
    var operationPanel=new DockPanel {LastChildFill=true};DockPanel.SetDock(operationProgress,Dock.Right);
+   operationText.TextTrimming=TextTrimming.CharacterEllipsis;
    operationPanel.Children.Add(operationProgress);operationPanel.Children.Add(operationText);operationCard.Child=operationPanel;
    DockPanel.SetDock(operationCard,Dock.Bottom);layout.Children.Add(operationCard);
    var workspace=new Grid();layout.Children.Add(workspace);workspace.Children.Add(tabs);
@@ -126,7 +141,7 @@ namespace DqtGit.Wpf {
    UpdateStageActions();
    AutomationProperties.SetName(files,"Changed files");AutomationProperties.SetName(diff,"Working tree diff");
    tabs.Items.Add(new TabItem { Header="Changes",Content=changes });
-   var history=new Grid();history.ColumnDefinitions.Add(new ColumnDefinition { Width=new GridLength(40,GridUnitType.Star),MinWidth=220 });history.ColumnDefinitions.Add(new ColumnDefinition { Width=new GridLength(5) });history.ColumnDefinitions.Add(new ColumnDefinition { Width=new GridLength(23,GridUnitType.Star),MinWidth=145 });history.ColumnDefinitions.Add(new ColumnDefinition { Width=new GridLength(5) });history.ColumnDefinitions.Add(new ColumnDefinition { Width=new GridLength(37,GridUnitType.Star),MinWidth=120 });
+   var history=new Grid();history.ColumnDefinitions.Add(new ColumnDefinition { Width=new GridLength(40,GridUnitType.Star),MinWidth=180 });history.ColumnDefinitions.Add(new ColumnDefinition { Width=new GridLength(5) });history.ColumnDefinitions.Add(new ColumnDefinition { Width=new GridLength(23,GridUnitType.Star),MinWidth=100 });history.ColumnDefinitions.Add(new ColumnDefinition { Width=new GridLength(5) });history.ColumnDefinitions.Add(new ColumnDefinition { Width=new GridLength(37,GridUnitType.Star),MinWidth=90 });
    var commitsPane=new DockPanel();
    var historyTitle=new TextBlock {Text="Commit history"};
    var historyHeading=Heading(historyTitle);DockPanel.SetDock(historyHeading,Dock.Top);commitsPane.Children.Add(historyHeading);
@@ -139,7 +154,7 @@ namespace DqtGit.Wpf {
    commitStack.AppendChild(subject);commitStack.AppendChild(author);commitTemplate.VisualTree=commitStack;commits.ItemTemplate=commitTemplate;
    var fullTextHint=new Style(typeof(ListBoxItem));fullTextHint.Setters.Add(new Setter(FrameworkElement.ToolTipProperty,new Binding(".")));
    commits.ItemContainerStyle=fullTextHint;commitFiles.ItemContainerStyle=fullTextHint;
-   var graphPanel=new DockPanel();var graphOptions=new StackPanel {Orientation=Orientation.Horizontal};
+   var graphPanel=new DockPanel();var graphOptions=new WrapPanel {Orientation=Orientation.Horizontal};
    graphOptions.Children.Add(remoteBranches);graphOptions.Children.Add(allGraphLanes);
    DockPanel.SetDock(graphOptions,Dock.Top);graphPanel.Children.Add(graphOptions);graphPanel.Children.Add(graphRows);
    graphTab.Content=graphPanel;historyModes.Items.Add(graphTab);historyModes.SelectedIndex=0;
@@ -172,6 +187,20 @@ namespace DqtGit.Wpf {
    ApplyTheme();
    if(string.IsNullOrWhiteSpace(start)||!Directory.Exists(start))ShowNotice(status.Text,settingsError!=null);
    initializing=false;
+  }
+
+  void UpdateToolbarLayout() {
+   double width=ActualWidth>0?ActualWidth:Width;
+   bool compact=width<900;
+   bool narrow=width<640;
+   Grid.SetRow(repoLabel,0);Grid.SetRow(repositoryPath,0);
+   Grid.SetColumnSpan(repositoryPath,compact?6:1);
+   Grid.SetRow(branchLabel,compact?1:0);Grid.SetColumn(branchLabel,compact?0:2);
+   Grid.SetRow(branchPicker,compact?1:0);Grid.SetColumn(branchPicker,compact?1:3);
+   foreach(var button in toolbarActions)Grid.SetRow(button,narrow?2:compact?1:0);
+   branchPicker.Margin=compact?new Thickness(8,6,12,0):new Thickness(8,0,12,0);
+   brand.Width=width<720?195:238;
+   tagline.Visibility=width<760?Visibility.Collapsed:Visibility.Visible;
   }
 
   Border Heading(TextBlock title) {
@@ -311,7 +340,7 @@ namespace DqtGit.Wpf {
     var bitmap=new BitmapImage();bitmap.BeginInit();bitmap.CacheOption=BitmapCacheOption.OnLoad;bitmap.StreamSource=stream;bitmap.EndInit();bitmap.Freeze();return bitmap;
    }
   }
-  void ApplyTheme() {
+  void ApplyTheme(bool animateSwitch=false) {
    palette=WpfTheme.FromMode(currentThemeMode);
    Brush[] lanes=palette.HighContrast?new[]{palette.Text,palette.Text,palette.Text,palette.Text,palette.Text,palette.Text}:
     palette.Dark?new Brush[]{Brushes.LightSkyBlue,Brushes.HotPink,Brushes.LightGreen,Brushes.Orange,Brushes.Violet,Brushes.Turquoise}:
@@ -326,7 +355,7 @@ namespace DqtGit.Wpf {
    brand.Source=ReadBrand(palette.Dark);
    foreach(var button in actions)palette.Apply(button,button.Content.ToString()=="Open"||button.Content.ToString()=="Browse for repository");
    foreach(var box in new[]{repositoryPath,branchPicker})palette.Apply(box);
-   themeMode.SetAppearance(palette);
+   themeMode.SetAppearance(palette,animateSwitch);
    themeLabel.Foreground=palette.Text;repoLabel.Foreground=palette.Text;branchLabel.Foreground=palette.Text;
    foreach(var list in new[]{files,commits,commitFiles,graphRows})palette.Apply(list);
    remoteBranches.Foreground=palette.Text;remoteBranches.Background=palette.Surface;

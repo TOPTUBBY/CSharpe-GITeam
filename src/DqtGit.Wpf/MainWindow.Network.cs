@@ -97,8 +97,8 @@ namespace DqtGit.Wpf {
    }catch(Exception ex){ShowNotice("Settings could not be saved: "+ex.Message,true);}
   }
   void InitializeNetworkControls(Grid toolbar){
-   foreach(var pair in new[]{new {Button=fetchButton,Column=8},new {Button=pullButton,Column=9},
-    new {Button=pushButton,Column=10},new {Button=stopNetworkButton,Column=11}}){
+   foreach(var pair in new[]{new {Button=fetchButton,Column=5},new {Button=pullButton,Column=6},
+    new {Button=pushButton,Column=7},new {Button=stopNetworkButton,Column=10}}){
     Grid.SetColumn(pair.Button,pair.Column);toolbar.Children.Add(pair.Button);
    }
    fetchButton.Click+=async(s,e)=>await NetworkAsync("Fetch",new[]{"fetch","--progress","--prune","origin"});

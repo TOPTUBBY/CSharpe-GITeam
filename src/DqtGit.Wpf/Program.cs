@@ -42,6 +42,10 @@ namespace DqtGit.Wpf {
      if(canvas.Children.Cast<UIElement>().Count(x=>x is System.Windows.Shapes.Line)<2||canvas.Children.Cast<UIElement>().Count(x=>x is System.Windows.Shapes.Ellipse)!=2)return 5;
      var dark=WpfTheme.FromMode("Dark");
      if(!dark.Dark||dark.InputBackground==dark.InputText)return 6;
+     var hoverButton=new System.Windows.Controls.Button();dark.Apply(hoverButton,false);
+     var hoverState=hoverButton.Template.Triggers.OfType<System.Windows.Trigger>().FirstOrDefault(x=>x.Property==System.Windows.Controls.Button.IsMouseOverProperty);
+     if(hoverState==null||!hoverState.Setters.OfType<System.Windows.Setter>().Any(x=>x.TargetName=="Chrome"&&
+      x.Property==System.Windows.Controls.Border.BackgroundProperty))return 29;
      var account=new AccountDialog(dark,"https://gitea.example/");
      var pushCredentials=new GitHubPushDialog(dark);
      var preferences=new PreferencesDialog(new DqtGit.Core.AppSettings(),"Dark",dark);

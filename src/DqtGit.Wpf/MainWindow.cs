@@ -117,7 +117,10 @@ namespace DqtGit.Wpf {
    var addMenu=new ContextMenu {Placement=System.Windows.Controls.Primitives.PlacementMode.Bottom,PlacementTarget=addRepositoryButton};
    foreach(var entry in new[]{new {Title="Clone repository...",Tab=0},new {Title="Create new repository...",Tab=1},new {Title="Add existing repository...",Tab=2}}){
     int tab=entry.Tab;
-    var item=new MenuItem {Header=entry.Title};item.Click+=async(s,e)=>await ShowRepositoryDialogAsync(tab);
+    var menuHeader=new StackPanel {Orientation=Orientation.Horizontal,VerticalAlignment=VerticalAlignment.Center};
+    menuHeader.Children.Add(new Border {Width=25,Height=1,Margin=new Thickness(0,0,7,0),VerticalAlignment=VerticalAlignment.Center});
+    menuHeader.Children.Add(new TextBlock {Text=entry.Title,VerticalAlignment=VerticalAlignment.Center});
+    var item=new MenuItem {Header=menuHeader};item.Click+=async(s,e)=>await ShowRepositoryDialogAsync(tab);
     addMenu.Items.Add(item);
    }
    addRepositoryButton.ContextMenu=addMenu;
@@ -471,7 +474,12 @@ namespace DqtGit.Wpf {
    var highlighted=new Trigger {Property=MenuItem.IsHighlightedProperty,Value=true};
    highlighted.Setters.Add(new Setter(Control.BackgroundProperty,palette.Selected));
    highlighted.Setters.Add(new Setter(Control.ForegroundProperty,palette.Text));menuStyle.Triggers.Add(highlighted);
-   foreach(MenuItem item in addMenu.Items)item.Style=menuStyle;
+   foreach(MenuItem item in addMenu.Items){
+    item.Style=menuStyle;
+    var header=(StackPanel)item.Header;
+    ((Border)header.Children[0]).Background=palette.Text;
+    ((TextBlock)header.Children[1]).Foreground=palette.Text;
+   }
    themeLabel.Foreground=palette.Text;repoLabel.Foreground=palette.Text;branchLabel.Foreground=palette.Text;
    foreach(var list in new[]{files,commits,commitFiles,graphRows})palette.Apply(list);
    palette.Apply(commitSummary);palette.Apply(commitDescription);

@@ -38,10 +38,12 @@ namespace DqtGit.Wpf {
   public RepositoryActionDialog(string gitPath,WpfTheme theme,int initialTab) {
    this.gitPath=gitPath;mode=Math.Max(0,Math.Min(2,initialTab));
    Title=(mode==0?"Clone repository":mode==1?"Create new repository":"Add existing repository")+" - GITeam";
-   Width=590;MinWidth=470;MinHeight=mode==2?240:350;
-   double available=SystemParameters.WorkArea.Height;
-   Height=available>0?Math.Min(mode==0?390:mode==1?390:255,Math.Max(MinHeight,available-24)):
-    (mode==0?390:mode==1?390:255);
+   var workArea=SystemParameters.WorkArea;
+   MinWidth=470;Width=workArea.Width>0?Math.Min(780,Math.Max(MinWidth,workArea.Width-24)):780;
+   MinHeight=mode==2?240:350;
+   double available=workArea.Height;
+   Height=available>0?Math.Min(mode==0?430:mode==1?410:255,Math.Max(MinHeight,available-24)):
+    (mode==0?430:mode==1?410:255);
    WindowStartupLocation=WindowStartupLocation.CenterOwner;
    FontFamily=new System.Windows.Media.FontFamily("Segoe UI");FontSize=13;
    Background=theme.Background;Foreground=theme.Text;
@@ -90,40 +92,56 @@ namespace DqtGit.Wpf {
     })if(dialog.ShowDialog()==System.Windows.Forms.DialogResult.OK)target.Text=dialog.SelectedPath;};
    return button;
   }
-  void AddField(Panel panel,string title,Control input,WpfTheme theme,bool withBrowse=false) {
+  UIElement WithHint(Control input,string hint,WpfTheme theme) {
+   var overlay=new Grid();overlay.Children.Add(input);
+   var text=new TextBlock {Text=hint,Foreground=theme.Muted,Opacity=0.72,Margin=new Thickness(8,0,6,0),
+    VerticalAlignment=VerticalAlignment.Center,TextTrimming=TextTrimming.CharacterEllipsis,IsHitTestVisible=false};
+   overlay.Children.Add(text);
+   var box=input as TextBox;
+   if(box!=null){Action update=()=>text.Visibility=box.Text.Length==0?Visibility.Visible:Visibility.Collapsed;
+    box.TextChanged+=(s,e)=>update();update();}
+   var password=input as PasswordBox;
+   if(password!=null){Action update=()=>text.Visibility=password.Password.Length==0?Visibility.Visible:Visibility.Collapsed;
+    password.PasswordChanged+=(s,e)=>update();update();}
+   return overlay;
+  }
+  void AddField(Panel panel,string title,Control input,WpfTheme theme,bool withBrowse=false,string hint=null) {
+   if(hint!=null)input.ToolTip=hint;
    panel.Children.Add(new TextBlock {Text=title,Foreground=theme.Text,FontWeight=FontWeights.SemiBold,Margin=new Thickness(0,5,0,2)});
-   if(!withBrowse){panel.Children.Add(input);return;}
+   var field=hint==null?(UIElement)input:WithHint(input,hint,theme);
+   if(!withBrowse){panel.Children.Add(field);return;}
    var row=new DockPanel();
    var browse=BrowseButton((TextBox)input,theme);DockPanel.SetDock(browse,Dock.Right);row.Children.Add(browse);
-   row.Children.Add(input);panel.Children.Add(row);
+   row.Children.Add(field);panel.Children.Add(row);
   }
   UIElement CloneForm(WpfTheme theme) {
    var fields=new StackPanel();
    fields.Children.Add(new TextBlock {Text="Clone from an HTTPS or SSH repository URL.",Foreground=theme.Muted,TextWrapping=TextWrapping.Wrap});
+   AddField(fields,"Repository URL",cloneUrl,theme,false,"https://github.com/owner/repository.git or SSH URL");
+   AddField(fields,"Local parent folder",cloneParent,theme,true,"C:\\Users\\name\\Documents");
    var columns=new Grid();columns.ColumnDefinitions.Add(new ColumnDefinition {Width=new GridLength(1,GridUnitType.Star)});
    columns.ColumnDefinitions.Add(new ColumnDefinition {Width=new GridLength(1,GridUnitType.Star)});
    var left=new StackPanel {Margin=new Thickness(0,0,10,0)};
    var right=new StackPanel {Margin=new Thickness(10,0,0,0)};
-   AddField(left,"Repository URL",cloneUrl,theme);
-   AddField(left,"Local parent folder",cloneParent,theme,true);
-   AddField(left,"Folder name (optional)",cloneName,theme);
-   AddField(githubFields,"GitHub username",githubUser,theme);
-   AddField(githubFields,"Personal access token",githubToken,theme);
+   AddField(left,"Folder name (optional)",cloneName,theme,false,"Defaults to the repository name");
+   AddField(githubFields,"GitHub username",githubUser,theme,false,"Your GitHub username");
+   AddField(githubFields,"Personal access token",githubToken,theme,false,"GitHub personal access token");
    right.Children.Add(githubFields);
-   right.Children.Add(new TextBlock {Text="GitHub HTTPS: username and token are optional for public repositories. A token is required for private access and is used only for this clone.",Foreground=theme.Muted,Margin=new Thickness(0,8,0,0),TextWrapping=TextWrapping.Wrap});
+   right.Children.Add(new TextBlock {Text="Public repos: leave credentials blank. Private repos: enter username and token for this clone.",Foreground=theme.Muted,Margin=new Thickness(0,8,0,0),TextWrapping=TextWrapping.Wrap});
    Grid.SetColumn(left,0);columns.Children.Add(left);
    Grid.SetColumn(right,1);columns.Children.Add(right);
    fields.Children.Add(columns);
    return fields;
   }
   UIElement CreateForm(WpfTheme theme) {
+   var fields=new StackPanel();
+   AddField(fields,"Local parent folder",createParent,theme,true,"C:\\Users\\name\\Documents");
    var columns=new Grid();columns.ColumnDefinitions.Add(new ColumnDefinition {Width=new GridLength(1,GridUnitType.Star)});
    columns.ColumnDefinitions.Add(new ColumnDefinition {Width=new GridLength(1,GridUnitType.Star)});
    var left=new StackPanel {Margin=new Thickness(0,0,10,0)};
    var right=new StackPanel {Margin=new Thickness(10,0,0,0)};
-   AddField(left,"Repository name",createName,theme);
-   AddField(left,"Local parent folder",createParent,theme,true);
-   AddField(left,"Description",createDescription,theme);
+   AddField(left,"Repository name",createName,theme,false,"my-new-repository");
+   AddField(left,"Description",createDescription,theme,false,"What is this repository for? (optional)");
    createReadme.Margin=new Thickness(0,12,0,0);left.Children.Add(createReadme);
    AddField(right,"Git ignore template",createIgnore,theme);
    AddField(right,"License",createLicense,theme);
@@ -131,12 +149,12 @@ namespace DqtGit.Wpf {
    right.Children.Add(new TextBlock {Text="Created locally. Publish separately.",Foreground=theme.Muted,Margin=new Thickness(0,10,0,0),TextWrapping=TextWrapping.Wrap});
    Grid.SetColumn(left,0);columns.Children.Add(left);
    Grid.SetColumn(right,1);columns.Children.Add(right);
-   return columns;
+   fields.Children.Add(columns);return fields;
   }
   UIElement ExistingForm(WpfTheme theme) {
    var fields=new StackPanel();
    fields.Children.Add(new TextBlock {Text="Select a folder that already contains a Git repository.",Foreground=theme.Muted,TextWrapping=TextWrapping.Wrap});
-   AddField(fields,"Local repository",existingPath,theme,true);
+   AddField(fields,"Local repository",existingPath,theme,true,"Select a folder containing a .git directory");
    return fields;
   }
   void UpdateActionLabel(){accept.Content=mode==0?"Clone":mode==1?"Create":"Add repository";message.Text="";}

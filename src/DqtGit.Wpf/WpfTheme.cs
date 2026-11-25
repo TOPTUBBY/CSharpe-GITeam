@@ -65,14 +65,20 @@ namespace DqtGit.Wpf {
   }
   public void Apply(ComboBox box) {
    box.Background=InputBackground;box.Foreground=InputText;box.BorderBrush=Border;box.BorderThickness=new Thickness(1);
+   box.VerticalContentAlignment=VerticalAlignment.Center;
    var items=new Style(typeof(ComboBoxItem));
    var border=new FrameworkElementFactory(typeof(Border));
    border.SetBinding(System.Windows.Controls.Border.BackgroundProperty,new System.Windows.Data.Binding("Background") {RelativeSource=new System.Windows.Data.RelativeSource(System.Windows.Data.RelativeSourceMode.TemplatedParent)});
-   var content=new FrameworkElementFactory(typeof(ContentPresenter));content.SetValue(ContentPresenter.MarginProperty,new Thickness(7,4,7,4));
+   var content=new FrameworkElementFactory(typeof(ContentPresenter));
+   content.SetValue(ContentPresenter.MarginProperty,new Thickness(7,4,7,4));
+   content.SetValue(ContentPresenter.VerticalAlignmentProperty,VerticalAlignment.Center);
+   content.SetValue(ContentPresenter.HorizontalAlignmentProperty,HorizontalAlignment.Left);
    border.AppendChild(content);var template=new ControlTemplate(typeof(ComboBoxItem));template.VisualTree=border;
    items.Setters.Add(new Setter(Control.TemplateProperty,template));
    items.Setters.Add(new Setter(Control.BackgroundProperty,InputBackground));
    items.Setters.Add(new Setter(Control.ForegroundProperty,InputText));
+   items.Setters.Add(new Setter(FrameworkElement.MinHeightProperty,27.0));
+   items.Setters.Add(new Setter(Control.VerticalContentAlignmentProperty,VerticalAlignment.Center));
    var hover=new Trigger {Property=ComboBoxItem.IsHighlightedProperty,Value=true};
    hover.Setters.Add(new Setter(Control.BackgroundProperty,Accent));
    hover.Setters.Add(new Setter(Control.ForegroundProperty,OnAccent));items.Triggers.Add(hover);
@@ -80,6 +86,42 @@ namespace DqtGit.Wpf {
    selected.Setters.Add(new Setter(Control.BackgroundProperty,Accent));
    selected.Setters.Add(new Setter(Control.ForegroundProperty,OnAccent));items.Triggers.Add(selected);
    box.ItemContainerStyle=items;
+  }
+  public void Apply(CheckBox box) {
+   box.Foreground=Text;box.Background=Surface;box.VerticalContentAlignment=VerticalAlignment.Center;
+   var stack=new FrameworkElementFactory(typeof(StackPanel));
+   stack.SetValue(StackPanel.OrientationProperty,Orientation.Horizontal);
+   stack.SetValue(FrameworkElement.VerticalAlignmentProperty,VerticalAlignment.Center);
+   var square=new FrameworkElementFactory(typeof(Border));square.Name="Square";
+   square.SetValue(FrameworkElement.WidthProperty,17.0);square.SetValue(FrameworkElement.HeightProperty,17.0);
+   square.SetValue(FrameworkElement.VerticalAlignmentProperty,VerticalAlignment.Center);
+   square.SetValue(System.Windows.Controls.Border.BorderThicknessProperty,new Thickness(1));
+   square.SetValue(System.Windows.Controls.Border.BorderBrushProperty,Border);
+   square.SetValue(System.Windows.Controls.Border.BackgroundProperty,InputBackground);
+   square.SetValue(System.Windows.Controls.Border.CornerRadiusProperty,new CornerRadius(2));
+   var mark=new FrameworkElementFactory(typeof(TextBlock));mark.Name="Mark";
+   mark.SetValue(TextBlock.TextProperty,"✓");mark.SetValue(TextBlock.FontFamilyProperty,new FontFamily("Segoe UI Symbol"));
+   mark.SetValue(TextBlock.FontWeightProperty,FontWeights.Bold);mark.SetValue(TextBlock.FontSizeProperty,13.0);
+   mark.SetValue(TextBlock.TextAlignmentProperty,TextAlignment.Center);
+   mark.SetValue(FrameworkElement.VerticalAlignmentProperty,VerticalAlignment.Center);
+   mark.SetValue(UIElement.VisibilityProperty,Visibility.Collapsed);
+   mark.SetValue(TextBlock.ForegroundProperty,OnAccent);
+   square.AppendChild(mark);stack.AppendChild(square);
+   var label=new FrameworkElementFactory(typeof(ContentPresenter));
+   label.SetValue(ContentPresenter.ContentSourceProperty,"Content");
+   label.SetValue(FrameworkElement.MarginProperty,new Thickness(6,0,0,0));
+   label.SetValue(FrameworkElement.VerticalAlignmentProperty,VerticalAlignment.Center);
+   stack.AppendChild(label);
+   var template=new ControlTemplate(typeof(CheckBox));template.VisualTree=stack;
+   var checkedState=new Trigger {Property=CheckBox.IsCheckedProperty,Value=true};
+   checkedState.Setters.Add(new Setter(UIElement.VisibilityProperty,Visibility.Visible,"Mark"));
+   checkedState.Setters.Add(new Setter(System.Windows.Controls.Border.BackgroundProperty,Accent,"Square"));
+   template.Triggers.Add(checkedState);
+   var focus=new Trigger {Property=CheckBox.IsKeyboardFocusedProperty,Value=true};
+   focus.Setters.Add(new Setter(System.Windows.Controls.Border.BorderBrushProperty,Accent,"Square"));
+   focus.Setters.Add(new Setter(System.Windows.Controls.Border.BorderThicknessProperty,new Thickness(2),"Square"));
+   template.Triggers.Add(focus);
+   box.Template=template;
   }
   public Style TabStyle() {
    var border=new FrameworkElementFactory(typeof(Border));

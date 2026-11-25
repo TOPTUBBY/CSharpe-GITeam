@@ -27,6 +27,17 @@ namespace DqtGit.Wpf {
      if(canvas.Children.Cast<UIElement>().Count(x=>x is System.Windows.Shapes.Line)<2||canvas.Children.Cast<UIElement>().Count(x=>x is System.Windows.Shapes.Ellipse)!=2)return 5;
      var dark=WpfTheme.FromMode("Dark");
      if(!dark.Dark||dark.InputBackground==dark.InputText)return 6;
+     var checkedBox=new System.Windows.Controls.CheckBox {Content="Show remote branches",IsChecked=true};
+     dark.Apply(checkedBox);checkedBox.Measure(new Size(220,32));
+     checkedBox.Arrange(new Rect(0,0,220,32));checkedBox.ApplyTemplate();checkedBox.UpdateLayout();
+     var mark=checkedBox.Template.FindName("Mark",checkedBox) as System.Windows.Controls.TextBlock;
+     if(mark==null||mark.Visibility!=Visibility.Visible)return 12;
+     checkedBox.IsChecked=false;if(mark.Visibility!=Visibility.Collapsed)return 14;
+     checkedBox.IsChecked=true;if(mark.Visibility!=Visibility.Visible)return 15;
+     var dropdown=new System.Windows.Controls.ComboBox();dark.Apply(dropdown);
+     var choice=new System.Windows.Controls.ComboBoxItem {Content="Repository",Style=dropdown.ItemContainerStyle,IsSelected=true};
+     choice.Measure(new Size(220,32));choice.Arrange(new Rect(0,0,220,32));choice.ApplyTemplate();
+     if(!Equals(choice.Foreground,dark.OnAccent)||!Equals(choice.Background,dark.Accent))return 13;
      return new MainWindow(null,dataRoot).Content==null?3:0;
     }
     var app=new Application { ShutdownMode=ShutdownMode.OnMainWindowClose };

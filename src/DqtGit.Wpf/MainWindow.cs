@@ -25,10 +25,10 @@ namespace DqtGit.Wpf {
   readonly TabControl historyModes=new TabControl();
   readonly TabItem graphTab=new TabItem { Header="Git graph" };
   readonly CheckBox remoteBranches=new CheckBox { Content="Show remote branches",IsChecked=true,Margin=new Thickness(6,4,6,4) };
-  readonly TextBlock status=new TextBlock { Margin=new Thickness(12,5,12,5) };
-  readonly ComboBox branchPicker=new ComboBox {Width=180,MinHeight=32,Margin=new Thickness(8,0,12,0),VerticalAlignment=VerticalAlignment.Center};
+  readonly TextBlock status=new TextBlock();
+  readonly ComboBox branchPicker=new ComboBox {Width=180,MinHeight=32,HorizontalContentAlignment=HorizontalAlignment.Center,VerticalContentAlignment=VerticalAlignment.Center,Margin=new Thickness(8,0,12,0),VerticalAlignment=VerticalAlignment.Center};
   readonly Label branchLabel=new Label {Content="Branch",VerticalAlignment=VerticalAlignment.Center};
-  readonly CheckBox allGraphLanes=new CheckBox {Content="Show all lanes",Margin=new Thickness(6,4,6,4)};
+  readonly CheckBox allGraphLanes=new CheckBox {Content="Show all lanes",ToolTip="Expand graph lanes when more than eight are present",Margin=new Thickness(6,4,6,4)};
   readonly Border operationCard=new Border {Padding=new Thickness(10,4,10,4),Visibility=Visibility.Collapsed};
   readonly TextBlock operationText=new TextBlock {VerticalAlignment=VerticalAlignment.Center,FontWeight=FontWeights.SemiBold};
   readonly ProgressBar operationProgress=new ProgressBar {Width=115,Height=8,IsIndeterminate=true,Margin=new Thickness(12,0,0,0),VerticalAlignment=VerticalAlignment.Center};
@@ -36,10 +36,9 @@ namespace DqtGit.Wpf {
   readonly StackPanel welcome=new StackPanel { HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center,MaxWidth=600 };
   readonly Border headerCard=new Border { Padding=new Thickness(14,9,14,9) };
   readonly Border toolbarCard=new Border { Padding=new Thickness(10,8,10,8),Margin=new Thickness(10,8,10,8),CornerRadius=new CornerRadius(5) };
-  readonly Border statusCard=new Border { Padding=new Thickness(3,2,3,2) };
-  readonly Image brand=new Image { Height=46,Width=182,Stretch=Stretch.Uniform,HorizontalAlignment=HorizontalAlignment.Left };
+  readonly Image brand=new Image { Height=60,Width=238,Stretch=Stretch.Uniform,HorizontalAlignment=HorizontalAlignment.Left };
   readonly TextBlock tagline=new TextBlock { Text="Engineering Git workflows for Windows and Gitea",VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(18,0,0,0),FontWeight=FontWeights.SemiBold,TextTrimming=TextTrimming.CharacterEllipsis };
-  readonly ComboBox themeMode=new ComboBox { Width=104,MinHeight=30,VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(6,0,0,0) };
+  readonly ComboBox themeMode=new ComboBox { Width=104,MinHeight=30,HorizontalContentAlignment=HorizontalAlignment.Center,VerticalContentAlignment=VerticalAlignment.Center,VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(6,0,0,0) };
   readonly Label themeLabel=new Label { Content="Theme",VerticalAlignment=VerticalAlignment.Center };
   readonly Label repoLabel=new Label { Content="Repository",VerticalAlignment=VerticalAlignment.Center };
   readonly List<Button> actions=new List<Button>();
@@ -96,7 +95,6 @@ namespace DqtGit.Wpf {
     repositoryPath.Text=selected;
     await OpenAsync();
    };
-   statusCard.Child=status;DockPanel.SetDock(statusCard,Dock.Bottom);layout.Children.Add(statusCard);
    var operationPanel=new DockPanel {LastChildFill=true};DockPanel.SetDock(operationProgress,Dock.Right);
    operationPanel.Children.Add(operationProgress);operationPanel.Children.Add(operationText);operationCard.Child=operationPanel;
    DockPanel.SetDock(operationCard,Dock.Bottom);layout.Children.Add(operationCard);
@@ -146,6 +144,7 @@ namespace DqtGit.Wpf {
    else status.Text=settingsError==null?"Choose a repository to inspect.":"Could not read saved repositories: "+settingsError;
    tabs.Visibility=Visibility.Collapsed;
    ApplyTheme();
+   if(string.IsNullOrWhiteSpace(start)||!Directory.Exists(start))ShowNotice(status.Text,settingsError!=null);
    initializing=false;
   }
 
@@ -153,6 +152,10 @@ namespace DqtGit.Wpf {
   void StartOperation(string message) {
    activeOperations++;operationKind="busy";operationText.Text=message;operationProgress.Visibility=Visibility.Visible;
    operationCard.Visibility=Visibility.Visible;ColorOperation();status.Text=message;
+  }
+  void ShowNotice(string message,bool error=false) {
+   status.Text=message;operationKind=error?"error":"info";operationText.Text=message;
+   operationProgress.Visibility=Visibility.Collapsed;operationCard.Visibility=Visibility.Visible;ColorOperation();
   }
   void EndOperation(string message,bool error=false) {
    activeOperations=Math.Max(0,activeOperations-1);
@@ -163,8 +166,9 @@ namespace DqtGit.Wpf {
   void ColorOperation() {
    if(palette==null)return;
    operationCard.Background=operationKind=="busy"?palette.Accent:operationKind=="error"?
-    new SolidColorBrush(Color.FromRgb(244,156,148)):new SolidColorBrush(Color.FromRgb(197,238,108));
-   operationText.Foreground=operationKind=="busy"?palette.OnAccent:Brushes.Black;
+    new SolidColorBrush(Color.FromRgb(244,156,148)):operationKind=="success"?
+    new SolidColorBrush(Color.FromRgb(197,238,108)):palette.Header;
+   operationText.Foreground=operationKind=="busy"?palette.OnAccent:operationKind=="info"?palette.Text:Brushes.Black;
    operationProgress.Foreground=palette.OnAccent;operationProgress.Background=palette.Accent;
   }
   async Task ChangeBranchAsync() {
@@ -190,8 +194,8 @@ namespace DqtGit.Wpf {
   async void Browse() { using(var dialog=new System.Windows.Forms.FolderBrowserDialog()) if(dialog.ShowDialog()==System.Windows.Forms.DialogResult.OK) { repositoryPath.Text=dialog.SelectedPath;await OpenAsync(); } }
   async Task OpenAsync() {
    var path=repositoryPath.Text.Trim();
-   if(string.IsNullOrWhiteSpace(path)){status.Text="Choose a repository folder first, or click Browse.";return;}
-   if(!Directory.Exists(path)){status.Text="Repository folder does not exist: "+path;return;}
+   if(string.IsNullOrWhiteSpace(path)){ShowNotice("Choose a repository folder first, or click Browse.",true);return;}
+   if(!Directory.Exists(path)){ShowNotice("Repository folder does not exist: "+path,true);return;}
    var request=++generation;
    StartOperation("Opening repository...");
    repository=null;activeBranch=null;selectingBranch=true;branchPicker.ItemsSource=null;selectingBranch=false;
@@ -243,8 +247,7 @@ namespace DqtGit.Wpf {
    Background=palette.Background;Foreground=palette.Text;
    headerCard.Background=palette.Header;headerCard.BorderBrush=palette.Border;headerCard.BorderThickness=new Thickness(0,0,0,1);
    toolbarCard.Background=palette.Surface;toolbarCard.BorderBrush=palette.Border;toolbarCard.BorderThickness=new Thickness(1);
-   statusCard.Background=palette.Header;statusCard.BorderBrush=palette.Border;statusCard.BorderThickness=new Thickness(0,1,0,0);
-   status.Foreground=palette.Muted;tagline.Foreground=palette.Text;
+   tagline.Foreground=palette.Text;
    brand.Source=ReadBrand(palette.Dark);
    foreach(var button in actions)palette.Apply(button,button.Content.ToString()=="Open"||button.Content.ToString()=="Browse for repository");
    foreach(var box in new[]{repositoryPath,themeMode,branchPicker})palette.Apply(box);
@@ -252,6 +255,7 @@ namespace DqtGit.Wpf {
    foreach(var list in new[]{files,commits,commitFiles,graphRows})palette.Apply(list);
    remoteBranches.Foreground=palette.Text;remoteBranches.Background=palette.Surface;
    allGraphLanes.Foreground=palette.Text;allGraphLanes.Background=palette.Surface;
+   palette.Apply(remoteBranches);palette.Apply(allGraphLanes);
    foreach(var splitter in splitters)splitter.Background=palette.Border;
    tabs.Background=palette.Background;historyModes.Background=palette.Surface;
    ColorOperation();

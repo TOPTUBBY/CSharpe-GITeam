@@ -117,7 +117,7 @@ namespace DqtGit.Wpf {
    var addMenu=new ContextMenu {Placement=System.Windows.Controls.Primitives.PlacementMode.Bottom,PlacementTarget=addRepositoryButton};
    foreach(var entry in new[]{new {Title="Clone repository...",Tab=0},new {Title="Create new repository...",Tab=1},new {Title="Add existing repository...",Tab=2}}){
     int tab=entry.Tab;
-    var item=new MenuItem {Header=new TextBlock {Text=entry.Title,VerticalAlignment=VerticalAlignment.Center}};
+    var item=new MenuItem {Header=entry.Title};
     item.Click+=async(s,e)=>await ShowRepositoryDialogAsync(tab);
     addMenu.Items.Add(item);
    }
@@ -469,13 +469,21 @@ namespace DqtGit.Wpf {
    menuStyle.Setters.Add(new Setter(Control.VerticalContentAlignmentProperty,VerticalAlignment.Center));
    menuStyle.Setters.Add(new Setter(Control.HorizontalContentAlignmentProperty,HorizontalAlignment.Left));
    menuStyle.Setters.Add(new Setter(FrameworkElement.MinHeightProperty,30.0));
+   // These are text-only actions; the native MenuItem template reserves an icon gutter.
+   var menuTemplate=new ControlTemplate(typeof(MenuItem));
+   var menuBorder=new FrameworkElementFactory(typeof(Border));
+   menuBorder.SetValue(Border.PaddingProperty,new Thickness(12,6,12,6));
+   menuBorder.SetValue(Border.BackgroundProperty,new System.Windows.Data.Binding("Background") {RelativeSource=System.Windows.Data.RelativeSource.TemplatedParent});
+   var menuContent=new FrameworkElementFactory(typeof(ContentPresenter));
+   menuContent.SetValue(ContentPresenter.ContentSourceProperty,"Header");
+   menuContent.SetValue(FrameworkElement.VerticalAlignmentProperty,VerticalAlignment.Center);
+   menuContent.SetValue(FrameworkElement.HorizontalAlignmentProperty,HorizontalAlignment.Left);
+   menuBorder.AppendChild(menuContent);menuTemplate.VisualTree=menuBorder;
+   menuStyle.Setters.Add(new Setter(Control.TemplateProperty,menuTemplate));
    var highlighted=new Trigger {Property=MenuItem.IsHighlightedProperty,Value=true};
    highlighted.Setters.Add(new Setter(Control.BackgroundProperty,palette.Selected));
    highlighted.Setters.Add(new Setter(Control.ForegroundProperty,palette.Text));menuStyle.Triggers.Add(highlighted);
-   foreach(MenuItem item in addMenu.Items){
-    item.Style=menuStyle;
-    ((TextBlock)item.Header).Foreground=palette.Text;
-   }
+   foreach(MenuItem item in addMenu.Items)item.Style=menuStyle;
    themeLabel.Foreground=palette.Text;repoLabel.Foreground=palette.Text;branchLabel.Foreground=palette.Text;
    foreach(var list in new[]{files,commits,commitFiles,graphRows})palette.Apply(list);
    palette.Apply(commitSummary);palette.Apply(commitDescription);

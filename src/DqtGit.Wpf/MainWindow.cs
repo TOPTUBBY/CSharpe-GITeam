@@ -38,7 +38,8 @@ namespace DqtGit.Wpf {
   readonly Border toolbarCard=new Border { Padding=new Thickness(10,8,10,8),Margin=new Thickness(10,8,10,8),CornerRadius=new CornerRadius(5) };
   readonly Image brand=new Image { Height=60,Width=238,Stretch=Stretch.Uniform,HorizontalAlignment=HorizontalAlignment.Left };
   readonly TextBlock tagline=new TextBlock { Text="Engineering Git workflows for Windows and Gitea",VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(18,0,0,0),FontWeight=FontWeights.SemiBold,TextTrimming=TextTrimming.CharacterEllipsis };
-  readonly ComboBox themeMode=new ComboBox { Width=104,MinHeight=30,HorizontalContentAlignment=HorizontalAlignment.Center,VerticalContentAlignment=VerticalAlignment.Center,VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(6,0,0,0) };
+  readonly ThemeSwitch themeMode=new ThemeSwitch {Margin=new Thickness(6,0,0,0)};
+  string currentThemeMode;
   readonly Label themeLabel=new Label { Content="Theme",VerticalAlignment=VerticalAlignment.Center };
   readonly Label repoLabel=new Label { Content="Repository",VerticalAlignment=VerticalAlignment.Center };
   readonly List<Button> actions=new List<Button>();
@@ -77,8 +78,8 @@ namespace DqtGit.Wpf {
    repositoryPath.ItemsSource=settings.Repositories.Where(Directory.Exists).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
    var layout=new DockPanel();Content=layout;
    var header=new DockPanel();headerCard.Child=header;DockPanel.SetDock(headerCard,Dock.Top);layout.Children.Add(headerCard);
-   themeMode.ItemsSource=new[]{"System","Light","Dark"};themeMode.SelectedItem=new[]{"System","Light","Dark"}.FirstOrDefault(x=>string.Equals(x,settings.Theme,StringComparison.OrdinalIgnoreCase))??"System";
-   themeMode.SelectionChanged+=(s,e)=>ApplyTheme();
+   currentThemeMode=new[]{"System","Light","Dark"}.FirstOrDefault(x=>string.Equals(x,settings.Theme,StringComparison.OrdinalIgnoreCase))??"System";
+   themeMode.Click+=(s,e)=>{currentThemeMode=themeMode.IsDark?"Light":"Dark";ApplyTheme();};
    DockPanel.SetDock(themeMode,Dock.Right);header.Children.Add(themeMode);
    themeLabel.Target=themeMode;
    DockPanel.SetDock(themeLabel,Dock.Right);header.Children.Add(themeLabel);
@@ -93,7 +94,7 @@ namespace DqtGit.Wpf {
    repoLabel.Target=repositoryPath;
    DockPanel.SetDock(repoLabel,Dock.Left);toolbar.Children.Add(repoLabel);
    repositoryPath.Margin=new Thickness(0,0,8,0);toolbar.Children.Add(repositoryPath);
-   AutomationProperties.SetName(repositoryPath,"Repository folder");AutomationProperties.SetName(themeMode,"WPF preview theme");
+   AutomationProperties.SetName(repositoryPath,"Repository folder");
    AutomationProperties.SetName(branchPicker,"Current branch; select a local branch to switch");
    branchPicker.SelectionChanged+=async(s,e)=>await ChangeBranchAsync();
    repositoryPath.KeyDown+=async(s,e)=>{if(e.Key==System.Windows.Input.Key.Return)await OpenAsync();};
@@ -311,8 +312,7 @@ namespace DqtGit.Wpf {
    }
   }
   void ApplyTheme() {
-   if(themeMode.SelectedItem==null)return;
-   palette=WpfTheme.FromMode(themeMode.SelectedItem.ToString());
+   palette=WpfTheme.FromMode(currentThemeMode);
    Brush[] lanes=palette.HighContrast?new[]{palette.Text,palette.Text,palette.Text,palette.Text,palette.Text,palette.Text}:
     palette.Dark?new Brush[]{Brushes.LightSkyBlue,Brushes.HotPink,Brushes.LightGreen,Brushes.Orange,Brushes.Violet,Brushes.Turquoise}:
     new Brush[]{Brushes.DodgerBlue,Brushes.MediumVioletRed,Brushes.ForestGreen,Brushes.DarkOrange,Brushes.DarkViolet,Brushes.Teal};
@@ -325,7 +325,8 @@ namespace DqtGit.Wpf {
    tagline.Foreground=palette.Text;
    brand.Source=ReadBrand(palette.Dark);
    foreach(var button in actions)palette.Apply(button,button.Content.ToString()=="Open"||button.Content.ToString()=="Browse for repository");
-   foreach(var box in new[]{repositoryPath,themeMode,branchPicker})palette.Apply(box);
+   foreach(var box in new[]{repositoryPath,branchPicker})palette.Apply(box);
+   themeMode.SetAppearance(palette);
    themeLabel.Foreground=palette.Text;repoLabel.Foreground=palette.Text;branchLabel.Foreground=palette.Text;
    foreach(var list in new[]{files,commits,commitFiles,graphRows})palette.Apply(list);
    remoteBranches.Foreground=palette.Text;remoteBranches.Background=palette.Surface;

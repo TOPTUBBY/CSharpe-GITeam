@@ -27,6 +27,10 @@ namespace DqtGit.Wpf {
      if(canvas.Children.Cast<UIElement>().Count(x=>x is System.Windows.Shapes.Line)<2||canvas.Children.Cast<UIElement>().Count(x=>x is System.Windows.Shapes.Ellipse)!=2)return 5;
      var dark=WpfTheme.FromMode("Dark");
      if(!dark.Dark||dark.InputBackground==dark.InputText)return 6;
+     var themeSwitch=new ThemeSwitch();themeSwitch.SetAppearance(dark);
+     if(!themeSwitch.IsDark||!System.Windows.Automation.AutomationProperties.GetName(themeSwitch).Contains("dark mode"))return 17;
+     themeSwitch.SetAppearance(WpfTheme.FromMode("Light"));
+     if(themeSwitch.IsDark||!System.Windows.Automation.AutomationProperties.GetName(themeSwitch).Contains("light mode"))return 18;
      if(!MainWindow.CanStage(new DqtGit.Core.ChangedFile {Path="new.txt",State="??"})||
       !MainWindow.CanStage(new DqtGit.Core.ChangedFile {Path="edit.txt",State=" M"})||
       MainWindow.CanStage(new DqtGit.Core.ChangedFile {Path="staged.txt",State="M "})||

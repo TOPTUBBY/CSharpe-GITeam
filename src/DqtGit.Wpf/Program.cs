@@ -15,6 +15,7 @@ namespace DqtGit.Wpf {
     }
     if(Array.IndexOf(args,"--health-check")>=0) {
      if(!File.Exists(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"DqtGit.ProcessHost.exe")))return 2;
+     if(!File.Exists(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"DqtGit.AskPass.exe")))return 24;
      var resources=typeof(Program).Assembly.GetManifestResourceNames();
      if(Array.IndexOf(resources,"DqtGit.Wpf.Brand.WordmarkLight.png")<0||Array.IndexOf(resources,"DqtGit.Wpf.Brand.WordmarkDark.png")<0)return 4;
      var sha1=new string('a',40);var sha2=new string('b',40);var sha3=new string('c',40);
@@ -33,6 +34,13 @@ namespace DqtGit.Wpf {
      if(themeSwitch.IsDark||!System.Windows.Automation.AutomationProperties.GetName(themeSwitch).Contains("light mode"))return 18;
      if(RepositoryActionDialog.CloneFolderName("https://github.com/example/sample.git",null)!="sample"||
       RepositoryActionDialog.CloneFolderName("https://example.com/other.git","my-repo")!="my-repo")return 19;
+     if(RepositoryActionDialog.NormalizeCloneUrl("https://github.com/example/sample/tree/main")!=
+      "https://github.com/example/sample.git")return 21;
+     try {RepositoryActionDialog.NormalizeCloneUrl("https://github.com/example/sample/issues");return 22;}
+     catch(ArgumentException) {}
+     var cloneDialog=new RepositoryActionDialog(null,dark,0);
+     var clonePanel=((System.Windows.Controls.DockPanel)cloneDialog.Content).Children.OfType<System.Windows.Controls.Border>().FirstOrDefault();
+     if(clonePanel==null||!Equals(clonePanel.Background,dark.Surface)||clonePanel.Child is System.Windows.Controls.ScrollViewer)return 23;
      try {RepositoryActionDialog.CloneFolderName("https://example.com/CON.git",null);return 20;}
      catch(ArgumentException) {}
      if(!MainWindow.CanStage(new DqtGit.Core.ChangedFile {Path="new.txt",State="??"})||

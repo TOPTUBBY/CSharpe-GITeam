@@ -5,7 +5,8 @@
  <ItemGroup><Compile Include="Program.cs"/><Compile Include="MainWindow.cs"/><Compile Include="DiffView.cs"/><Compile Include="GraphHistory.cs"/><Compile Include="GraphCanvas.cs"/><Compile Include="WpfTheme.cs"/><Compile Include="ThemeSwitch.cs"/><Compile Include="RepositoryActionDialog.cs"/></ItemGroup>
  <ItemGroup><EmbeddedResource Include="..\DqtGit.App\Brand\WordmarkLight.png"><LogicalName>DqtGit.Wpf.Brand.WordmarkLight.png</LogicalName></EmbeddedResource><EmbeddedResource Include="..\DqtGit.App\Brand\WordmarkDark.png"><LogicalName>DqtGit.Wpf.Brand.WordmarkDark.png</LogicalName></EmbeddedResource></ItemGroup>
  <ItemGroup><ProjectReference Include="..\DqtGit.Core\DqtGit.Core.csproj"><Project>{621D31D1-C760-4E6C-95F4-A25D2398F211}</Project><Name>DqtGit.Core</Name></ProjectReference>
-  <ProjectReference Include="..\DqtGit.ProcessHost\DqtGit.ProcessHost.csproj"><Project>{A1F0EB02-A92B-4A68-95D6-27261C53F90A}</Project><Name>DqtGit.ProcessHost</Name><ReferenceOutputAssembly>false</ReferenceOutputAssembly></ProjectReference></ItemGroup>
+  <ProjectReference Include="..\DqtGit.ProcessHost\DqtGit.ProcessHost.csproj"><Project>{A1F0EB02-A92B-4A68-95D6-27261C53F90A}</Project><Name>DqtGit.ProcessHost</Name><ReferenceOutputAssembly>false</ReferenceOutputAssembly></ProjectReference>
+  <ProjectReference Include="..\DqtGit.AskPass\DqtGit.AskPass.csproj"><Project>{5BF35BB3-6B49-4CE2-9479-7DD4BF159FD6}</Project><Name>DqtGit.AskPass</Name><ReferenceOutputAssembly>false</ReferenceOutputAssembly></ProjectReference></ItemGroup>
  <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets"/>
- <Target Name="CopyHelpers" AfterTargets="Build"><Copy SourceFiles="..\DqtGit.ProcessHost\bin\$(Configuration)\DqtGit.ProcessHost.exe" DestinationFolder="$(OutputPath)"/></Target>
+ <Target Name="CopyHelpers" AfterTargets="Build"><Copy SourceFiles="..\DqtGit.ProcessHost\bin\$(Configuration)\DqtGit.ProcessHost.exe;..\DqtGit.AskPass\bin\$(Configuration)\DqtGit.AskPass.exe" DestinationFolder="$(OutputPath)"/></Target>
 </Project>

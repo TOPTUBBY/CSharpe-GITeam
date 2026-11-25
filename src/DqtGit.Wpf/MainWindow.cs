@@ -114,7 +114,7 @@ namespace DqtGit.Wpf {
    branchLabel.Target=branchPicker;Grid.SetColumn(branchLabel,3);toolbar.Children.Add(branchLabel);
    addRepositoryButton=Button("Add ▾",(s,e)=>addRepositoryButton.ContextMenu.IsOpen=true);
    Grid.SetColumn(addRepositoryButton,2);toolbar.Children.Add(addRepositoryButton);
-   var addMenu=new ContextMenu();
+   var addMenu=new ContextMenu {Placement=System.Windows.Controls.Primitives.PlacementMode.Bottom,PlacementTarget=addRepositoryButton};
    foreach(var entry in new[]{new {Title="Clone repository...",Tab=0},new {Title="Create new repository...",Tab=1},new {Title="Add existing repository...",Tab=2}}){
     int tab=entry.Tab;
     var item=new MenuItem {Header=entry.Title};item.Click+=async(s,e)=>await ShowRepositoryDialogAsync(tab);
@@ -460,6 +460,18 @@ namespace DqtGit.Wpf {
    foreach(var button in actions)palette.Apply(button,button==commitButton||button.Content.ToString()=="Open"||button.Content.ToString()=="Browse for repository");
    foreach(var box in new[]{repositoryPath,branchPicker})palette.Apply(box);
    themeMode.SetAppearance(palette,animateSwitch);
+   var addMenu=addRepositoryButton.ContextMenu;
+   addMenu.Background=palette.Surface;addMenu.Foreground=palette.Text;addMenu.BorderBrush=palette.Border;
+   var menuStyle=new Style(typeof(MenuItem));
+   menuStyle.Setters.Add(new Setter(Control.BackgroundProperty,palette.Surface));
+   menuStyle.Setters.Add(new Setter(Control.ForegroundProperty,palette.Text));
+   menuStyle.Setters.Add(new Setter(Control.VerticalContentAlignmentProperty,VerticalAlignment.Center));
+   menuStyle.Setters.Add(new Setter(Control.HorizontalContentAlignmentProperty,HorizontalAlignment.Left));
+   menuStyle.Setters.Add(new Setter(FrameworkElement.MinHeightProperty,30.0));
+   var highlighted=new Trigger {Property=MenuItem.IsHighlightedProperty,Value=true};
+   highlighted.Setters.Add(new Setter(Control.BackgroundProperty,palette.Selected));
+   highlighted.Setters.Add(new Setter(Control.ForegroundProperty,palette.Text));menuStyle.Triggers.Add(highlighted);
+   foreach(MenuItem item in addMenu.Items)item.Style=menuStyle;
    themeLabel.Foreground=palette.Text;repoLabel.Foreground=palette.Text;branchLabel.Foreground=palette.Text;
    foreach(var list in new[]{files,commits,commitFiles,graphRows})palette.Apply(list);
    palette.Apply(commitSummary);palette.Apply(commitDescription);

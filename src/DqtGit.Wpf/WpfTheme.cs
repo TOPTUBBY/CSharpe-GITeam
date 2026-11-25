@@ -19,6 +19,7 @@ namespace DqtGit.Wpf {
   public Brush OnAccent {get;private set;}
   public Brush InputBackground {get;private set;}
   public Brush InputText {get;private set;}
+  public Brush Placeholder {get{return Dark?Color(91,112,133):Color(91,112,133);}}
 
   static Brush Color(byte r,byte g,byte b) {var brush=new SolidColorBrush(System.Windows.Media.Color.FromRgb(r,g,b));brush.Freeze();return brush;}
   public static WpfTheme FromMode(string mode) {
@@ -61,6 +62,12 @@ namespace DqtGit.Wpf {
    border.AppendChild(content);
    var template=new ControlTemplate(typeof(Button));template.VisualTree=border;
    var focus=new Trigger {Property=Button.IsKeyboardFocusedProperty,Value=true};focus.Setters.Add(new Setter(System.Windows.Controls.Border.BorderBrushProperty,Accent));template.Triggers.Add(focus);
+   var hover=new Trigger {Property=Button.IsMouseOverProperty,Value=true};
+   hover.Setters.Add(new Setter(Control.BackgroundProperty,primary?Color(25,154,207):Selected));
+   hover.Setters.Add(new Setter(Control.BorderBrushProperty,Accent));template.Triggers.Add(hover);
+   var pressed=new Trigger {Property=Button.IsPressedProperty,Value=true};
+   pressed.Setters.Add(new Setter(Control.BackgroundProperty,primary?Color(0,91,141):Accent));
+   pressed.Setters.Add(new Setter(Control.ForegroundProperty,OnAccent));template.Triggers.Add(pressed);
    var disabled=new Trigger {Property=Button.IsEnabledProperty,Value=false};
    disabled.Setters.Add(new Setter(UIElement.OpacityProperty,0.46));template.Triggers.Add(disabled);
    button.Template=template;

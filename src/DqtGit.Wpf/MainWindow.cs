@@ -11,6 +11,7 @@ using System.Windows.Automation;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Reflection;
+using System.Diagnostics;
 using DqtGit.Core;
 
 namespace DqtGit.Wpf {
@@ -18,6 +19,11 @@ namespace DqtGit.Wpf {
  public sealed partial class MainWindow : Window {
   readonly ComboBox repositoryPath=new ComboBox { IsEditable=true,MinWidth=260,MaxWidth=700,HorizontalAlignment=HorizontalAlignment.Left,VerticalContentAlignment=VerticalAlignment.Center };
   readonly DiffView diff=new DiffView();
+  readonly Border noChangesPanel=new Border {Visibility=Visibility.Collapsed};
+  readonly TextBlock noChangesTitle=new TextBlock {Text="No local changes",FontSize=25,TextAlignment=TextAlignment.Center,Margin=new Thickness(0,0,0,12)};
+  readonly TextBlock noChangesHint=new TextBlock {Text="There are no uncommitted changes in this repository. Choose what to do next.",TextAlignment=TextAlignment.Center,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,0,0,18)};
+  Button remoteWebButton;
+  string remoteWebUrl;
   readonly ListBox files=new ListBox();
   readonly ListBox commits=new ListBox();
   readonly ListBox graphRows=new ListBox { FontFamily=new FontFamily("Consolas"),FontSize=12 };
@@ -37,9 +43,12 @@ namespace DqtGit.Wpf {
   readonly Border headerCard=new Border { Padding=new Thickness(14,9,14,9) };
   readonly Border toolbarCard=new Border { Padding=new Thickness(10,8,10,8),Margin=new Thickness(10,8,10,8),CornerRadius=new CornerRadius(5) };
   readonly Grid toolbar=new Grid();
+  readonly Menu appMenu=new Menu();
   Button addRepositoryButton;
+  readonly Image brandSymbol=new Image {Height=50,Width=50,Stretch=Stretch.Uniform};
   readonly Image brand=new Image { Height=60,Width=238,Stretch=Stretch.Uniform,HorizontalAlignment=HorizontalAlignment.Left };
-  readonly Border giteaHeader=GiteaBrand.Badge(130,42,false);
+  readonly StackPanel giteaHeader=new StackPanel {Orientation=Orientation.Horizontal,VerticalAlignment=VerticalAlignment.Center};
+  readonly TextBlock giteaWord=new TextBlock {Text="Gitea",FontSize=20,FontWeight=FontWeights.Bold,VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(4,0,0,0)};
   readonly TextBlock tagline=new TextBlock { Text="Engineering Git workflows for Windows and Gitea",VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(18,0,0,0),FontWeight=FontWeights.SemiBold,TextTrimming=TextTrimming.CharacterEllipsis };
   readonly ThemeSwitch themeMode=new ThemeSwitch {Margin=new Thickness(6,0,0,0)};
   string currentThemeMode;
@@ -94,13 +103,17 @@ namespace DqtGit.Wpf {
    try {settings=new SettingsStore(dataRoot).Load();}catch(Exception ex){settings=new AppSettings();settingsError=ex.Message;}
    repositoryPath.ItemsSource=settings.Repositories.Where(Directory.Exists).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
    var layout=new DockPanel();Content=layout;
+   DockPanel.SetDock(appMenu,Dock.Top);layout.Children.Add(appMenu);
+   BuildAppMenu();
    var header=new DockPanel();headerCard.Child=header;DockPanel.SetDock(headerCard,Dock.Top);layout.Children.Add(headerCard);
    currentThemeMode=new[]{"System","Light","Dark"}.FirstOrDefault(x=>string.Equals(x,settings.Theme,StringComparison.OrdinalIgnoreCase))??"System";
    themeMode.Click+=(s,e)=>{currentThemeMode=themeMode.IsDark?"Light":"Dark";ApplyTheme(true);};
    DockPanel.SetDock(themeMode,Dock.Right);header.Children.Add(themeMode);
    InitializeAccountControls(header);
+   DockPanel.SetDock(brandSymbol,Dock.Left);header.Children.Add(brandSymbol);
    DockPanel.SetDock(brand,Dock.Left);header.Children.Add(brand);
-   giteaHeader.Margin=new Thickness(13,0,0,0);giteaHeader.VerticalAlignment=VerticalAlignment.Center;
+   giteaHeader.Children.Add(GiteaBrand.Badge(46,38,true));giteaHeader.Children.Add(giteaWord);
+   giteaHeader.Margin=new Thickness(10,0,0,0);
    DockPanel.SetDock(giteaHeader,Dock.Left);header.Children.Add(giteaHeader);header.Children.Add(tagline);
    toolbar.RowDefinitions.Add(new RowDefinition {Height=GridLength.Auto});
    toolbar.RowDefinitions.Add(new RowDefinition {Height=GridLength.Auto});
@@ -174,6 +187,14 @@ namespace DqtGit.Wpf {
    commitSummary.TextChanged+=(s,e)=>UpdateCommitActions();
    Grid.SetColumn(changedPane,0);changes.Children.Add(changedPane);
    var workingDiffPane=Pane(workingDiffTitle,diff);Grid.SetColumn(workingDiffPane,1);changes.Children.Add(workingDiffPane);
+   var emptyContent=new StackPanel {MaxWidth=650,HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center};
+   emptyContent.Children.Add(noChangesTitle);emptyContent.Children.Add(noChangesHint);
+   var nextActions=new WrapPanel {HorizontalAlignment=HorizontalAlignment.Center};
+   nextActions.Children.Add(Button("Open in editor",(s,e)=>OpenInEditor()));
+   nextActions.Children.Add(Button("Show in Explorer",(s,e)=>ShowInExplorer()));
+   remoteWebButton=Button("View on Gitea",(s,e)=>ViewRemote());nextActions.Children.Add(remoteWebButton);
+   emptyContent.Children.Add(nextActions);noChangesPanel.Child=emptyContent;
+   Grid.SetColumn(noChangesPanel,1);changes.Children.Add(noChangesPanel);
    files.SelectionChanged+=async(s,e)=>{UpdateStageActions();await ShowChangeAsync();};
    UpdateStageActions();
    UpdateCommitActions();
@@ -227,6 +248,63 @@ namespace DqtGit.Wpf {
    initializing=false;
   }
 
+  MenuItem MenuAction(MenuItem parent,string title,RoutedEventHandler click){
+   var item=new MenuItem {Header=title};item.Click+=click;parent.Items.Add(item);return item;
+  }
+  void BuildAppMenu(){
+   var file=new MenuItem {Header="File"};var repos=new MenuItem {Header="Repository"};
+   appMenu.Items.Add(file);appMenu.Items.Add(repos);
+   MenuAction(file,"Sign in to Gitea",async(s,e)=>await SignInAsync(null));
+   MenuAction(file,"Settings",(s,e)=>OpenPreferences());
+   file.Items.Add(new Separator());MenuAction(file,"Exit",(s,e)=>Close());
+   MenuAction(repos,"Open repository",async(s,e)=>await OpenAsync());
+   MenuAction(repos,"Browse repository",(s,e)=>Browse());
+   repos.Items.Add(new Separator());
+   MenuAction(repos,"Clone repository",async(s,e)=>await ShowRepositoryDialogAsync(0));
+   MenuAction(repos,"Create new repository",async(s,e)=>await ShowRepositoryDialogAsync(1));
+   MenuAction(repos,"Add existing repository",async(s,e)=>await ShowRepositoryDialogAsync(2));
+   repos.Items.Add(new Separator());
+   MenuAction(repos,"Fetch origin",async(s,e)=>await NetworkAsync("Fetch",new[]{"fetch","--progress","--prune","origin"}));
+   MenuAction(repos,"Pull",async(s,e)=>await NetworkAsync("Pull",new[]{"pull","--progress","--ff-only","origin"}));
+   MenuAction(repos,"Push",async(s,e)=>await NetworkAsync("Push",new[]{"push","--progress","--set-upstream","origin","HEAD"}));
+  }
+  void OpenInEditor(){
+   if(repository==null)return;
+   if(string.IsNullOrWhiteSpace(settings.EditorPath)||!File.Exists(settings.EditorPath)){
+    ShowNotice("Set an editor executable in Settings to open this repository.",true);return;}
+   try{Process.Start(new ProcessStartInfo {FileName=settings.EditorPath,Arguments="\""+repository.DirectoryPath+"\"",UseShellExecute=false});}
+   catch(Exception ex){ShowNotice("Could not open editor: "+ex.Message,true);}
+  }
+  void ShowInExplorer(){
+   if(repository==null)return;
+   try{Process.Start(new ProcessStartInfo {FileName="explorer.exe",Arguments="\""+repository.DirectoryPath+"\"",UseShellExecute=false});}
+   catch(Exception ex){ShowNotice("Could not open Explorer: "+ex.Message,true);}
+  }
+  void ViewRemote(){
+   if(remoteWebUrl==null)return;
+   try{Process.Start(new ProcessStartInfo {FileName=remoteWebUrl,UseShellExecute=true});}
+   catch(Exception ex){ShowNotice("Could not open repository website: "+ex.Message,true);}
+  }
+  static string WebUrl(string remote){
+   Uri uri;if(!Uri.TryCreate(remote,UriKind.Absolute,out uri)||
+    (uri.Scheme!=Uri.UriSchemeHttp&&uri.Scheme!=Uri.UriSchemeHttps))return null;
+   var address=new UriBuilder(uri) {UserName="",Password="",Query="",Fragment=""};
+   if(address.Path.EndsWith(".git",StringComparison.OrdinalIgnoreCase))address.Path=address.Path.Substring(0,address.Path.Length-4);
+   return address.Uri.AbsoluteUri;
+  }
+  async Task UpdateNoChangesAsync(GitRepository source,bool clean){
+   noChangesPanel.Visibility=clean?Visibility.Visible:Visibility.Collapsed;
+   remoteWebUrl=null;remoteWebButton.IsEnabled=false;
+   if(!clean||source==null)return;
+   string remote=null;
+   try{remote=await Task.Run(()=>source.Execute("remote","get-url","origin").Trim());}catch(Exception){}
+   if(source!=repository||noChangesPanel.Visibility!=Visibility.Visible)return;
+   remoteWebUrl=WebUrl(remote);
+   if(remoteWebUrl==null)return;
+   remoteWebButton.Content=new Uri(remoteWebUrl).Host.Equals("github.com",StringComparison.OrdinalIgnoreCase)?"View on GitHub":"View on Gitea";
+   remoteWebButton.IsEnabled=true;
+  }
+
   void UpdateToolbarLayout() {
    double width=ActualWidth>0?ActualWidth:Width;
    bool compact=width<1450;
@@ -242,7 +320,7 @@ namespace DqtGit.Wpf {
    foreach(var button in new[]{fetchButton,pullButton,pushButton,stopNetworkButton})Grid.SetRow(button,networkRow);
    branchPicker.Margin=compact?new Thickness(8,6,12,0):new Thickness(8,0,12,0);
    brand.Width=width<720?195:238;
-   giteaHeader.Visibility=width<900?Visibility.Collapsed:Visibility.Visible;
+   giteaHeader.Visibility=width<1050?Visibility.Collapsed:Visibility.Visible;
    tagline.Visibility=width<760?Visibility.Collapsed:Visibility.Visible;
   }
 
@@ -377,7 +455,7 @@ namespace DqtGit.Wpf {
   async void Browse() { using(var dialog=new System.Windows.Forms.FolderBrowserDialog()) if(dialog.ShowDialog()==System.Windows.Forms.DialogResult.OK) { repositoryPath.Text=dialog.SelectedPath;await OpenAsync(); } }
   async Task ShowRepositoryDialogAsync(int selectedTab) {
    var git=File.Exists(settings.GitPath)?settings.GitPath:null;
-   var dialog=new RepositoryActionDialog(git,palette,selectedTab,giteaSession) {Owner=this};
+   var dialog=new RepositoryActionDialog(git,palette,selectedTab,CurrentGiteaSession()) {Owner=this};
    if(dialog.ShowDialog()==true&&!string.IsNullOrEmpty(dialog.SelectedPath)) {
     repositoryPath.Text=dialog.SelectedPath;await OpenAsync();
    }
@@ -401,6 +479,7 @@ namespace DqtGit.Wpf {
    StartOperation("Opening repository...");
    repository=null;UpdateNetworkActions();activeBranch=null;selectingBranch=true;branchPicker.ItemsSource=null;selectingBranch=false;
    files.ItemsSource=null;commits.ItemsSource=null;graphRows.Items.Clear();graphLoaded=false;selectedCommit=null;commitFiles.ItemsSource=null;diff.ShowDiff(null);
+   noChangesPanel.Visibility=Visibility.Collapsed;remoteWebUrl=null;
    changedFilesTitle.Text="Changed files";workingDiffTitle.Text="Working tree diff";
    historyFilesTitle.Text="Files in commit";historyDiffTitle.Text="Commit diff";UpdateStageActions();
    try {
@@ -434,6 +513,8 @@ namespace DqtGit.Wpf {
      return item;
     }).ToArray();
     files.ItemsSource=changeItems;commits.ItemsSource=result.Commits;
+    await UpdateNoChangesAsync(repo,result.Changed.Count==0);
+    if(request!=generation||repo!=repository){EndOperation("Repository selection changed.");return false;}
     changedFilesTitle.Text="Changed files ("+result.Changed.Count+")";
     workingDiffTitle.Text="Working tree diff";historyFilesTitle.Text="Files in commit";historyDiffTitle.Text="Commit diff";
     UpdateStageActions();
@@ -455,6 +536,13 @@ namespace DqtGit.Wpf {
     var bitmap=new BitmapImage();bitmap.BeginInit();bitmap.CacheOption=BitmapCacheOption.OnLoad;bitmap.StreamSource=stream;bitmap.EndInit();bitmap.Freeze();return bitmap;
    }
   }
+  static BitmapImage ReadSymbol(bool dark) {
+   string name="DqtGit.Wpf.Brand.Symbol"+(dark?"Dark":"Light")+".png";
+   using(var stream=Assembly.GetExecutingAssembly().GetManifestResourceStream(name)) {
+    if(stream==null)return null;
+    var bitmap=new BitmapImage();bitmap.BeginInit();bitmap.CacheOption=BitmapCacheOption.OnLoad;bitmap.StreamSource=stream;bitmap.EndInit();bitmap.Freeze();return bitmap;
+   }
+  }
   void ApplyTheme(bool animateSwitch=false) {
    palette=WpfTheme.FromMode(currentThemeMode);
    Brush[] lanes=palette.HighContrast?new[]{palette.Text,palette.Text,palette.Text,palette.Text,palette.Text,palette.Text}:
@@ -467,7 +555,12 @@ namespace DqtGit.Wpf {
    foreach(var heading in paneHeaders){heading.Background=palette.Header;heading.BorderBrush=palette.Border;heading.BorderThickness=new Thickness(0,0,0,1);}
    foreach(var title in paneTitles)title.Foreground=palette.Text;
    tagline.Foreground=palette.Text;
+   appMenu.Background=palette.Background;appMenu.Foreground=palette.Text;
+   foreach(MenuItem top in appMenu.Items){top.Background=palette.Background;top.Foreground=palette.Text;
+    foreach(var child in top.Items.OfType<MenuItem>()){child.Background=palette.Surface;child.Foreground=palette.Text;}}
    brand.Source=ReadBrand(palette.Dark);
+   brandSymbol.Source=ReadSymbol(palette.Dark);giteaWord.Foreground=palette.Text;
+   noChangesPanel.Background=palette.Surface;noChangesTitle.Foreground=palette.Text;noChangesHint.Foreground=palette.Muted;
    foreach(var button in actions)palette.Apply(button,button==commitButton||button.Content.ToString()=="Open"||button.Content.ToString()=="Browse for repository");
    foreach(var box in new[]{repositoryPath,branchPicker})palette.Apply(box);
    themeMode.SetAppearance(palette,animateSwitch);

@@ -33,7 +33,8 @@ namespace DqtGit.Wpf {
      limits.MaxPosition.X=info.Work.Left-info.Monitor.Left;
      limits.MaxPosition.Y=info.Work.Top-info.Monitor.Top;
      limits.MaxSize.X=info.Work.Right-info.Work.Left;
-     limits.MaxSize.Y=info.Work.Bottom-info.Work.Top;
+     // Leave room for older taskbars that overlap maximized client bounds.
+     limits.MaxSize.Y=Math.Max(0,info.Work.Bottom-info.Work.Top-24);
      Marshal.StructureToPtr(limits,lParam,false);handled=true;return IntPtr.Zero;
   }
  }

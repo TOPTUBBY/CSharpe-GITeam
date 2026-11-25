@@ -47,6 +47,8 @@ namespace DqtGit.Wpf {
      var preferences=new PreferencesDialog(new DqtGit.Core.AppSettings(),"Dark",dark);
      if(account.Content==null||pushCredentials.Content==null||preferences.Content==null||
       !Equals(account.Background,dark.Background)||!Equals(preferences.Background,dark.Background))return 25;
+     if(GiteaBrand.Symbol.PixelHeight!=GiteaBrand.Full.PixelHeight)return 28;
+     account.Show();account.UpdateLayout();account.Close();
      var themeSwitch=new ThemeSwitch();themeSwitch.SetAppearance(dark);
      if(!themeSwitch.IsDark||!System.Windows.Automation.AutomationProperties.GetName(themeSwitch).Contains("dark mode"))return 17;
      themeSwitch.SetAppearance(WpfTheme.FromMode("Light"));

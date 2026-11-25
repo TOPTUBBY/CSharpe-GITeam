@@ -57,6 +57,8 @@ namespace DqtGit.Wpf {
     ShowNotice("Gitea automatic sign-in failed: "+ex.Message,true);}
   }
   async Task<bool> SignInAsync(string remote){
+   if(networkBusy&&remote==null){ShowNotice("Finish the current Git operation before changing Gitea accounts.");return false;}
+   try {
    var names=(settings.RememberedGiteaUsers??new System.Collections.Generic.List<RememberedGiteaUser>())
     .Where(x=>x!=null&&string.Equals(x.ServerUrl,settings.ServerUrl,StringComparison.OrdinalIgnoreCase))
     .Select(x=>x.Username);
@@ -78,6 +80,7 @@ namespace DqtGit.Wpf {
     accountButton.Content=AccountLabel();ShowNotice("Signed in to Gitea as "+dialog.Credential.Username);
     await Task.Delay(0);return true;
    }catch(Exception ex){ShowNotice("Sign-in settings could not be saved: "+ex.Message,true);return false;}
+   }catch(Exception ex){ShowNotice("Could not open Gitea sign-in: "+ex.Message,true);return false;}
   }
   void OpenPreferences(){
    if(networkBusy)return;

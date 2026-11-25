@@ -48,10 +48,10 @@ namespace DqtGit.Wpf {
     return source;
    }
   }
-  public static BitmapSource Symbol {get{return new CroppedBitmap(Full,new Int32Rect(0,0,134,84));}}
+  public static BitmapSource Symbol {get{return new CroppedBitmap(Full,new Int32Rect(0,0,Math.Min(134,Full.PixelWidth),Full.PixelHeight));}}
   public static Border Badge(double width,double height,bool symbol){
-   return new Border {Width=width,Height=height,CornerRadius=new CornerRadius(5),Background=Brushes.White,
-    Padding=new Thickness(symbol?3:6,3,symbol?3:6,3),Child=new Image {Source=symbol?Symbol:Full,Stretch=Stretch.Uniform}};
+   return new Border {Width=width,Height=height,Background=Brushes.Transparent,
+    Child=new Image {Source=symbol?Symbol:Full,Stretch=Stretch.Uniform}};
   }
  }
 

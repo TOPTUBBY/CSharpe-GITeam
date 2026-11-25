@@ -96,7 +96,7 @@ namespace DqtGit.Wpf {
   }
   UIElement WithHint(Control input,string hint,WpfTheme theme) {
    var overlay=new Grid();overlay.Children.Add(input);
-   var text=new TextBlock {Text=hint,Foreground=theme.Muted,Opacity=0.72,Margin=new Thickness(8,0,6,0),
+   var text=new TextBlock {Text=hint,Foreground=theme.Placeholder,Margin=new Thickness(8,0,6,0),
     VerticalAlignment=VerticalAlignment.Center,TextTrimming=TextTrimming.CharacterEllipsis,IsHitTestVisible=false};
    overlay.Children.Add(text);
    var box=input as TextBox;
@@ -119,7 +119,7 @@ namespace DqtGit.Wpf {
   UIElement CloneForm(WpfTheme theme) {
    var fields=new StackPanel();
    fields.Children.Add(new TextBlock {Text="Clone from an HTTPS or SSH repository URL.",Foreground=theme.Muted,TextWrapping=TextWrapping.Wrap});
-   AddField(fields,"Repository URL",cloneUrl,theme,false,"https://github.com/owner/repository.git or SSH URL");
+   AddField(fields,"Repository URL",cloneUrl,theme,false,"http://gitea.company.local:8008/owner/repository.git or SSH URL");
    AddField(fields,"Local parent folder",cloneParent,theme,true,"C:\\Users\\name\\Documents");
    var columns=new Grid();columns.ColumnDefinitions.Add(new ColumnDefinition {Width=new GridLength(1,GridUnitType.Star)});
    columns.ColumnDefinitions.Add(new ColumnDefinition {Width=new GridLength(1,GridUnitType.Star)});
@@ -129,10 +129,10 @@ namespace DqtGit.Wpf {
    AddField(githubFields,"GitHub username",githubUser,theme,false,"Your GitHub username");
    AddField(githubFields,"Personal access token",githubToken,theme,false,"GitHub personal access token");
    right.Children.Add(githubFields);
-   right.Children.Add(new TextBlock {Text="Public repos: leave credentials blank. Private repos: enter username and token for this clone.",Foreground=theme.Muted,Margin=new Thickness(0,8,0,0),TextWrapping=TextWrapping.Wrap});
    Grid.SetColumn(left,0);columns.Children.Add(left);
    Grid.SetColumn(right,1);columns.Children.Add(right);
    fields.Children.Add(columns);
+   fields.Children.Add(new TextBlock {Text="Public repositories: leave credentials blank. For a private GitHub repository, enter its username and personal access token when the GitHub fields appear.",Foreground=theme.Text,Margin=new Thickness(0,13,0,0),TextWrapping=TextWrapping.Wrap});
    return fields;
   }
   UIElement CreateForm(WpfTheme theme) {

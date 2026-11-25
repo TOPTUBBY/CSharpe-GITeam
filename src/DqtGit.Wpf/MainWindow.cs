@@ -16,7 +16,7 @@ using DqtGit.Core;
 namespace DqtGit.Wpf {
  // First native WPF view: browsing local changes and history using the existing Git core.
  public sealed partial class MainWindow : Window {
-  readonly ComboBox repositoryPath=new ComboBox { IsEditable=true, MinWidth=260, VerticalContentAlignment=VerticalAlignment.Center };
+  readonly ComboBox repositoryPath=new ComboBox { IsEditable=true, MinWidth=260,MaxWidth=700, VerticalContentAlignment=VerticalAlignment.Center };
   readonly DiffView diff=new DiffView();
   readonly ListBox files=new ListBox();
   readonly ListBox commits=new ListBox();
@@ -26,10 +26,10 @@ namespace DqtGit.Wpf {
   readonly TabItem graphTab=new TabItem { Header="Git graph" };
   readonly CheckBox remoteBranches=new CheckBox { Content="Show remote branches",IsChecked=true,Margin=new Thickness(6,4,6,4) };
   readonly TextBlock status=new TextBlock();
-  readonly ComboBox branchPicker=new ComboBox {Width=180,MinHeight=32,HorizontalContentAlignment=HorizontalAlignment.Center,VerticalContentAlignment=VerticalAlignment.Center,Margin=new Thickness(8,0,12,0),VerticalAlignment=VerticalAlignment.Center};
+  readonly ComboBox branchPicker=new ComboBox {Width=180,MinHeight=32,HorizontalContentAlignment=HorizontalAlignment.Left,VerticalContentAlignment=VerticalAlignment.Center,Margin=new Thickness(8,0,12,0),VerticalAlignment=VerticalAlignment.Center};
   readonly Label branchLabel=new Label {Content="Branch",VerticalAlignment=VerticalAlignment.Center};
   readonly CheckBox allGraphLanes=new CheckBox {Content="Show all lanes",ToolTip="Expand graph lanes when more than eight are present",Margin=new Thickness(6,4,6,4)};
-  readonly Border operationCard=new Border {Padding=new Thickness(10,4,10,4),Visibility=Visibility.Collapsed};
+  readonly Border operationCard=new Border {Padding=new Thickness(14,9,14,9),MinHeight=42,Visibility=Visibility.Visible};
   readonly TextBlock operationText=new TextBlock {VerticalAlignment=VerticalAlignment.Center,FontWeight=FontWeights.SemiBold};
   readonly ProgressBar operationProgress=new ProgressBar {Width=115,Height=8,IsIndeterminate=true,Margin=new Thickness(12,0,0,0),VerticalAlignment=VerticalAlignment.Center};
   readonly TabControl tabs=new TabControl();
@@ -105,7 +105,8 @@ namespace DqtGit.Wpf {
    toolbar.RowDefinitions.Add(new RowDefinition {Height=GridLength.Auto});
    toolbar.ColumnDefinitions.Add(new ColumnDefinition {Width=GridLength.Auto});
    toolbar.ColumnDefinitions.Add(new ColumnDefinition {Width=new GridLength(1,GridUnitType.Star)});
-   for(int i=0;i<6;i++)toolbar.ColumnDefinitions.Add(new ColumnDefinition {Width=GridLength.Auto});
+   toolbar.RowDefinitions.Add(new RowDefinition {Height=GridLength.Auto});
+   for(int i=0;i<10;i++)toolbar.ColumnDefinitions.Add(new ColumnDefinition {Width=GridLength.Auto});
    toolbarCard.Child=toolbar;DockPanel.SetDock(toolbarCard,Dock.Top);layout.Children.Add(toolbarCard);
    var browse=Button("Browse",(s,e)=>Browse());Grid.SetColumn(browse,7);toolbar.Children.Add(browse);
    var open=Button("Open",async (s,e)=>await OpenAsync());Grid.SetColumn(open,6);toolbar.Children.Add(open);
@@ -126,7 +127,7 @@ namespace DqtGit.Wpf {
    repoLabel.Target=repositoryPath;
    toolbar.Children.Add(repoLabel);
    repositoryPath.Margin=new Thickness(0,0,8,0);Grid.SetColumn(repositoryPath,1);toolbar.Children.Add(repositoryPath);
-   InitializeNetworkControls(layout);
+   InitializeNetworkControls(toolbar);
    SizeChanged+=(s,e)=>UpdateToolbarLayout();
    UpdateToolbarLayout();
    AutomationProperties.SetName(repositoryPath,"Repository folder");
@@ -141,7 +142,7 @@ namespace DqtGit.Wpf {
     await OpenAsync();
    };
    var operationPanel=new DockPanel {LastChildFill=true};DockPanel.SetDock(operationProgress,Dock.Right);
-   operationText.TextTrimming=TextTrimming.CharacterEllipsis;
+   operationText.TextTrimming=TextTrimming.CharacterEllipsis;operationText.FontSize=14;
    operationPanel.Children.Add(operationProgress);operationPanel.Children.Add(operationText);operationCard.Child=operationPanel;
    DockPanel.SetDock(operationCard,Dock.Bottom);layout.Children.Add(operationCard);
    var workspace=new Grid();layout.Children.Add(workspace);workspace.Children.Add(tabs);
@@ -225,14 +226,16 @@ namespace DqtGit.Wpf {
 
   void UpdateToolbarLayout() {
    double width=ActualWidth>0?ActualWidth:Width;
-   bool compact=width<900;
+   bool compact=width<1450;
    bool narrow=width<640;
    Grid.SetRow(repoLabel,0);Grid.SetRow(repositoryPath,0);
-   Grid.SetColumnSpan(repositoryPath,compact?7:1);
+   Grid.SetColumnSpan(repositoryPath,compact?11:1);
    Grid.SetRow(branchLabel,compact?1:0);Grid.SetColumn(branchLabel,compact?0:3);
    Grid.SetRow(branchPicker,compact?1:0);Grid.SetColumn(branchPicker,compact?1:4);
    Grid.SetRow(addRepositoryButton,compact?1:0);
    foreach(var button in toolbarActions)Grid.SetRow(button,narrow?2:compact?1:0);
+   int networkRow=narrow?3:width<960?2:compact?1:0;
+   foreach(var button in new[]{fetchButton,pullButton,pushButton,stopNetworkButton})Grid.SetRow(button,networkRow);
    branchPicker.Margin=compact?new Thickness(8,6,12,0):new Thickness(8,0,12,0);
    brand.Width=width<720?195:238;
    tagline.Visibility=width<760?Visibility.Collapsed:Visibility.Visible;
@@ -369,7 +372,7 @@ namespace DqtGit.Wpf {
   async void Browse() { using(var dialog=new System.Windows.Forms.FolderBrowserDialog()) if(dialog.ShowDialog()==System.Windows.Forms.DialogResult.OK) { repositoryPath.Text=dialog.SelectedPath;await OpenAsync(); } }
   async Task ShowRepositoryDialogAsync(int selectedTab) {
    var git=File.Exists(settings.GitPath)?settings.GitPath:null;
-   var dialog=new RepositoryActionDialog(git,palette,selectedTab,giteaSession,githubSession) {Owner=this};
+   var dialog=new RepositoryActionDialog(git,palette,selectedTab,giteaSession) {Owner=this};
    if(dialog.ShowDialog()==true&&!string.IsNullOrEmpty(dialog.SelectedPath)) {
     repositoryPath.Text=dialog.SelectedPath;await OpenAsync();
    }

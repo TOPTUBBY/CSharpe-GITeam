@@ -31,9 +31,10 @@ namespace DqtGit.Wpf {
      if(canvas.Children.Cast<UIElement>().Count(x=>x is System.Windows.Shapes.Line)<2||canvas.Children.Cast<UIElement>().Count(x=>x is System.Windows.Shapes.Ellipse)!=2)return 5;
      var dark=WpfTheme.FromMode("Dark");
      if(!dark.Dark||dark.InputBackground==dark.InputText)return 6;
-     var account=new AccountDialog(dark,"https://gitea.example/",false);
+     var account=new AccountDialog(dark,"https://gitea.example/");
+     var pushCredentials=new GitHubPushDialog(dark);
      var preferences=new PreferencesDialog(new DqtGit.Core.AppSettings(),"Dark",dark);
-     if(account.Content==null||preferences.Content==null||
+     if(account.Content==null||pushCredentials.Content==null||preferences.Content==null||
       !Equals(account.Background,dark.Background)||!Equals(preferences.Background,dark.Background))return 25;
      var themeSwitch=new ThemeSwitch();themeSwitch.SetAppearance(dark);
      if(!themeSwitch.IsDark||!System.Windows.Automation.AutomationProperties.GetName(themeSwitch).Contains("dark mode"))return 17;

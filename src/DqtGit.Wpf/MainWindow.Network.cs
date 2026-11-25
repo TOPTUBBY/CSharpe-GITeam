@@ -11,58 +11,51 @@ using DqtGit.Core;
 namespace DqtGit.Wpf {
  public sealed partial class MainWindow {
   readonly Button accountButton=new Button {MinWidth=120,Margin=new Thickness(8,0,0,0)};
-  readonly Button preferencesButton=new Button {Content="Settings",MinWidth=84,Margin=new Thickness(8,0,0,0)};
-  readonly Button fetchButton=new Button {Content="Fetch origin",MinWidth=105};
+  readonly Button preferencesButton=new Button {Content="⚙  Settings",MinWidth=98,Margin=new Thickness(8,0,0,0)};
+  readonly Button fetchButton=new Button {Content="Fetch origin",MinWidth=105,Margin=new Thickness(5,0,0,0)};
   readonly Button pullButton=new Button {Content="Pull",MinWidth=80,Margin=new Thickness(7,0,0,0)};
   readonly Button pushButton=new Button {Content="Push",MinWidth=80,Margin=new Thickness(7,0,0,0)};
   readonly Button stopNetworkButton=new Button {Content="Cancel",MinWidth=80,Margin=new Thickness(7,0,0,0),Visibility=Visibility.Collapsed};
-  readonly Border networkBar=new Border {Padding=new Thickness(12,5,12,5),Margin=new Thickness(10,0,10,7),CornerRadius=new CornerRadius(4)};
-  SessionCredential giteaSession,githubSession;
+  SessionCredential giteaSession;
   CancellationTokenSource networkCancel;
   bool networkBusy;
 
   void InitializeAccountControls(DockPanel header){
    try{giteaSession=new CredentialStore(settingsRoot).Load();}catch(Exception ex){ShowNotice("Saved Gitea sign-in unavailable: "+ex.Message,true);}
-   try{githubSession=new CredentialStore(Path.Combine(settingsRoot,"github")).Load();}catch(Exception ex){ShowNotice("Saved GitHub sign-in unavailable: "+ex.Message,true);}
    accountButton.Content=AccountLabel();
    accountButton.Click+=(s,e)=>ShowAccountMenu();
    preferencesButton.Click+=(s,e)=>OpenPreferences();
    DockPanel.SetDock(preferencesButton,Dock.Right);header.Children.Add(preferencesButton);
    DockPanel.SetDock(accountButton,Dock.Right);header.Children.Add(accountButton);
   }
-  string AccountLabel(){return giteaSession!=null?giteaSession.Username+" / Accounts":githubSession!=null?githubSession.Username+" / Accounts":"Sign in";}
+  string AccountLabel(){return giteaSession!=null?"●  "+giteaSession.Username+" / Gitea":"●  Sign in to Gitea";}
   void ShowAccountMenu(){
    var menu=new ContextMenu {PlacementTarget=accountButton,Placement=System.Windows.Controls.Primitives.PlacementMode.Bottom,
     Background=palette.Surface,Foreground=palette.Text};
    var gitea=new MenuItem {Header=giteaSession==null?"Sign in to Gitea":"Gitea: "+giteaSession.Username+" (switch account)"};
-   var github=new MenuItem {Header=githubSession==null?"Sign in to GitHub":"GitHub: "+githubSession.Username+" (switch account)"};
-   gitea.Click+=async(s,e)=>await SignInAsync(false,null);github.Click+=async(s,e)=>await SignInAsync(true,null);
-   menu.Items.Add(gitea);menu.Items.Add(github);
+   gitea.Click+=async(s,e)=>await SignInAsync(null);
+   menu.Items.Add(gitea);
    if(giteaSession!=null){var outItem=new MenuItem {Header="Sign out of Gitea"};outItem.Click+=(s,e)=>{
     try{new CredentialStore(settingsRoot).Clear();giteaSession=null;accountButton.Content=AccountLabel();ShowNotice("Signed out of Gitea.");}
-    catch(Exception ex){ShowNotice("Sign-out failed: "+ex.Message,true);}};menu.Items.Add(outItem);}
-   if(githubSession!=null){var outItem=new MenuItem {Header="Sign out of GitHub"};outItem.Click+=(s,e)=>{
-    try{new CredentialStore(Path.Combine(settingsRoot,"github")).Clear();githubSession=null;accountButton.Content=AccountLabel();ShowNotice("Signed out of GitHub.");}
     catch(Exception ex){ShowNotice("Sign-out failed: "+ex.Message,true);}};menu.Items.Add(outItem);}
    var menuStyle=((MenuItem)addRepositoryButton.ContextMenu.Items[0]).Style;
    foreach(MenuItem item in menu.Items)item.Style=menuStyle;
    accountButton.ContextMenu=menu;menu.IsOpen=true;
   }
-  async Task<bool> SignInAsync(bool github,string remote){
-   var dialog=new AccountDialog(palette,settings.ServerUrl,github) {Owner=this};
+  async Task<bool> SignInAsync(string remote){
+   var dialog=new AccountDialog(palette,settings.ServerUrl) {Owner=this};
    if(dialog.ShowDialog()!=true)return false;
    try {
     if(remote!=null&&!CredentialBroker.IsInScope(dialog.Credential.ServerUrl,remote))
      throw new InvalidOperationException("This account does not match the origin URL. Sign in to the correct server.");
-    if(dialog.Remember)new CredentialStore(github?Path.Combine(settingsRoot,"github"):settingsRoot).Save(dialog.Credential);
-    else new CredentialStore(github?Path.Combine(settingsRoot,"github"):settingsRoot).Clear();
-    if(github)githubSession=dialog.Credential;
-    else {giteaSession=dialog.Credential;
+    if(dialog.Remember)new CredentialStore(settingsRoot).Save(dialog.Credential);
+    else new CredentialStore(settingsRoot).Clear();
+    {giteaSession=dialog.Credential;
      var store=new SettingsStore(settingsRoot);var saved=store.Load();
      saved.ServerUrl=dialog.Credential.ServerUrl;
      saved.RememberGiteaUser(saved.ServerUrl,dialog.Credential.Username);store.Save(saved);
      settings.ServerUrl=saved.ServerUrl;}
-    accountButton.Content=AccountLabel();ShowNotice("Signed in to "+(github?"GitHub":"Gitea")+" as "+dialog.Credential.Username);
+    accountButton.Content=AccountLabel();ShowNotice("Signed in to Gitea as "+dialog.Credential.Username);
     await Task.Delay(0);return true;
    }catch(Exception ex){ShowNotice("Sign-in settings could not be saved: "+ex.Message,true);return false;}
   }
@@ -80,10 +73,11 @@ namespace DqtGit.Wpf {
     currentThemeMode=settings.Theme;ApplyTheme();ShowNotice("Settings saved. Reopen the repository if you changed Git executable.");
    }catch(Exception ex){ShowNotice("Settings could not be saved: "+ex.Message,true);}
   }
-  void InitializeNetworkControls(DockPanel layout){
-   var buttons=new StackPanel {Orientation=Orientation.Horizontal,HorizontalAlignment=HorizontalAlignment.Right};
-   buttons.Children.Add(fetchButton);buttons.Children.Add(pullButton);buttons.Children.Add(pushButton);buttons.Children.Add(stopNetworkButton);
-   networkBar.Child=buttons;DockPanel.SetDock(networkBar,Dock.Top);layout.Children.Add(networkBar);
+  void InitializeNetworkControls(Grid toolbar){
+   foreach(var pair in new[]{new {Button=fetchButton,Column=8},new {Button=pullButton,Column=9},
+    new {Button=pushButton,Column=10},new {Button=stopNetworkButton,Column=11}}){
+    Grid.SetColumn(pair.Button,pair.Column);toolbar.Children.Add(pair.Button);
+   }
    fetchButton.Click+=async(s,e)=>await NetworkAsync("Fetch",new[]{"fetch","--progress","--prune","origin"});
    pullButton.Click+=async(s,e)=>await NetworkAsync("Pull",new[]{"pull","--progress","--ff-only","origin"});
    pushButton.Click+=async(s,e)=>await NetworkAsync("Push",new[]{"push","--progress","--set-upstream","origin","HEAD"});
@@ -91,9 +85,9 @@ namespace DqtGit.Wpf {
    UpdateNetworkActions();
   }
   void ApplyAccountAndNetworkTheme(){
-   if(networkBar==null)return;
-   networkBar.Background=palette.Surface;networkBar.BorderBrush=palette.Border;networkBar.BorderThickness=new Thickness(1);
-   foreach(var button in new[]{accountButton,preferencesButton,fetchButton,pullButton,pushButton,stopNetworkButton})palette.Apply(button,button==pushButton);
+   foreach(var button in new[]{accountButton,preferencesButton,fetchButton,pullButton,pushButton,stopNetworkButton})
+    palette.Apply(button,button==pushButton||button==accountButton||button==preferencesButton);
+   accountButton.FontWeight=FontWeights.SemiBold;preferencesButton.FontWeight=FontWeights.SemiBold;
   }
   void UpdateNetworkActions(){
    bool enabled=repository!=null&&!networkBusy;
@@ -109,6 +103,7 @@ namespace DqtGit.Wpf {
   async Task NetworkAsync(string action,string[] args){
    if(networkBusy||repository==null)return;
    var source=repository;string gitPath=source.Runner.ExecutablePath;
+   SessionCredential githubPushCredential=null;
    networkBusy=true;networkCancel=new CancellationTokenSource();
    UpdateNetworkActions();branchPicker.IsEnabled=false;repositoryPath.IsEnabled=false;
    foreach(var button in toolbarActions)button.IsEnabled=false;
@@ -129,14 +124,20 @@ namespace DqtGit.Wpf {
      source.Execute("remote","get-url","origin").Trim());
     GitRepository.ValidateRemote(remote);
     Uri uri;bool https=Uri.TryCreate(remote,UriKind.Absolute,out uri)&&uri.Scheme==Uri.UriSchemeHttps;
-    if(https&&!string.Equals(uri.Host,"github.com",StringComparison.OrdinalIgnoreCase)&&
+    bool isGitHub=https&&string.Equals(uri.Host,"github.com",StringComparison.OrdinalIgnoreCase);
+    if(isGitHub&&action=="Push"){
+     var prompt=new GitHubPushDialog(palette) {Owner=this};
+     if(prompt.ShowDialog()!=true){EndOperation("Push cancelled.");return;}
+     githubPushCredential=prompt.Credential;
+    }
+    if(https&&!isGitHub&&
        (giteaSession==null||!CredentialBroker.IsInScope(giteaSession.ServerUrl,remote))&&settings.ServerUrl.Length>0&&
        CredentialBroker.IsInScope(settings.ServerUrl,remote)){
-     if(!await SignInAsync(false,remote)){EndOperation(action+" cancelled: sign-in required.");return;}
+     if(!await SignInAsync(remote)){EndOperation(action+" cancelled: sign-in required.");return;}
     }
     Exception failure=null;
     for(int attempt=0;attempt<2;attempt++){
-     var selected=https&&string.Equals(uri.Host,"github.com",StringComparison.OrdinalIgnoreCase)?githubSession:giteaSession;
+     var selected=isGitHub?githubPushCredential:giteaSession;
      if(selected!=null&&!CredentialBroker.IsInScope(selected.ServerUrl,remote))selected=null;
      try{
       var credential=selected;
@@ -159,7 +160,12 @@ namespace DqtGit.Wpf {
       failure=null;break;
      }catch(Exception ex){failure=ex;}
      if(failure==null||attempt!=0||!https||!AuthenticationFailed(failure)||networkCancel.IsCancellationRequested)break;
-     if(!await SignInAsync(string.Equals(uri.Host,"github.com",StringComparison.OrdinalIgnoreCase),remote))break;
+     if(isGitHub){
+      if(action!="Push")break;
+      var prompt=new GitHubPushDialog(palette) {Owner=this};
+      if(prompt.ShowDialog()!=true)break;
+      githubPushCredential=prompt.Credential;
+     }else if(!await SignInAsync(remote))break;
      operationKind="busy";operationText.Text=action+" origin after sign-in...";
      operationProgress.IsIndeterminate=true;operationProgress.Visibility=Visibility.Visible;ColorOperation();
     }

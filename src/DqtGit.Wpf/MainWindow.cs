@@ -11,7 +11,7 @@ using DqtGit.Core;
 namespace DqtGit.Wpf {
  // First native WPF view: browsing local changes and history using the existing Git core.
  public sealed class MainWindow : Window {
-  readonly TextBox repositoryPath=new TextBox { MinWidth=260, VerticalContentAlignment=VerticalAlignment.Center };
+  readonly ComboBox repositoryPath=new ComboBox { IsEditable=true, MinWidth=260, VerticalContentAlignment=VerticalAlignment.Center };
   readonly TextBox diff=new TextBox { IsReadOnly=true, AcceptsReturn=true, AcceptsTab=true, FontFamily=new FontFamily("Consolas"), FontSize=12, VerticalScrollBarVisibility=ScrollBarVisibility.Auto, HorizontalScrollBarVisibility=ScrollBarVisibility.Auto, TextWrapping=TextWrapping.NoWrap };
   readonly ListBox files=new ListBox();
   readonly ListBox commits=new ListBox();
@@ -19,14 +19,21 @@ namespace DqtGit.Wpf {
   readonly TextBlock status=new TextBlock { Margin=new Thickness(12,5,12,5) };
   readonly TextBlock branch=new TextBlock { Margin=new Thickness(8,0,12,0), VerticalAlignment=VerticalAlignment.Center };
   readonly TabControl tabs=new TabControl();
+  readonly StackPanel welcome=new StackPanel { HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center,MaxWidth=600 };
+  readonly AppSettings settings;
   GitRepository repository;
   int generation;
   int historyLimit=100;
   bool busy;
 
-  public MainWindow(string initialPath) {
+  public MainWindow(string initialPath,string dataRoot) {
    Title="GITeam WPF migration preview"; Width=1050;Height=700;MinWidth=680;MinHeight=420;
+   string settingsError=null;
+   try {settings=new SettingsStore(dataRoot).Load();}catch(Exception ex){settings=new AppSettings();settingsError=ex.Message;}
+   repositoryPath.ItemsSource=settings.Repositories.Where(Directory.Exists).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
    var layout=new DockPanel();Content=layout;
+   var heading=new TextBlock { Text="GITeam   /   WPF preview",FontSize=20,FontWeight=FontWeights.SemiBold,Margin=new Thickness(12,12,12,0) };
+   DockPanel.SetDock(heading,Dock.Top);layout.Children.Add(heading);
    var toolbar=new DockPanel { Margin=new Thickness(12,10,12,10), LastChildFill=true };
    DockPanel.SetDock(toolbar,Dock.Top);layout.Children.Add(toolbar);
    var browse=Button("Browse",(s,e)=>Browse());DockPanel.SetDock(browse,Dock.Right);toolbar.Children.Add(browse);
@@ -36,7 +43,11 @@ namespace DqtGit.Wpf {
    repositoryPath.Margin=new Thickness(0,0,8,0);toolbar.Children.Add(repositoryPath);
    repositoryPath.KeyDown+=async(s,e)=>{if(e.Key==System.Windows.Input.Key.Return)await OpenAsync();};
    DockPanel.SetDock(status,Dock.Bottom);layout.Children.Add(status);
-   layout.Children.Add(tabs);
+   var workspace=new Grid();layout.Children.Add(workspace);workspace.Children.Add(tabs);
+   welcome.Children.Add(new TextBlock { Text="Open a local Git repository",FontSize=23,FontWeight=FontWeights.SemiBold,TextAlignment=TextAlignment.Center,Margin=new Thickness(0,0,0,10) });
+   welcome.Children.Add(new TextBlock { Text="Choose a recent repository above, paste a folder path, or browse for a folder. Changes and History will appear here.",TextAlignment=TextAlignment.Center,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,0,0,16) });
+   var choose=Button("Browse for repository",(s,e)=>Browse());choose.MinWidth=190;choose.HorizontalAlignment=HorizontalAlignment.Center;welcome.Children.Add(choose);
+   workspace.Children.Add(welcome);
    var changes=new Grid();changes.ColumnDefinitions.Add(new ColumnDefinition { Width=new GridLength(310) });changes.ColumnDefinitions.Add(new ColumnDefinition { Width=new GridLength(1,GridUnitType.Star) });
    Grid.SetColumn(files,0);changes.Children.Add(files);Grid.SetColumn(diff,1);changes.Children.Add(diff);
    files.SelectionChanged+=async(s,e)=>await ShowChangeAsync();
@@ -49,8 +60,9 @@ namespace DqtGit.Wpf {
    commits.SelectionChanged+=async(s,e)=>await ShowCommitAsync(historyDiff);
    commitFiles.SelectionChanged+=async(s,e)=>await ShowCommitFileAsync(historyDiff);
    tabs.Items.Add(new TabItem { Header="History",Content=history });
-   if(!string.IsNullOrWhiteSpace(initialPath)) { repositoryPath.Text=initialPath;Loaded+=async(s,e)=>await OpenAsync(); }
-   else status.Text="Choose a local Git repository to inspect.";
+   string start=initialPath??settings.LastRepository;
+   if(!string.IsNullOrWhiteSpace(start)&&Directory.Exists(start)) {repositoryPath.Text=start;Loaded+=async(s,e)=>await OpenAsync();}
+   else status.Text=settingsError==null?"Choose a repository to inspect.":"Could not read saved repositories: "+settingsError;
   }
 
   static Button Button(string label,RoutedEventHandler click) {var button=new Button { Content=label,MinWidth=70,Margin=new Thickness(4,0,4,0),Padding=new Thickness(8,4,8,4) };button.Click+=click;return button;}
@@ -58,14 +70,15 @@ namespace DqtGit.Wpf {
   async Task OpenAsync() {
    if(busy)return;
    var path=repositoryPath.Text.Trim();
-   if(!Directory.Exists(path)){status.Text="Repository folder does not exist.";return;}
+   if(string.IsNullOrWhiteSpace(path)){status.Text="Choose a repository folder first, or click Browse.";return;}
+   if(!Directory.Exists(path)){status.Text="Repository folder does not exist: "+path;return;}
    busy=true;status.Text="Opening repository…";var request=++generation;
    try {
-    var result=await Task.Run(()=>{var repo=new GitRepository(path);var top=repo.Execute("rev-parse","--show-toplevel").Trim();return new { Repo=new GitRepository(top),Path=top };});
+    var result=await Task.Run(()=>{string git=File.Exists(settings.GitPath)?settings.GitPath:null;var repo=new GitRepository(path,git);var top=repo.Execute("rev-parse","--show-toplevel").Trim();return new { Repo=new GitRepository(top,git),Path=top };});
     if(request!=generation)return;
-    repository=result.Repo;repositoryPath.Text=result.Path;historyLimit=100;
+    repository=result.Repo;repositoryPath.Text=result.Path;historyLimit=100;welcome.Visibility=Visibility.Collapsed;
     await LoadAsync();
-   }catch(Exception ex){repository=null;status.Text="Could not open repository: "+ex.Message;}
+   }catch(Exception ex){if(repository==null)welcome.Visibility=Visibility.Visible;status.Text="Could not open repository: "+ex.Message;}
    finally {busy=false;}
   }
   async Task RefreshAsync() { if(repository==null||busy)return;busy=true;try{await LoadAsync();}finally{busy=false;} }

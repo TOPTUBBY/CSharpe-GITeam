@@ -103,6 +103,7 @@ import { PushBranchCommits } from './branches'
 import { CLIInstalled } from './cli-installed'
 import { GenericGitAuthentication } from './generic-git-auth'
 import { GiteaSignIn } from './gitea-sign-in/gitea-sign-in'
+import { getGiteaAccounts } from '../lib/gitea-account'
 import { ShellError } from './shell'
 import { InitializeLFS, AttributeMismatch } from './lfs'
 import { UpstreamAlreadyExists } from './upstream-already-exists'
@@ -853,6 +854,11 @@ export class App extends React.Component<IAppProps, IAppState> {
         CloneRepositoryTab.Generic
       )
       initialURL = cloneUrl
+    } else if (
+      this.state.accounts.length === 0 &&
+      getGiteaAccounts().length > 0
+    ) {
+      this.props.dispatcher.changeCloneRepositoriesTab(CloneRepositoryTab.Gitea)
     }
 
     return this.props.dispatcher.showPopup({
@@ -4178,9 +4184,14 @@ export class App extends React.Component<IAppProps, IAppState> {
       >
         <AppTheme theme={currentTheme} />
         {this.renderTitlebar()}
-        {this.state.showWelcomeFlow
-          ? this.renderWelcomeFlow()
-          : this.renderApp()}
+        {this.state.showWelcomeFlow ? (
+          <>
+            {this.renderWelcomeFlow()}
+            {this.renderPopups()}
+          </>
+        ) : (
+          this.renderApp()
+        )}
         {this.renderZoomInfo()}
         {this.renderFullScreenInfo()}
       </div>

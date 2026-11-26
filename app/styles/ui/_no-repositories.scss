@@ -120,6 +120,68 @@
   }
 
   .content-pane.repository-list {
+    &.service-repository-lists {
+      overflow-y: auto;
+
+      .service-repository-section {
+        display: flex;
+        flex-direction: column;
+        flex-shrink: 0;
+        min-height: 0;
+        margin-bottom: var(--spacing-double);
+
+        h2 {
+          font-size: var(--font-size-md);
+          margin: 0 0 var(--spacing);
+        }
+
+        .filter-list {
+          height: 230px;
+        }
+      }
+
+      .gitea-server-label {
+        margin: 0 0 var(--spacing);
+        color: var(--text-secondary-color);
+      }
+
+      .gitea-section-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+      }
+
+      .gitea-list-error {
+        color: var(--error-color);
+      }
+
+      .gitea-repository-list {
+        height: 180px;
+        overflow-y: auto;
+        border: var(--base-border);
+
+        > p {
+          padding: var(--spacing);
+        }
+
+        > button {
+          display: block;
+          width: 100%;
+          padding: var(--spacing-half) var(--spacing);
+          border: 0;
+          background: transparent;
+          color: var(--text-color);
+          text-align: left;
+          cursor: pointer;
+
+          &:hover,
+          &[aria-selected='true'] {
+            background: var(--box-selected-background-color);
+          }
+        }
+      }
+    }
+
     .account-picker {
       margin-bottom: var(--spacing);
     }

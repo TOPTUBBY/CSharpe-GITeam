@@ -23,6 +23,7 @@ import { TabBar } from '../tab-bar'
 import { CloneRepositoryTab } from '../../models/clone-repository-tab'
 import { CloneGenericRepository } from './clone-generic-repository'
 import { CloneGithubRepository } from './clone-github-repository'
+import { CloneGiteaRepository } from './clone-gitea-repository'
 import { assertNever } from '../../lib/fatal-error'
 import { CallToAction } from '../lib/call-to-action'
 import { IAccountRepositories } from '../../lib/stores/api-repositories-store'
@@ -35,6 +36,14 @@ import { isTopMostDialog } from '../dialog/is-top-most'
 import memoizeOne from 'memoize-one'
 import { groupAccountsByHost } from '../../lib/group-accounts-by-host'
 import { SignInResult } from '../../lib/stores/sign-in-store'
+import {
+  getGiteaAccounts,
+  GiteaAccountsChangedEvent,
+  IGiteaAccount,
+  IGiteaRepository,
+  listGiteaRepositories,
+} from '../../lib/gitea-account'
+import { PopupType } from '../../models/popup'
 import { LinkButton } from '../lib/link-button'
 import { Row } from '../lib/row'
 import {
@@ -90,6 +99,11 @@ interface ICloneRepositoryProps {
 }
 
 interface ICloneRepositoryState {
+  readonly giteaAccounts: ReadonlyArray<IGiteaAccount>
+  readonly giteaRepositories: ReadonlyArray<IGiteaRepository> | null
+  readonly giteaLoading: boolean
+  readonly giteaError: string | null
+  readonly giteaTabState: IGiteaTabState
   /** A copy of the path state field which is set when the component initializes.
    *
    *  This value, as opposed to the path state variable, doesn't change for the
@@ -137,6 +151,13 @@ interface IUrlTabState extends IBaseTabState {
   readonly kind: 'urlTabState'
 }
 
+interface IGiteaTabState extends IBaseTabState {
+  readonly kind: 'giteaTabState'
+  readonly selectedServer: string
+  readonly selectedItem: IGiteaRepository | null
+  readonly filterText: string
+}
+
 /**
  * Persisted state for the CloneGitHubRepository component.
  */
@@ -168,6 +189,7 @@ interface ICloneRequest {
    * URL tab.
    */
   readonly account: Account | null
+  readonly defaultBranch?: string
 }
 
 /** The component for cloning a repository. */
@@ -201,6 +223,7 @@ export class CloneRepository extends React.Component<
   )
 
   private mounted = false
+  private giteaRequestId = 0
 
   /**
    * The account whose repositories the GitHub tab's selection and filter
@@ -221,6 +244,18 @@ export class CloneRepository extends React.Component<
     }
 
     this.state = {
+      giteaAccounts: getGiteaAccounts(),
+      giteaRepositories: null,
+      giteaLoading: false,
+      giteaError: null,
+      giteaTabState: {
+        kind: 'giteaTabState',
+        selectedServer: getGiteaAccounts()[0]?.server ?? '',
+        selectedItem: null,
+        filterText: '',
+        ...initialBaseTabState,
+        url: '',
+      },
       initialPath: defaultDirectory,
       loading: false,
       gitHubTabState: {
@@ -242,6 +277,9 @@ export class CloneRepository extends React.Component<
   public componentDidUpdate(prevProps: ICloneRepositoryProps) {
     if (prevProps.selectedTab !== this.props.selectedTab) {
       this.validatePath()
+      if (this.props.selectedTab === CloneRepositoryTab.Gitea) {
+        this.loadGiteaRepositories()
+      }
     }
 
     if (prevProps.initialURL !== this.props.initialURL) {
@@ -267,6 +305,13 @@ export class CloneRepository extends React.Component<
 
   public componentDidMount() {
     this.mounted = true
+    window.addEventListener(
+      GiteaAccountsChangedEvent,
+      this.onGiteaAccountsChanged
+    )
+    if (this.props.selectedTab === CloneRepositoryTab.Gitea) {
+      this.loadGiteaRepositories()
+    }
     const initialURL = this.props.initialURL
     if (initialURL) {
       this.updateUrl(initialURL)
@@ -277,6 +322,11 @@ export class CloneRepository extends React.Component<
 
   public componentWillUnmount(): void {
     this.mounted = false
+    this.giteaRequestId++
+    window.removeEventListener(
+      GiteaAccountsChangedEvent,
+      this.onGiteaAccountsChanged
+    )
     this.checkIsTopMostDialog(false)
   }
 
@@ -284,7 +334,8 @@ export class CloneRepository extends React.Component<
     const initialPath = await getDefaultDir()
     const gitHubTabState = { ...this.state.gitHubTabState, path: initialPath }
     const urlTabState = { ...this.state.urlTabState, path: initialPath }
-    this.setState({ initialPath, gitHubTabState, urlTabState })
+    const giteaTabState = { ...this.state.giteaTabState, path: initialPath }
+    this.setState({ initialPath, gitHubTabState, urlTabState, giteaTabState })
 
     // Update the local path based on the current url now that we have an
     // initial path
@@ -309,6 +360,7 @@ export class CloneRepository extends React.Component<
         >
           <span id="github-tab">GitHub</span>
           <span id="url-tab">URL</span>
+          <span id="gitea-tab">Gitea</span>
         </TabBar>
 
         {error ? <DialogError>{error.message}</DialogError> : null}
@@ -323,9 +375,19 @@ export class CloneRepository extends React.Component<
   }
 
   private getSelectedTabId = () => {
-    return this.props.selectedTab === CloneRepositoryTab.GitHub
-      ? 'github-tab'
-      : 'url-tab'
+    switch (this.props.selectedTab) {
+      case CloneRepositoryTab.GitHub:
+        return 'github-tab'
+      case CloneRepositoryTab.Gitea:
+        return 'gitea-tab'
+      case CloneRepositoryTab.Generic:
+        return 'url-tab'
+      default:
+        return assertNever(
+          this.props.selectedTab,
+          `Unknown clone tab: ${this.props.selectedTab}`
+        )
+    }
   }
 
   private checkIfCloningDisabled = () => {
@@ -359,8 +421,10 @@ export class CloneRepository extends React.Component<
   private renderFooter() {
     const selectedTab = this.props.selectedTab
     if (
-      selectedTab === CloneRepositoryTab.GitHub &&
-      this.getSelectedAccount() === null
+      (selectedTab === CloneRepositoryTab.GitHub &&
+        this.getSelectedAccount() === null) ||
+      (selectedTab === CloneRepositoryTab.Gitea &&
+        this.state.giteaAccounts.length === 0)
     ) {
       return null
     }
@@ -397,6 +461,29 @@ export class CloneRepository extends React.Component<
             onChooseDirectory={this.onChooseDirectory}
           />
         )
+
+      case CloneRepositoryTab.Gitea: {
+        const tabState = this.state.giteaTabState
+        return (
+          <CloneGiteaRepository
+            accounts={this.state.giteaAccounts}
+            selectedServer={tabState.selectedServer}
+            repositories={this.state.giteaRepositories}
+            selectedItem={tabState.selectedItem}
+            loading={this.state.giteaLoading}
+            error={this.state.giteaError}
+            filterText={tabState.filterText}
+            path={tabState.path ?? ''}
+            onAccountChanged={this.onGiteaAccountChanged}
+            onSelectionChanged={this.onGiteaSelectionChanged}
+            onFilterTextChanged={this.onGiteaFilterTextChanged}
+            onRefresh={this.loadGiteaRepositories}
+            onSignIn={this.signInGitea}
+            onPathChanged={this.onPathChanged}
+            onChooseDirectory={this.onChooseDirectory}
+          />
+        )
+      }
 
       case CloneRepositoryTab.GitHub: {
         const tabState = this.state.gitHubTabState
@@ -500,6 +587,8 @@ export class CloneRepository extends React.Component<
       return this.state.gitHubTabState
     } else if (tab === CloneRepositoryTab.Generic) {
       return this.state.urlTabState
+    } else if (tab === CloneRepositoryTab.Gitea) {
+      return this.state.giteaTabState
     } else {
       return assertNever(tab, `Unknown tab: ${tab}`)
     }
@@ -545,6 +634,13 @@ export class CloneRepository extends React.Component<
         }),
         callback
       )
+    } else if (tab === CloneRepositoryTab.Gitea) {
+      this.setState(
+        prevState => ({
+          giteaTabState: { ...prevState.giteaTabState, ...state },
+        }),
+        callback
+      )
     } else {
       return assertNever(tab, `Unknown tab: ${tab}`)
     }
@@ -556,6 +652,101 @@ export class CloneRepository extends React.Component<
     this.setState(prevState => ({
       gitHubTabState: merge(prevState.gitHubTabState, tabState),
     }))
+  }
+
+  private onGiteaAccountsChanged = () => {
+    const accounts = getGiteaAccounts()
+    const selectedServer = accounts.some(
+      account => account.server === this.state.giteaTabState.selectedServer
+    )
+      ? this.state.giteaTabState.selectedServer
+      : accounts[0]?.server ?? ''
+    this.setState(
+      prevState => ({
+        giteaAccounts: accounts,
+        giteaRepositories: null,
+        giteaTabState: {
+          ...prevState.giteaTabState,
+          selectedServer,
+          selectedItem: null,
+          url: '',
+        },
+      }),
+      () => {
+        if (this.props.selectedTab === CloneRepositoryTab.Gitea) {
+          this.loadGiteaRepositories()
+        }
+      }
+    )
+  }
+
+  private onGiteaAccountChanged = (selectedServer: string) => {
+    this.giteaRequestId++
+    this.setState(
+      prevState => ({
+        giteaRepositories: null,
+        giteaError: null,
+        giteaTabState: {
+          ...prevState.giteaTabState,
+          selectedServer,
+          selectedItem: null,
+          url: '',
+        },
+      }),
+      this.loadGiteaRepositories
+    )
+  }
+
+  private onGiteaFilterTextChanged = (filterText: string) => {
+    this.setState(prevState => ({
+      giteaTabState: { ...prevState.giteaTabState, filterText },
+    }))
+  }
+
+  private onGiteaSelectionChanged = (selectedItem: IGiteaRepository) => {
+    this.setState(prevState => ({
+      giteaTabState: { ...prevState.giteaTabState, selectedItem },
+    }))
+    this.updateUrl(selectedItem.cloneURL)
+  }
+
+  private signInGitea = () => {
+    this.props.dispatcher.showPopup({ type: PopupType.GiteaSignIn })
+  }
+
+  private loadGiteaRepositories = async () => {
+    const account = this.state.giteaAccounts.find(
+      item => item.server === this.state.giteaTabState.selectedServer
+    )
+    if (account === undefined) {
+      return
+    }
+    const requestId = ++this.giteaRequestId
+    this.setState(prevState => ({
+      giteaLoading: true,
+      giteaError: null,
+      giteaTabState: {
+        ...prevState.giteaTabState,
+        selectedItem: null,
+        url: '',
+      },
+    }))
+    try {
+      const giteaRepositories = await listGiteaRepositories(account)
+      if (this.mounted && requestId === this.giteaRequestId) {
+        this.setState({ giteaRepositories, giteaLoading: false })
+      }
+    } catch (error) {
+      if (this.mounted && requestId === this.giteaRequestId) {
+        this.setState({
+          giteaLoading: false,
+          giteaError:
+            error instanceof Error
+              ? error.message
+              : 'Could not load Gitea repositories.',
+        })
+      }
+    }
   }
 
   private renderSignIn() {
@@ -802,6 +993,10 @@ export class CloneRepository extends React.Component<
       return resolveURLCloneInfo(url, this.props.accounts)
     }
 
+    if (tab === CloneRepositoryTab.Gitea) {
+      return { url, defaultBranch: request.defaultBranch }
+    }
+
     if (lastParsedIdentifier !== null && account !== null) {
       const api = API.fromAccount(account)
       const { owner, name } = lastParsedIdentifier
@@ -887,6 +1082,10 @@ export class CloneRepository extends React.Component<
       path,
       account:
         tab === CloneRepositoryTab.GitHub ? this.getSelectedAccount() : null,
+      defaultBranch:
+        tab === CloneRepositoryTab.Gitea
+          ? this.state.giteaTabState.selectedItem?.defaultBranch
+          : undefined,
     }
   }
 

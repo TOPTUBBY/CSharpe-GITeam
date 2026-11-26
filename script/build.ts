@@ -251,8 +251,8 @@ async function packageApp() {
     // Windows
     win32metadata: {
       CompanyName: getCompanyName(),
-      FileDescription: '',
-      OriginalFilename: '',
+      FileDescription: getProductName(),
+      OriginalFilename: `${getExecutableName()}.exe`,
       ProductName: getProductName(),
       InternalName: getProductName(),
     },

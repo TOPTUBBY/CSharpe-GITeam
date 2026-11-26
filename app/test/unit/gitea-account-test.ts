@@ -9,6 +9,7 @@ import {
 import { AddressInfo } from 'node:net'
 import {
   getGiteaAccounts,
+  listGiteaRepositories,
   normalizeGiteaServer,
   signInToGitea,
   signOutGiteaAccount,
@@ -115,5 +116,55 @@ describe('Gitea account', () => {
     t.after(() => server.close())
     await assert.rejects(() => signInToGitea(url, 'alice', 'bad', ''))
     assert.deepEqual(getGiteaAccounts(), [])
+  })
+
+  it('lists accessible repositories with the saved Gitea token', async t => {
+    const authorizations: string[] = []
+    const { server, url } = await startServer((request, response) => {
+      const authorization = request.headers.authorization ?? ''
+      authorizations.push(authorization)
+      if (authorization !== 'token my-token') {
+        response.statusCode = 401
+        response.end()
+        return
+      }
+      response.setHeader('Content-Type', 'application/json')
+      if (request.url === '/api/v1/user') {
+        response.end(JSON.stringify({ id: 7, login: 'alice' }))
+      } else if (request.url?.startsWith('/api/v1/repos/search?')) {
+        response.end(
+          JSON.stringify({
+            data: [
+              {
+                full_name: 'team/project',
+                clone_url: 'http://old-host/team/project.git',
+                default_branch: 'main',
+              },
+            ],
+          })
+        )
+      } else {
+        response.statusCode = 404
+        response.end()
+      }
+    })
+    t.after(() => server.close())
+    t.mock.method(TokenStore, 'getItem', async () => 'my-token')
+
+    const repositories = await listGiteaRepositories({
+      server: url,
+      login: 'alice',
+      name: 'Alice',
+    })
+    assert.deepEqual(repositories, [
+      {
+        fullName: 'team/project',
+        cloneURL: `${url}/team/project.git`,
+        defaultBranch: 'main',
+      },
+    ])
+    assert.equal(authorizations.length, 4)
+    assert.equal(authorizations[1], 'token my-token')
+    assert.equal(authorizations[3], 'token my-token')
   })
 })

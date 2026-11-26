@@ -13,6 +13,15 @@ import { CloneableRepositoryFilterList } from '../clone-repository/cloneable-rep
 import { IAPIRepository } from '../../lib/api'
 import { ClickSource } from '../lib/list'
 import { AccountPicker } from '../account-picker'
+import {
+  getGiteaAccounts,
+  GiteaAccountsChangedEvent,
+  IGiteaAccount,
+  IGiteaRepository,
+  listGiteaRepositories,
+} from '../../lib/gitea-account'
+import { Select } from '../lib/select'
+import { TextBox } from '../lib/text-box'
 
 interface INoRepositoriesProps {
   /** A function to call when the user chooses to create a repository. */
@@ -58,6 +67,13 @@ interface INoRepositoriesProps {
   readonly onRefreshRepositories: (account: Account) => void
 }
 interface INoRepositoriesState {
+  readonly giteaAccounts: ReadonlyArray<IGiteaAccount>
+  readonly selectedGiteaServer: string
+  readonly giteaRepositories: ReadonlyArray<IGiteaRepository> | null
+  readonly selectedGiteaRepository: IGiteaRepository | null
+  readonly giteaFilterText: string
+  readonly giteaLoading: boolean
+  readonly giteaError: string | null
   readonly selectedAccount: Account | undefined
   /**
    * The currently selected repository (if any)
@@ -77,6 +93,9 @@ export class NoRepositoriesView extends React.Component<
   INoRepositoriesProps,
   INoRepositoriesState
 > {
+  private giteaRequestId = 0
+  private mounted = false
+
   private get selectedAccount() {
     return this.state.selectedAccount ?? this.props.accounts.at(0)
   }
@@ -85,6 +104,13 @@ export class NoRepositoriesView extends React.Component<
     super(props)
 
     this.state = {
+      giteaAccounts: getGiteaAccounts(),
+      selectedGiteaServer: getGiteaAccounts()[0]?.server ?? '',
+      giteaRepositories: null,
+      selectedGiteaRepository: null,
+      giteaFilterText: '',
+      giteaLoading: false,
+      giteaError: null,
       selectedRepository: null,
       selectedAccount: props.accounts.at(0),
       filterText: '',
@@ -123,9 +149,24 @@ export class NoRepositoriesView extends React.Component<
   }
 
   public componentDidMount() {
+    this.mounted = true
+    window.addEventListener(
+      GiteaAccountsChangedEvent,
+      this.onGiteaAccountsChanged
+    )
+    this.loadGiteaRepositories()
     if (this.state.selectedAccount) {
       this.ensureRepositoriesForAccount(this.state.selectedAccount)
     }
+  }
+
+  public componentWillUnmount() {
+    this.mounted = false
+    this.giteaRequestId++
+    window.removeEventListener(
+      GiteaAccountsChangedEvent,
+      this.onGiteaAccountsChanged
+    )
   }
 
   public componentDidUpdate(
@@ -165,17 +206,27 @@ export class NoRepositoriesView extends React.Component<
   private renderRepositoryList() {
     const account = this.selectedAccount
 
-    if (!account) {
+    if (!account && this.state.giteaAccounts.length === 0) {
       // not signed in to any accounts
       return null
     }
 
-    const accountState = this.props.apiRepositories.get(account)
+    const accountState = account && this.props.apiRepositories.get(account)
 
     return (
-      <div className="content-pane repository-list">
-        {this.renderAccountPicker()}
-        {this.renderAccountRepositoryList(account, accountState)}
+      <div className="content-pane repository-list service-repository-lists">
+        {account && (
+          <section
+            className="service-repository-section"
+            aria-label="GitHub repositories"
+          >
+            <h2>GitHub</h2>
+            {this.renderAccountPicker()}
+            {this.renderAccountRepositoryList(account, accountState)}
+          </section>
+        )}
+        {this.state.giteaAccounts.length > 0 &&
+          this.renderGiteaRepositoryList()}
       </div>
     )
   }
@@ -228,6 +279,160 @@ export class NoRepositoriesView extends React.Component<
         {this.renderCloneSelectedRepositoryButton(selectedItem)}
       </>
     )
+  }
+
+  private renderGiteaRepositoryList() {
+    const { giteaAccounts, selectedGiteaServer, giteaRepositories } = this.state
+    const repositories = (giteaRepositories ?? []).filter(repository =>
+      repository.fullName
+        .toLowerCase()
+        .includes(this.state.giteaFilterText.toLowerCase())
+    )
+    const selected = this.state.selectedGiteaRepository
+    return (
+      <section
+        className="service-repository-section gitea-repositories"
+        aria-label="Gitea repositories"
+      >
+        <div className="gitea-section-header">
+          <h2>Gitea</h2>
+          <Button onClick={this.loadGiteaRepositories}>Refresh</Button>
+        </div>
+        {giteaAccounts.length > 1 && (
+          <Select
+            label="Gitea account"
+            value={selectedGiteaServer}
+            onChange={this.onGiteaAccountChanged}
+          >
+            {giteaAccounts.map(account => (
+              <option key={account.server} value={account.server}>
+                {account.server} · @{account.login}
+              </option>
+            ))}
+          </Select>
+        )}
+        {giteaAccounts.length === 1 && (
+          <p className="gitea-server-label">{selectedGiteaServer}</p>
+        )}
+        <TextBox
+          label="Filter Gitea repositories"
+          value={this.state.giteaFilterText}
+          onValueChanged={this.onGiteaFilterChanged}
+        />
+        {this.state.giteaError && (
+          <p className="gitea-list-error">{this.state.giteaError}</p>
+        )}
+        <div
+          className="gitea-repository-list"
+          role="listbox"
+          aria-label="Gitea repositories"
+        >
+          {this.state.giteaLoading ? (
+            <p>Loading Gitea repositories…</p>
+          ) : repositories.length === 0 ? (
+            <p>No Gitea repositories found.</p>
+          ) : (
+            repositories.map(repository => (
+              <button
+                type="button"
+                role="option"
+                aria-selected={selected?.cloneURL === repository.cloneURL}
+                key={repository.cloneURL}
+                onClick={this.onGiteaRepositoryClicked(repository)}
+              >
+                {repository.fullName}
+              </button>
+            ))
+          )}
+        </div>
+        {selected !== null && (
+          <Button
+            className="clone-selected-repository"
+            onClick={this.onCloneSelectedGiteaRepository}
+          >
+            Clone <strong>{selected.fullName}</strong>
+          </Button>
+        )}
+      </section>
+    )
+  }
+
+  private onGiteaAccountsChanged = () => {
+    const giteaAccounts = getGiteaAccounts()
+    const selectedGiteaServer = giteaAccounts.some(
+      account => account.server === this.state.selectedGiteaServer
+    )
+      ? this.state.selectedGiteaServer
+      : giteaAccounts[0]?.server ?? ''
+    this.setState(
+      {
+        giteaAccounts,
+        selectedGiteaServer,
+        giteaRepositories: null,
+        selectedGiteaRepository: null,
+      },
+      this.loadGiteaRepositories
+    )
+  }
+
+  private onGiteaAccountChanged = (
+    event: React.FormEvent<HTMLSelectElement>
+  ) => {
+    this.giteaRequestId++
+    this.setState(
+      {
+        selectedGiteaServer: event.currentTarget.value,
+        giteaRepositories: null,
+        selectedGiteaRepository: null,
+      },
+      this.loadGiteaRepositories
+    )
+  }
+
+  private onGiteaFilterChanged = (giteaFilterText: string) => {
+    this.setState({ giteaFilterText })
+  }
+
+  private onGiteaRepositoryClicked = (repository: IGiteaRepository) => () => {
+    this.setState({ selectedGiteaRepository: repository })
+  }
+
+  private onCloneSelectedGiteaRepository = () => {
+    const repository = this.state.selectedGiteaRepository
+    if (repository !== null) {
+      this.props.onClone(repository.cloneURL)
+    }
+  }
+
+  private loadGiteaRepositories = async () => {
+    const account = this.state.giteaAccounts.find(
+      item => item.server === this.state.selectedGiteaServer
+    )
+    if (account === undefined) {
+      return
+    }
+    const requestId = ++this.giteaRequestId
+    this.setState({
+      giteaLoading: true,
+      giteaError: null,
+      selectedGiteaRepository: null,
+    })
+    try {
+      const giteaRepositories = await listGiteaRepositories(account)
+      if (this.mounted && requestId === this.giteaRequestId) {
+        this.setState({ giteaRepositories, giteaLoading: false })
+      }
+    } catch (error) {
+      if (this.mounted && requestId === this.giteaRequestId) {
+        this.setState({
+          giteaLoading: false,
+          giteaError:
+            error instanceof Error
+              ? error.message
+              : 'Could not load Gitea repositories.',
+        })
+      }
+    }
   }
 
   private onItemClicked = (repository: IAPIRepository, source: ClickSource) => {
@@ -331,7 +536,7 @@ export class NoRepositoriesView extends React.Component<
         : 'Clone a repository from the Internet…',
       this.onShowClone,
       undefined,
-      !this.isUserSignedIn()
+      !this.isUserSignedIn() && this.state.giteaAccounts.length === 0
     )
   }
 

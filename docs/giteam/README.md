@@ -4,6 +4,8 @@ GITeam-Gitea Manager is based on the complete GitHub Desktop `release-3.7.0` sou
 (upstream commit `f13859b69e7c22f11913adbb4e775621c3908d97`). The original
 MIT license remains at the repository root. The initial target repository's
 license is retained in `ORIGINAL-REPOSITORY-LICENSE`.
+The GITeam package version is 3.7.1 so the new Windows installer upgrades
+the previous 3.7.0 test build.
 
 ## Gitea access
 
@@ -12,7 +14,10 @@ Gitea** on the welcome screen). The server defaults to
 `http://10.216.159.44:8008`. Enter a Gitea username and password or personal
 access token. GitHub.com and Gitea accounts can be signed in together.
 
-Use **File > Clone repository > URL** and enter a repository URL such as
+Open **File > Clone repository > Gitea** to browse repositories accessible to
+the selected Gitea account. The **GitHub** tab lists GitHub repositories
+separately; both tabs are available when both services are signed in. You can
+also use the **URL** tab and enter a repository URL such as
 `http://10.216.159.44:8008/owner/repository.git`. Replace `owner` and
 `repository` with the actual Gitea path. A saved Gitea account is used for
 Git clone, fetch, and push on the same server origin. If no Gitea account is
@@ -20,6 +25,8 @@ saved, the existing Git authentication dialog asks for credentials. For
 two-factor authentication, enter a current code during sign-in or use a
 personal access token. Credentials are stored in OS credential storage;
 only the server, login, and display name are stored in application settings.
+When there are no local repositories yet, the start screen also shows separate
+GitHub and Gitea repository sections for the signed-in accounts.
 
 If the Gitea server address changes, sign out of the old Gitea account in
 **Accounts**, then add an account using the new server URL. Existing cloned
@@ -32,10 +39,9 @@ The current server URL uses HTTP. HTTP Basic authentication can expose the
 username and password to anyone able to observe network traffic. Use HTTPS
 when the organization's Gitea server supports it.
 
-This is Git-over-HTTPS access. Gitea repository browsing, server-side pull
-requests, issues, and OAuth login are not integrated yet. GitHub-specific
-features remain in the upstream UI. Test against the organization server
-before deployment.
+This is Git-over-HTTPS access. Gitea server-side pull requests, issues, and
+OAuth login are not integrated yet. GitHub-specific features remain in the
+upstream UI. Test against the organization server before deployment.
 
 ## Windows packages
 
@@ -44,6 +50,9 @@ The `Build GITeam for Windows` GitHub Actions workflow builds:
 - `GITeamSetup-x64.exe`: per-user Squirrel installer.
 - `GITeamSetup-x64.msi`: administrator-managed installer.
 - `GITeam-portable-x64.zip`: unpack and run `GITeam.exe` without installation.
+
+The workflow checks that the portable executable and setup executable embed
+the GITeam icon before uploading the packages.
 
 The portable ZIP avoids installer elevation, but the app still writes user data
 to the Windows profile and uses OS credential storage. Corporate application

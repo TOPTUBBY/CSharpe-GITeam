@@ -1,5 +1,6 @@
 import {
   deleteGenericCredential,
+  getGenericPassword,
   setGenericCredential,
 } from './generic-git-auth'
 import * as http from 'http'
@@ -14,6 +15,12 @@ export interface IGiteaAccount {
   readonly server: string
   readonly login: string
   readonly name: string
+}
+
+export interface IGiteaRepository {
+  readonly fullName: string
+  readonly cloneURL: string
+  readonly defaultBranch?: string
 }
 
 export function normalizeGiteaServer(value: string): string {
@@ -68,12 +75,16 @@ function emitAccountsChanged() {
   window.dispatchEvent(new window.Event(GiteaAccountsChangedEvent))
 }
 
-function requestGiteaUser(
+function requestGiteaPath(
   server: string,
+  path: string,
   authorization: string,
   otp: string
 ): Promise<{ status: number; body: string }> {
-  const url = new URL('/api/v1/user', server)
+  const url = new URL(path, `${server}/`)
+  if (url.origin !== server) {
+    throw new Error('Gitea API request changed server origin.')
+  }
   const client = url.protocol === 'https:' ? https : http
   const headers: Record<string, string> = {
     Accept: 'application/json',
@@ -89,7 +100,7 @@ function requestGiteaUser(
       let size = 0
       response.on('data', (chunk: Buffer) => {
         size += chunk.length
-        if (size > 1024 * 1024) {
+        if (size > 8 * 1024 * 1024) {
           request.destroy(new Error('Gitea response is too large.'))
           return
         }
@@ -106,6 +117,105 @@ function requestGiteaUser(
     request.on('timeout', () => request.destroy(new Error('Gitea timed out.')))
     request.on('error', reject)
   })
+}
+
+async function requestWithCredential(
+  account: IGiteaAccount,
+  password: string,
+  path: string
+) {
+  const basic = Buffer.from(`${account.login}:${password}`, 'utf8').toString(
+    'base64'
+  )
+  let response = await requestGiteaPath(
+    account.server,
+    path,
+    `Basic ${basic}`,
+    ''
+  )
+  if (response.status === 401) {
+    response = await requestGiteaPath(
+      account.server,
+      path,
+      `token ${password}`,
+      ''
+    )
+  }
+  if (response.status !== 200) {
+    throw new Error(`Gitea API failed (HTTP ${response.status}).`)
+  }
+  return JSON.parse(response.body) as unknown
+}
+
+/** List repositories owned by or contributed to by the signed-in user. */
+export async function listGiteaRepositories(
+  account: IGiteaAccount
+): Promise<ReadonlyArray<IGiteaRepository>> {
+  const password = await getGenericPassword(`${account.server}/`, account.login)
+  if (password === null) {
+    throw new Error('Gitea credential is missing. Sign in again.')
+  }
+
+  const user = await requestWithCredential(account, password, '/api/v1/user')
+  if (
+    typeof user !== 'object' ||
+    user === null ||
+    !('id' in user) ||
+    typeof user.id !== 'number'
+  ) {
+    throw new Error('Gitea returned an invalid user ID.')
+  }
+
+  const repositories = new Map<string, IGiteaRepository>()
+  const limit = 50
+  for (let page = 1; page <= 100; page++) {
+    const result = await requestWithCredential(
+      account,
+      password,
+      `/api/v1/repos/search?uid=${user.id}&private=true&limit=${limit}&page=${page}`
+    )
+    if (
+      typeof result !== 'object' ||
+      result === null ||
+      !('data' in result) ||
+      !Array.isArray(result.data)
+    ) {
+      throw new Error('Gitea returned an invalid repository list.')
+    }
+
+    for (const item of result.data) {
+      if (
+        typeof item !== 'object' ||
+        item === null ||
+        typeof item.full_name !== 'string' ||
+        typeof item.clone_url !== 'string'
+      ) {
+        continue
+      }
+      const advertisedURL = new URL(item.clone_url)
+      if (
+        advertisedURL.protocol !== 'http:' &&
+        advertisedURL.protocol !== 'https:'
+      ) {
+        continue
+      }
+      repositories.set(item.full_name, {
+        fullName: item.full_name,
+        cloneURL: `${account.server}${advertisedURL.pathname}`,
+        defaultBranch:
+          typeof item.default_branch === 'string'
+            ? item.default_branch
+            : undefined,
+      })
+    }
+
+    if (result.data.length < limit) {
+      break
+    }
+  }
+  return [...repositories.values()].sort((a, b) =>
+    a.fullName.localeCompare(b.fullName)
+  )
 }
 
 export async function signOutGiteaAccount(account: IGiteaAccount) {
@@ -135,9 +245,19 @@ export async function signInToGitea(
   const basic = Buffer.from(`${username}:${password}`, 'utf8').toString(
     'base64'
   )
-  let response = await requestGiteaUser(server, `Basic ${basic}`, code)
+  let response = await requestGiteaPath(
+    server,
+    '/api/v1/user',
+    `Basic ${basic}`,
+    code
+  )
   if (response.status === 401 && code.length === 0) {
-    response = await requestGiteaUser(server, `token ${password}`, '')
+    response = await requestGiteaPath(
+      server,
+      '/api/v1/user',
+      `token ${password}`,
+      ''
+    )
   }
   if (response.status !== 200) {
     throw new Error(`Gitea sign in failed (HTTP ${response.status}).`)

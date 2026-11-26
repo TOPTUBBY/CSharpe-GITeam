@@ -89,7 +89,8 @@ function packageWindows() {
     process.exit(1)
   }
 
-  const iconUrl = 'https://desktop.githubusercontent.com/app-icon.ico'
+  const iconUrl =
+    'https://raw.githubusercontent.com/TOPTUBBY/CSharpe-DQTGitManager/feature/giteam-desktop-3.7.0/app/static/logos/prod/icon-logo.ico'
 
   const nugetPkgName = getWindowsIdentifierName()
   const options: electronInstaller.Options = {

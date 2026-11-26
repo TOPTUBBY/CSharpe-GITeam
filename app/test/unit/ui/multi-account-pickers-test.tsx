@@ -276,7 +276,7 @@ function repositoryFor(owner: string, name: string, host = 'github.com') {
 }
 
 describe('Clone Repository across accounts', () => {
-  it('shows one GitHub tab with an account picker and a URL tab', async t => {
+  it('separates GitHub, URL, and Gitea tabs', async t => {
     const { view } = await renderClone(t, {
       accounts: [enterpriseCarol, alice],
       apiRepositories: new Map(),
@@ -285,7 +285,7 @@ describe('Clone Repository across accounts', () => {
     const tabs = screen
       .getAllByRole('tab', { hidden: true })
       .map(tab => tab.textContent)
-    assert.deepStrictEqual(tabs, ['GitHub', 'URL'])
+    assert.deepStrictEqual(tabs, ['GitHub', 'URL', 'Gitea'])
     // GitHub.com accounts come first in the picker, so they're the default.
     assert.strictEqual(selectedLogin(view.container), '@alice')
 

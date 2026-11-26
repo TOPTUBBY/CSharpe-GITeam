@@ -79,6 +79,62 @@ dialog.clone-repository {
       margin: 0;
     }
   }
+
+  &.clone-gitea-repository-content {
+    padding: var(--spacing-double);
+
+    .gitea-sign-in-prompt {
+      display: flex;
+      align-items: center;
+      flex-direction: column;
+    }
+
+    .gitea-account-row {
+      display: flex;
+      align-items: flex-end;
+      gap: var(--spacing);
+
+      .select-component {
+        flex: 1;
+      }
+    }
+
+    .gitea-list-error {
+      color: var(--error-color);
+    }
+
+    .gitea-repository-list {
+      height: calc(100vh - 440px);
+      max-height: 250px;
+      min-height: 100px;
+      overflow-y: auto;
+      border: var(--base-border);
+
+      > p {
+        padding: var(--spacing);
+      }
+
+      > button {
+        display: block;
+        width: 100%;
+        padding: var(--spacing-half) var(--spacing);
+        border: 0;
+        background: transparent;
+        color: var(--text-color);
+        text-align: left;
+        cursor: pointer;
+
+        &:hover,
+        &[aria-selected='true'] {
+          background: var(--box-selected-background-color);
+        }
+      }
+    }
+
+    .local-path-field {
+      padding: var(--spacing-double) 0 0;
+    }
+  }
 }
 
 .clone-repository {

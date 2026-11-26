@@ -11,6 +11,10 @@ import { SignInEnterprise } from './sign-in-enterprise'
 import { ConfigureGit } from './configure-git'
 import { UiView } from '../ui-view'
 import { getGlobalConfigValue } from '../../lib/git'
+import {
+  getGiteaAccounts,
+  GiteaAccountsChangedEvent,
+} from '../../lib/gitea-account'
 
 /** The steps along the Welcome flow. */
 export enum WelcomeStep {
@@ -74,6 +78,23 @@ export class Welcome extends React.Component<IWelcomeProps, IWelcomeState> {
   public componentDidMount() {
     this.props.dispatcher.recordWelcomeWizardInitiated()
     this.refreshGlobalGitAuthorInfo()
+    window.addEventListener(
+      GiteaAccountsChangedEvent,
+      this.onGiteaAccountsChanged
+    )
+  }
+
+  public componentWillUnmount() {
+    window.removeEventListener(
+      GiteaAccountsChangedEvent,
+      this.onGiteaAccountsChanged
+    )
+  }
+
+  private onGiteaAccountsChanged = () => {
+    if (getGiteaAccounts().length > 0) {
+      this.advanceToStep(WelcomeStep.ConfigureGit)
+    }
   }
 
   public refreshGlobalGitAuthorInfo() {

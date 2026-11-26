@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Documents;
@@ -23,6 +24,8 @@ namespace DqtGit.Wpf {
   bool dark;
   bool highContrast;
   string currentText;
+  bool split;
+  public void SetSplit(bool enabled) { split=enabled;ShowDiff(currentText); }
 
   public DiffView() {
    IsReadOnly=true;FontFamily=new FontFamily("Consolas");FontSize=12;
@@ -46,6 +49,7 @@ namespace DqtGit.Wpf {
    if(string.IsNullOrEmpty(value)) {Document=document;return;}
    var lines=value.Replace("\r\n","\n").Split('\n');
    int count=Math.Min(lines.Length,MaxLines);
+   if(split){RenderSplit(document,lines,count);Document=document;ScrollToHome();return;}
    for(int i=0;i<count;i++) {
     if(i==count-1&&lines[i].Length==0)break;
     string line=lines[i];var paragraph=new Paragraph(new Run(line)) { Margin=new Thickness(0),LineHeight=15 };
@@ -56,6 +60,36 @@ namespace DqtGit.Wpf {
    }
    if(lines.Length>MaxLines)document.Blocks.Add(new Paragraph(new Run("[Preview limited to 4,000 lines; open the file externally for the complete diff.]")) { Foreground=dark?DarkHunkText:LightHunkText });
    Document=document;ScrollToHome();
+  }
+  void RenderSplit(FlowDocument document,string[] lines,int count) {
+   var table=new Table {CellSpacing=0};table.Columns.Add(new TableColumn {Width=new GridLength(1,GridUnitType.Star)});
+   table.Columns.Add(new TableColumn {Width=new GridLength(1,GridUnitType.Star)});
+   var group=new TableRowGroup();table.RowGroups.Add(group);document.Blocks.Add(table);
+   var removed=new List<string>();var added=new List<string>();
+   Action flush=()=>{
+    for(int j=0;j<Math.Max(removed.Count,added.Count);j++)
+     AddSplitRow(group,j<removed.Count?removed[j]:"",j<added.Count?added[j]:"",j<removed.Count,j<added.Count);
+    removed.Clear();added.Clear();
+   };
+   for(int i=0;i<count;i++){
+    string line=lines[i];if(i==count-1&&line.Length==0)break;
+    if(line.StartsWith("-",StringComparison.Ordinal)&&!line.StartsWith("---",StringComparison.Ordinal)){removed.Add(line);continue;}
+    if(line.StartsWith("+",StringComparison.Ordinal)&&!line.StartsWith("+++",StringComparison.Ordinal)){added.Add(line);continue;}
+    flush();AddSplitRow(group,line,line,false,false,line.StartsWith("@@",StringComparison.Ordinal));
+   }
+   flush();
+   if(lines.Length>MaxLines)AddSplitRow(group,"[Preview limited to 4,000 lines]","[Preview limited to 4,000 lines]",false,false);
+  }
+  void AddSplitRow(TableRowGroup group,string left,string right,bool removed,bool added,bool hunk=false) {
+   var row=new TableRow();
+   var leftCell=new TableCell(new Paragraph(new Run(left)) {Margin=new Thickness(2,0,2,0),LineHeight=16});
+   var rightCell=new TableCell(new Paragraph(new Run(right)) {Margin=new Thickness(2,0,2,0),LineHeight=16});
+   if(!highContrast){
+    if(removed){leftCell.Background=dark?DarkRemoved:LightRemoved;leftCell.Foreground=dark?DarkRemovedText:LightRemovedText;}
+    if(added){rightCell.Background=dark?DarkAdded:LightAdded;rightCell.Foreground=dark?DarkAddedText:LightAddedText;}
+    if(hunk){leftCell.Background=rightCell.Background=dark?DarkHunk:LightHunk;leftCell.Foreground=rightCell.Foreground=dark?DarkHunkText:LightHunkText;}
+   }
+   row.Cells.Add(leftCell);row.Cells.Add(rightCell);group.Rows.Add(row);
   }
  }
 }

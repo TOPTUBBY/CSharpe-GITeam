@@ -46,6 +46,11 @@ namespace DqtGit.Wpf {
      var hoverState=hoverButton.Template.Triggers.OfType<System.Windows.Trigger>().FirstOrDefault(x=>x.Property==System.Windows.Controls.Button.IsMouseOverProperty);
      if(hoverState==null||!hoverState.Setters.OfType<System.Windows.Setter>().Any(x=>x.TargetName=="Chrome"&&
       x.Property==System.Windows.Controls.Border.BackgroundProperty))return 29;
+     var splitPreview=new DiffView();splitPreview.SetTheme(dark);
+     splitPreview.ShowDiff("@@ -1 +1 @@\n-old\n+new\n context\n");splitPreview.SetSplit(true);
+     var splitTable=splitPreview.Document.Blocks.OfType<System.Windows.Documents.Table>().FirstOrDefault();
+     if(splitTable==null||splitTable.RowGroups[0].Rows.Count!=3||
+      splitTable.RowGroups[0].Rows[1].Cells.Count!=2)return 30;
      var account=new AccountDialog(dark,"https://gitea.example/");
      var pushCredentials=new GitHubPushDialog(dark);
      var preferences=new PreferencesDialog(new DqtGit.Core.AppSettings(),"Dark",dark);
@@ -91,6 +96,9 @@ namespace DqtGit.Wpf {
     app.Run(new MainWindow(repository,dataRoot));
     return 0;
    } catch(Exception ex) {
+    if(Array.IndexOf(args,"--health-check")>=0){
+     File.WriteAllText(Path.Combine(Path.GetTempPath(),"GITeam-wpf-health-check.log"),ex.ToString());return 1;
+    }
     if(Array.IndexOf(args,"--network-self-test")>=0){
      File.WriteAllText(Path.Combine(Path.GetTempPath(),"GITeam-wpf-network-test.log"),ex.ToString());return 27;
     }

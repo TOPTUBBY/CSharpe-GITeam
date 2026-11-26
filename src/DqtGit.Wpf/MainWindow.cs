@@ -20,6 +20,13 @@ namespace DqtGit.Wpf {
  public sealed partial class MainWindow : Window {
   readonly ComboBox repositoryPath=new ComboBox { IsEditable=true,MinWidth=260,MaxWidth=700,HorizontalAlignment=HorizontalAlignment.Left,VerticalContentAlignment=VerticalAlignment.Center };
   readonly DiffView diff=new DiffView();
+  readonly Grid diffHost=new Grid();
+  readonly Grid imageComparison=new Grid();
+  readonly Image originalPreview=new Image {Stretch=Stretch.Uniform,Margin=new Thickness(12)};
+  readonly Image imagePreview=new Image {Stretch=Stretch.Uniform,Margin=new Thickness(16)};
+  readonly TextBlock imageHint=new TextBlock {Text="Select an image file to preview it.",HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center};
+  readonly List<Button> diffModes=new List<Button>();
+  string diffMode="Unified";
   readonly Border noChangesPanel=new Border {Visibility=Visibility.Collapsed};
   readonly TextBlock noChangesTitle=new TextBlock {Text="No local changes",FontSize=25,TextAlignment=TextAlignment.Center,Margin=new Thickness(0,0,0,12)};
   readonly TextBlock noChangesHint=new TextBlock {Text="There are no uncommitted changes in this repository. Choose what to do next.",TextAlignment=TextAlignment.Center,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,0,0,18)};
@@ -39,6 +46,9 @@ namespace DqtGit.Wpf {
   readonly Border operationCard=new Border {Padding=new Thickness(14,9,14,9),MinHeight=45,Visibility=Visibility.Visible};
   readonly TextBlock operationText=new TextBlock {VerticalAlignment=VerticalAlignment.Center,FontWeight=FontWeights.SemiBold};
   readonly ProgressBar operationProgress=new ProgressBar {Width=115,Height=8,IsIndeterminate=true,Margin=new Thickness(12,0,0,0),VerticalAlignment=VerticalAlignment.Center};
+  readonly List<string> operationHistory=new List<string>();
+  Button viewDetailsButton;
+  Button closeStatusButton;
   readonly TabControl tabs=new TabControl();
   readonly StackPanel welcome=new StackPanel { HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center,MaxWidth=600 };
   readonly Border headerCard=new Border { Padding=new Thickness(14,9,14,9) };
@@ -50,7 +60,7 @@ namespace DqtGit.Wpf {
   readonly Menu appMenu=new Menu();
   Button addRepositoryButton;
   readonly Image brandSymbol=new Image {Height=50,Width=50,Stretch=Stretch.Uniform};
-  readonly Image brand=new Image { Height=60,Width=238,Stretch=Stretch.Uniform,HorizontalAlignment=HorizontalAlignment.Left };
+  readonly Image brand=new Image { Height=44,Width=170,Stretch=Stretch.Uniform,HorizontalAlignment=HorizontalAlignment.Left };
   readonly StackPanel giteaHeader=new StackPanel {Orientation=Orientation.Horizontal,VerticalAlignment=VerticalAlignment.Center};
   readonly TextBlock giteaWord=new TextBlock {Text="Gitea",FontSize=22,FontWeight=FontWeights.Bold,VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(4,0,0,0)};
   readonly TextBlock tagline=new TextBlock { Text="Engineering Git workflows for Windows and Gitea",VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(18,0,0,0),FontWeight=FontWeights.SemiBold,TextTrimming=TextTrimming.CharacterEllipsis };
@@ -97,7 +107,7 @@ namespace DqtGit.Wpf {
 
   public MainWindow(string initialPath,string dataRoot) {
    Title="GITeam WPF migration preview";
-   MaximizeBounds.Install(this);
+   // Native maximize uses the current monitor work area and respects its taskbar.
    MinWidth=480;MinHeight=320;
    var workArea=SystemParameters.WorkArea;
    Width=workArea.Width>0?Math.Min(1050,Math.Max(MinWidth,workArea.Width-24)):1050;
@@ -175,7 +185,13 @@ namespace DqtGit.Wpf {
     repositoryPath.Text=selected;
     await OpenAsync();
    };
-   var operationPanel=new DockPanel {LastChildFill=true};DockPanel.SetDock(operationProgress,Dock.Right);
+   var operationPanel=new DockPanel {LastChildFill=true};
+   closeStatusButton=Button("Close",(s,e)=>operationCard.Visibility=Visibility.Collapsed);
+   viewDetailsButton=Button("View details",(s,e)=>ShowOperationDetails());
+   closeStatusButton.MinWidth=88;viewDetailsButton.MinWidth=125;
+   DockPanel.SetDock(closeStatusButton,Dock.Right);DockPanel.SetDock(viewDetailsButton,Dock.Right);
+   operationPanel.Children.Add(closeStatusButton);operationPanel.Children.Add(viewDetailsButton);
+   DockPanel.SetDock(operationProgress,Dock.Right);
    operationText.TextTrimming=TextTrimming.CharacterEllipsis;operationText.FontSize=14;
    operationPanel.Children.Add(operationProgress);operationPanel.Children.Add(operationText);operationCard.Child=operationPanel;
    DockPanel.SetDock(operationCard,Dock.Bottom);layout.Children.Add(operationCard);
@@ -205,7 +221,25 @@ namespace DqtGit.Wpf {
    commitEditor.Child=commitForm;DockPanel.SetDock(commitEditor,Dock.Bottom);changedPane.Children.Insert(2,commitEditor);
    commitSummary.TextChanged+=(s,e)=>UpdateCommitActions();
    Grid.SetColumn(changedPane,0);changes.Children.Add(changedPane);
-   var workingDiffPane=Pane(workingDiffTitle,diff);Grid.SetColumn(workingDiffPane,1);changes.Children.Add(workingDiffPane);
+   diffHost.Children.Add(diff);
+   imageComparison.ColumnDefinitions.Add(new ColumnDefinition {Width=new GridLength(1,GridUnitType.Star)});
+   imageComparison.ColumnDefinitions.Add(new ColumnDefinition {Width=new GridLength(1,GridUnitType.Star)});
+   foreach(var entry in new[]{new {Image=originalPreview,Title="Before (HEAD)",Column=0},new {Image=imagePreview,Title="Working tree",Column=1}}){
+    var pane=new DockPanel();var label=new TextBlock {Text=entry.Title,Margin=new Thickness(12,8,0,0),FontWeight=FontWeights.SemiBold};
+    DockPanel.SetDock(label,Dock.Top);pane.Children.Add(label);pane.Children.Add(entry.Image);
+    Grid.SetColumn(pane,entry.Column);imageComparison.Children.Add(pane);
+   }
+   imageHint.Visibility=Visibility.Collapsed;imageComparison.Visibility=Visibility.Collapsed;
+   diffHost.Children.Add(imageComparison);diffHost.Children.Add(imageHint);
+   SetDiffMode("Unified");
+   var workingDiffPane=Pane(workingDiffTitle,diffHost);
+   var diffToolbar=new StackPanel {Orientation=Orientation.Horizontal,Margin=new Thickness(5,4,5,4)};
+   foreach(var mode in new[]{"Unified","Split","Image"}) {
+    var selectedMode=mode;var modeButton=Button(mode,(s,e)=>SetDiffMode(selectedMode));
+    modeButton.MinWidth=62;diffModes.Add(modeButton);diffToolbar.Children.Add(modeButton);
+   }
+   DockPanel.SetDock(diffToolbar,Dock.Top);workingDiffPane.Children.Insert(1,diffToolbar);
+   Grid.SetColumn(workingDiffPane,1);changes.Children.Add(workingDiffPane);
    var emptyContent=new StackPanel {MaxWidth=650,HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center};
    emptyContent.Children.Add(noChangesTitle);emptyContent.Children.Add(noChangesHint);
    var nextActions=new WrapPanel {HorizontalAlignment=HorizontalAlignment.Center};
@@ -347,8 +381,8 @@ namespace DqtGit.Wpf {
    Grid.SetRow(refreshButton,networkRow);Grid.SetRow(gitActionsButton,narrow?3:networkRow);
    foreach(var button in new[]{fetchButton,pullButton,pushButton,stopNetworkButton})Grid.SetRow(button,networkRow);
    branchPicker.Margin=compact?new Thickness(8,6,12,0):new Thickness(8,0,12,0);
-   brand.Width=width<720?165:198;
-   brand.Height=width<720?48:52;
+   brand.Width=width<720?140:165;
+   brand.Height=width<720?36:42;
    brandSymbol.Width=width<720?40:44;brandSymbol.Height=width<720?40:44;
    giteaHeader.Visibility=width<900?Visibility.Collapsed:Visibility.Visible;
    tagline.Visibility=width<760?Visibility.Collapsed:Visibility.Visible;
@@ -442,17 +476,29 @@ namespace DqtGit.Wpf {
   Button Button(string label,RoutedEventHandler click) {var button=new Button { Content=label,MinWidth=70,Margin=new Thickness(4,0,4,0),Padding=new Thickness(8,4,8,4) };button.Click+=click;actions.Add(button);return button;}
   void StartOperation(string message) {
    activeOperations++;operationKind="busy";operationText.Text=message;operationProgress.Visibility=Visibility.Visible;
-   operationCard.Visibility=Visibility.Visible;ColorOperation();status.Text=message;
+   operationCard.Visibility=Visibility.Visible;ColorOperation();status.Text=message;RecordOperation(message);
   }
   void ShowNotice(string message,bool error=false) {
    status.Text=message;operationKind=error?"error":"info";operationText.Text=message;
-   operationProgress.Visibility=Visibility.Collapsed;operationCard.Visibility=Visibility.Visible;ColorOperation();
+   operationProgress.Visibility=Visibility.Collapsed;operationCard.Visibility=Visibility.Visible;ColorOperation();RecordOperation(message);
   }
   void EndOperation(string message,bool error=false) {
    activeOperations=Math.Max(0,activeOperations-1);
    if(activeOperations>0)return;
    operationKind=error?"error":"success";operationText.Text=message;
-   operationProgress.Visibility=Visibility.Collapsed;ColorOperation();status.Text=message;
+   operationProgress.Visibility=Visibility.Collapsed;operationCard.Visibility=Visibility.Visible;ColorOperation();status.Text=message;RecordOperation(message);
+  }
+  void RecordOperation(string message){
+   operationHistory.Add(DateTime.Now.ToString("HH:mm:ss")+"  "+message);
+   if(operationHistory.Count>200)operationHistory.RemoveAt(0);
+  }
+  void ShowOperationDetails(){
+   var details=new Window {Title="Operation details - GITeam",Owner=this,Width=720,Height=410,
+    WindowStartupLocation=WindowStartupLocation.CenterOwner,Background=palette.Surface,Foreground=palette.Text};
+   var log=new TextBox {Text=string.Join(Environment.NewLine,operationHistory),IsReadOnly=true,
+    AcceptsReturn=true,TextWrapping=TextWrapping.Wrap,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,
+    FontFamily=new FontFamily("Consolas"),Margin=new Thickness(12)};
+   palette.Apply(log);details.Content=log;details.ShowDialog();
   }
   void ColorOperation() {
    if(palette==null)return;
@@ -558,6 +604,7 @@ namespace DqtGit.Wpf {
     }finally{selectingBranch=false;}
     graphLoaded=false;graphRows.Items.Clear();selectedCommit=null;
     diff.ShowDiff(null);commitFiles.ItemsSource=null;
+    if(changeItems.Length>0)files.SelectedIndex=0;
     status.Text=result.Changed.Count+" changed files · "+result.Commits.Count+" recent commits";
     if(historyModes.SelectedItem==graphTab)await LoadGraphAsync();
     EndOperation(status.Text);
@@ -596,6 +643,7 @@ namespace DqtGit.Wpf {
    brand.Source=ReadBrand(palette.Dark);
    brandSymbol.Source=ReadSymbol(palette.Dark);giteaWord.Foreground=palette.Text;
    noChangesPanel.Background=palette.Surface;noChangesTitle.Foreground=palette.Text;noChangesHint.Foreground=palette.Muted;
+   imageHint.Foreground=palette.Text;
    foreach(var button in actions)palette.Apply(button,button==commitButton||button.Content.ToString()=="Open"||button.Content.ToString()=="Browse for repository");
    foreach(var box in new[]{repositoryPath,branchPicker})palette.Apply(box);
    themeMode.SetAppearance(palette,animateSwitch);
@@ -667,6 +715,7 @@ namespace DqtGit.Wpf {
   }
   async Task ShowChangeAsync() {
    var file=SelectedChangedFile;var repo=repository;if(file==null||repo==null)return;
+   if(diffMode=="Image")ShowImagePreview(file.Path);
    workingDiffTitle.Text="Working tree diff · "+file.Path;
    StartOperation("Loading diff: "+file.Path+"...");
    var request=generation;try {
@@ -674,6 +723,58 @@ namespace DqtGit.Wpf {
     if(request==generation&&file==files.SelectedItem&&repo==repository)diff.ShowDiff(string.IsNullOrEmpty(text)?"No text diff available.":text);
     EndOperation("Diff ready: "+file.Path);
    }catch(Exception ex){EndOperation("Diff failed: "+ex.Message,true);}
+  }
+  void SetDiffMode(string mode){
+   diffMode=mode;diff.SetSplit(mode=="Split");
+   diff.Visibility=mode=="Image"?Visibility.Collapsed:Visibility.Visible;
+   imageComparison.Visibility=mode=="Image"?Visibility.Visible:Visibility.Collapsed;
+   imageHint.Visibility=Visibility.Collapsed;
+   if(mode=="Image")ShowImagePreview(SelectedChangedFile==null?null:SelectedChangedFile.Path);
+   foreach(var button in diffModes)button.FontWeight=(string)button.Content==mode?FontWeights.Bold:FontWeights.Normal;
+  }
+  async void ShowImagePreview(string file){
+   imagePreview.Source=null;originalPreview.Source=null;imageHint.Visibility=Visibility.Visible;
+   imageHint.Text="Select an image file to preview it.";
+   if(repository==null||string.IsNullOrWhiteSpace(file))return;
+   var ext=Path.GetExtension(file).ToLowerInvariant();
+   if(!new[]{".png",".jpg",".jpeg",".gif",".bmp",".tif",".tiff"}.Contains(ext)){
+    imageHint.Text="This file is not an image. Use Unified or Split to inspect its changes.";return;
+   }
+   try{
+    var root=Path.GetFullPath(repository.DirectoryPath).TrimEnd(Path.DirectorySeparatorChar)+Path.DirectorySeparatorChar;
+    var full=Path.GetFullPath(Path.Combine(root,file));
+    if(!full.StartsWith(root,StringComparison.OrdinalIgnoreCase)||!File.Exists(full)){
+     imageHint.Text="The image is not available in the working tree.";return;
+    }
+    var image=new BitmapImage();image.BeginInit();image.CacheOption=BitmapCacheOption.OnLoad;
+    image.UriSource=new Uri(full,UriKind.Absolute);image.EndInit();image.Freeze();
+    imagePreview.Source=image;imageHint.Text="Loading original image...";
+    var repo=repository;var request=generation;
+    var original=await Task.Run(()=>ReadOriginalImage(repo,file));
+    if(repo!=repository||request!=generation||diffMode!="Image"||SelectedChangedFile==null||SelectedChangedFile.Path!=file)return;
+    originalPreview.Source=original;
+    imageHint.Visibility=Visibility.Collapsed;
+   }catch(Exception ex){imageHint.Text="Cannot preview image: "+ex.Message;}
+  }
+  static BitmapImage ReadOriginalImage(GitRepository repo,string file){
+   // Git's stdout preserves image bytes; the text diff runner cannot decode binary blobs.
+   using(var process=new Process()){
+    process.StartInfo=new ProcessStartInfo(repo.Runner.ExecutablePath){WorkingDirectory=repo.DirectoryPath,
+     Arguments="show --no-ext-diff \"HEAD:"+file.Replace("\\","/").Replace("\"","\\\"")+"\"",
+     UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardError=true};
+    process.Start();
+    using(var bytes=new MemoryStream()){
+     var buffer=new byte[8192];int count;
+     while((count=process.StandardOutput.BaseStream.Read(buffer,0,buffer.Length))>0){
+      if(bytes.Length+count>16*1024*1024){process.Kill();return null;}
+      bytes.Write(buffer,0,count);
+     }
+     if(!process.WaitForExit(10000)){process.Kill();return null;}
+     if(process.ExitCode!=0||bytes.Length==0)return null;
+     bytes.Position=0;var image=new BitmapImage();image.BeginInit();image.CacheOption=BitmapCacheOption.OnLoad;
+     image.StreamSource=bytes;image.EndInit();image.Freeze();return image;
+    }
+   }
   }
   async Task LoadGraphAsync() {
    var repo=repository;if(repo==null||graphLoaded)return;

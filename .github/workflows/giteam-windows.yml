@@ -12,7 +12,6 @@ jobs:
     permissions:
       contents: read
     env:
-      NODE_ENV: production
       RELEASE_CHANNEL: development
     steps:
       - uses: actions/checkout@v4
@@ -25,6 +24,8 @@ jobs:
       - run: npm ci
       - run: npm run build:prod
       - run: npm run package
+        env:
+          NODE_ENV: production
       - name: Create portable ZIP
         shell: pwsh
         run: |

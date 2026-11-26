@@ -19,6 +19,8 @@ namespace DqtGit.Wpf {
  // First native WPF view: browsing local changes and history using the existing Git core.
  public sealed partial class MainWindow : Window {
   readonly ComboBox repositoryPath=new ComboBox { IsEditable=true,MinWidth=260,MaxWidth=700,HorizontalAlignment=HorizontalAlignment.Left,VerticalContentAlignment=VerticalAlignment.Center };
+  readonly List<RepositoryOption> recentRepositories=new List<RepositoryOption>();
+  int repositoryStatusGeneration;
   readonly DiffView diff=new DiffView();
   readonly Grid diffHost=new Grid();
   readonly Grid imageComparison=new Grid();
@@ -116,7 +118,7 @@ namespace DqtGit.Wpf {
    settingsRoot=dataRoot;
    string settingsError=null;
    try {settings=new SettingsStore(dataRoot).Load();}catch(Exception ex){settings=new AppSettings();settingsError=ex.Message;}
-   repositoryPath.ItemsSource=settings.Repositories.Where(Directory.Exists).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+   ConfigureRepositoryPicker();SetRecentRepositories(settings.Repositories);
    var layout=new DockPanel();Content=layout;
    DockPanel.SetDock(appMenu,Dock.Top);layout.Children.Add(appMenu);
    BuildAppMenu();
@@ -179,12 +181,14 @@ namespace DqtGit.Wpf {
    repositoryPath.KeyDown+=async(s,e)=>{if(e.Key==System.Windows.Input.Key.Return)await OpenAsync();};
    repositoryPath.SelectionChanged+=async(s,e)=>{
     if(initializing||updatingRepositoryList||repositoryPath.SelectedItem==null)return;
-    string selected=repositoryPath.SelectedItem as string;
+    var option=repositoryPath.SelectedItem as RepositoryOption;
+    string selected=option==null?null:option.Path;
     if(string.IsNullOrWhiteSpace(selected)||string.Equals(selected,openingRepoPath,StringComparison.OrdinalIgnoreCase)||
      (repository!=null&&string.Equals(selected,repository.DirectoryPath,StringComparison.OrdinalIgnoreCase)))return;
     repositoryPath.Text=selected;
     await OpenAsync();
    };
+   repositoryPath.DropDownOpened+=(s,e)=>{var scan=RefreshRepositoryIndicatorsAsync();};
    var operationPanel=new DockPanel {LastChildFill=true};
    closeStatusButton=Button("Close",(s,e)=>operationCard.Visibility=Visibility.Collapsed);
    viewDetailsButton=Button("View details",(s,e)=>ShowOperationDetails());
@@ -539,10 +543,11 @@ namespace DqtGit.Wpf {
   void RememberRepository(string path) {
    try {
     var store=new SettingsStore(settingsRoot);var saved=store.Load();
-    if(!saved.Repositories.Contains(path,StringComparer.OrdinalIgnoreCase))saved.Repositories.Add(path);
+    path=CanonicalRepositoryPath(path);
+    saved.Repositories=DistinctRepositoryPaths(saved.Repositories.Concat(new[]{path})).ToList();
     saved.LastRepository=path;store.Save(saved);
     updatingRepositoryList=true;
-    try {repositoryPath.ItemsSource=saved.Repositories.Where(Directory.Exists).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+    try {SetRecentRepositories(saved.Repositories);
      repositoryPath.Text=path;
     } finally {updatingRepositoryList=false;}
    }catch(Exception ex){ShowNotice("Repository opened; could not save it to recent repositories: "+ex.Message,true);}
@@ -605,6 +610,8 @@ namespace DqtGit.Wpf {
     graphLoaded=false;graphRows.Items.Clear();selectedCommit=null;
     diff.ShowDiff(null);commitFiles.ItemsSource=null;
     if(changeItems.Length>0)files.SelectedIndex=0;
+    await UpdateCurrentRepositoryIndicatorAsync(repo,result.Changed.Count,request);
+    if(request!=generation||repo!=repository){EndOperation("Repository selection changed.");return false;}
     status.Text=result.Changed.Count+" changed files · "+result.Commits.Count+" recent commits";
     if(historyModes.SelectedItem==graphTab)await LoadGraphAsync();
     EndOperation(status.Text);
@@ -653,6 +660,7 @@ namespace DqtGit.Wpf {
    var menuStyle=new Style(typeof(MenuItem));
    menuStyle.Setters.Add(new Setter(Control.BackgroundProperty,palette.Surface));
    menuStyle.Setters.Add(new Setter(Control.ForegroundProperty,palette.Text));
+   menuStyle.Setters.Add(new Setter(Control.BorderBrushProperty,palette.Dark?new SolidColorBrush(Color.FromRgb(137,167,190)):palette.Border));
    menuStyle.Setters.Add(new Setter(Control.VerticalContentAlignmentProperty,VerticalAlignment.Center));
    menuStyle.Setters.Add(new Setter(Control.HorizontalContentAlignmentProperty,HorizontalAlignment.Left));
    menuStyle.Setters.Add(new Setter(FrameworkElement.MinHeightProperty,30.0));
@@ -660,7 +668,7 @@ namespace DqtGit.Wpf {
    var menuTemplate=new ControlTemplate(typeof(MenuItem));
    var menuBorder=new FrameworkElementFactory(typeof(Border));
    menuBorder.SetValue(Border.PaddingProperty,new Thickness(12,6,12,6));
-   menuBorder.SetValue(Border.BorderBrushProperty,palette.Dark?new SolidColorBrush(Color.FromRgb(137,167,190)):palette.Border);
+   menuBorder.SetBinding(Border.BorderBrushProperty,new Binding("BorderBrush") {RelativeSource=RelativeSource.TemplatedParent});
    menuBorder.SetValue(Border.BorderThicknessProperty,new Thickness(1));
    menuBorder.SetValue(Border.BackgroundProperty,new System.Windows.Data.Binding("Background") {RelativeSource=System.Windows.Data.RelativeSource.TemplatedParent});
    var menuContent=new FrameworkElementFactory(typeof(ContentPresenter));
@@ -672,6 +680,10 @@ namespace DqtGit.Wpf {
    var highlighted=new Trigger {Property=MenuItem.IsHighlightedProperty,Value=true};
    highlighted.Setters.Add(new Setter(Control.BackgroundProperty,palette.Selected));
    highlighted.Setters.Add(new Setter(Control.ForegroundProperty,palette.Text));menuStyle.Triggers.Add(highlighted);
+   var leafHover=new Trigger {Property=MenuItem.IsMouseOverProperty,Value=true};
+   leafHover.Setters.Add(new Setter(Control.BackgroundProperty,palette.Selected));
+   leafHover.Setters.Add(new Setter(Control.BorderBrushProperty,palette.Accent));
+   menuStyle.Triggers.Add(leafHover);
    foreach(MenuItem item in addMenu.Items)item.Style=menuStyle;
    var gitMenu=gitActionsButton.ContextMenu;
    gitMenu.Background=palette.Surface;gitMenu.Foreground=palette.Text;gitMenu.BorderBrush=palette.Border;
@@ -737,7 +749,11 @@ namespace DqtGit.Wpf {
    popup.AppendChild(popupBorder);root.AppendChild(popup);
    template.VisualTree=root;
    var hover=new Trigger {Property=MenuItem.IsHighlightedProperty,Value=true};
-   hover.Setters.Add(new Setter(Border.BackgroundProperty,palette.Selected,"TopChrome"));template.Triggers.Add(hover);
+   hover.Setters.Add(new Setter(Control.BackgroundProperty,palette.Selected));
+   hover.Setters.Add(new Setter(Control.BorderBrushProperty,palette.Accent));topStyle.Triggers.Add(hover);
+   var pointerHover=new Trigger {Property=MenuItem.IsMouseOverProperty,Value=true};
+   pointerHover.Setters.Add(new Setter(Control.BackgroundProperty,palette.Selected));
+   pointerHover.Setters.Add(new Setter(Control.BorderBrushProperty,palette.Accent));topStyle.Triggers.Add(pointerHover);
    var open=new Trigger {Property=MenuItem.IsSubmenuOpenProperty,Value=true};
    open.Setters.Add(new Setter(Border.BackgroundProperty,palette.Selected,"TopChrome"));
    open.Setters.Add(new Setter(Border.BorderBrushProperty,palette.Accent,"TopChrome"));template.Triggers.Add(open);

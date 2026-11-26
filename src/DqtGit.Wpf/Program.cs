@@ -95,11 +95,16 @@ namespace DqtGit.Wpf {
      var mainMenu=((System.Windows.Controls.DockPanel)window.Content).Children.OfType<System.Windows.Controls.Menu>().First();
      var firstMenu=(System.Windows.Controls.MenuItem)mainMenu.Items[0];
      firstMenu.ApplyTemplate();
+     if(!firstMenu.Style.Triggers.OfType<System.Windows.Trigger>().Any(x=>x.Property==System.Windows.Controls.MenuItem.IsMouseOverProperty&&
+      x.Setters.OfType<System.Windows.Setter>().Any(y=>y.Property==System.Windows.Controls.Control.BackgroundProperty)))
+      {window.Close();return 33;}
      var submenu=firstMenu.Template.FindName("PART_Popup",firstMenu) as System.Windows.Controls.Primitives.Popup;
      if(submenu==null){window.Close();return 31;}
      firstMenu.IsSubmenuOpen=true;window.UpdateLayout();
      if(!submenu.IsOpen){window.Close();return 32;}
      firstMenu.IsSubmenuOpen=false;window.Close();
+     var duplicates=MainWindow.DistinctRepositoryPaths(new[]{@"C:\GITeam\repo",@"C:/GITeam/repo",@"C:\GITeam\other"});
+     if(duplicates.Length!=2)return 34;
      return 0;
     }
     var app=new Application { ShutdownMode=ShutdownMode.OnMainWindowClose };

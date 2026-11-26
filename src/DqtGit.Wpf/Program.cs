@@ -90,7 +90,17 @@ namespace DqtGit.Wpf {
      var choice=new System.Windows.Controls.ComboBoxItem {Content="Repository",Style=dropdown.ItemContainerStyle,IsSelected=true};
      choice.Measure(new Size(220,32));choice.Arrange(new Rect(0,0,220,32));choice.ApplyTemplate();
      if(!Equals(choice.Foreground,dark.OnAccent)||!Equals(choice.Background,dark.Accent))return 13;
-     return new MainWindow(null,dataRoot).Content==null?3:0;
+     var window=new MainWindow(null,Path.Combine(Path.GetTempPath(),"giteam-menu-check-"+Guid.NewGuid().ToString("N")));
+     window.Show();window.UpdateLayout();
+     var mainMenu=((System.Windows.Controls.DockPanel)window.Content).Children.OfType<System.Windows.Controls.Menu>().First();
+     var firstMenu=(System.Windows.Controls.MenuItem)mainMenu.Items[0];
+     firstMenu.ApplyTemplate();
+     var submenu=firstMenu.Template.FindName("PART_Popup",firstMenu) as System.Windows.Controls.Primitives.Popup;
+     if(submenu==null){window.Close();return 31;}
+     firstMenu.IsSubmenuOpen=true;window.UpdateLayout();
+     if(!submenu.IsOpen){window.Close();return 32;}
+     firstMenu.IsSubmenuOpen=false;window.Close();
+     return 0;
     }
     var app=new Application { ShutdownMode=ShutdownMode.OnMainWindowClose };
     app.Run(new MainWindow(repository,dataRoot));

@@ -60,7 +60,7 @@ namespace DqtGit.Wpf {
   readonly Menu appMenu=new Menu();
   Button addRepositoryButton;
   readonly Image brandSymbol=new Image {Height=50,Width=50,Stretch=Stretch.Uniform};
-  readonly Image brand=new Image { Height=44,Width=170,Stretch=Stretch.Uniform,HorizontalAlignment=HorizontalAlignment.Left };
+  readonly Image brand=new Image { Height=44,Width=170,Margin=new Thickness(6,0,0,0),Stretch=Stretch.Uniform,HorizontalAlignment=HorizontalAlignment.Left };
   readonly StackPanel giteaHeader=new StackPanel {Orientation=Orientation.Horizontal,VerticalAlignment=VerticalAlignment.Center};
   readonly TextBlock giteaWord=new TextBlock {Text="Gitea",FontSize=22,FontWeight=FontWeights.Bold,VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(4,0,0,0)};
   readonly TextBlock tagline=new TextBlock { Text="Engineering Git workflows for Windows and Gitea",VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(18,0,0,0),FontWeight=FontWeights.SemiBold,TextTrimming=TextTrimming.CharacterEllipsis };
@@ -128,7 +128,7 @@ namespace DqtGit.Wpf {
    DockPanel.SetDock(brandSymbol,Dock.Left);header.Children.Add(brandSymbol);
    DockPanel.SetDock(brand,Dock.Left);header.Children.Add(brand);
    giteaHeader.Children.Add(GiteaBrand.Badge(62,48,true));giteaHeader.Children.Add(giteaWord);
-   giteaHeader.Margin=new Thickness(10,0,0,0);
+   giteaHeader.Margin=new Thickness(20,0,0,0);
    DockPanel.SetDock(giteaHeader,Dock.Left);header.Children.Add(giteaHeader);header.Children.Add(tagline);
    toolbar.RowDefinitions.Add(new RowDefinition {Height=GridLength.Auto});
    toolbar.RowDefinitions.Add(new RowDefinition {Height=GridLength.Auto});
@@ -660,6 +660,8 @@ namespace DqtGit.Wpf {
    var menuTemplate=new ControlTemplate(typeof(MenuItem));
    var menuBorder=new FrameworkElementFactory(typeof(Border));
    menuBorder.SetValue(Border.PaddingProperty,new Thickness(12,6,12,6));
+   menuBorder.SetValue(Border.BorderBrushProperty,palette.Dark?new SolidColorBrush(Color.FromRgb(137,167,190)):palette.Border);
+   menuBorder.SetValue(Border.BorderThicknessProperty,new Thickness(1));
    menuBorder.SetValue(Border.BackgroundProperty,new System.Windows.Data.Binding("Background") {RelativeSource=System.Windows.Data.RelativeSource.TemplatedParent});
    var menuContent=new FrameworkElementFactory(typeof(ContentPresenter));
    menuContent.SetValue(ContentPresenter.ContentSourceProperty,"Header");
@@ -674,6 +676,7 @@ namespace DqtGit.Wpf {
    var gitMenu=gitActionsButton.ContextMenu;
    gitMenu.Background=palette.Surface;gitMenu.Foreground=palette.Text;gitMenu.BorderBrush=palette.Border;
    foreach(MenuItem item in gitMenu.Items)item.Style=menuStyle;
+   ApplyMainMenuTheme(menuStyle);
    repoLabel.Foreground=palette.Text;branchLabel.Foreground=palette.Text;commitEditorTitle.Foreground=palette.Text;
    foreach(var list in new[]{files,commits,commitFiles,graphRows})palette.Apply(list);
    palette.Apply(commitSummary);palette.Apply(commitDescription);
@@ -699,6 +702,56 @@ namespace DqtGit.Wpf {
    foreach(var text in welcome.Children.OfType<TextBlock>())text.Foreground=palette.Text;
    RepaintGraph();
   }
+  void ApplyMainMenuTheme(Style leafStyle){
+   var outline=palette.Dark?new SolidColorBrush(Color.FromRgb(137,167,190)):palette.Border;
+   appMenu.Background=palette.Background;appMenu.Foreground=palette.Text;
+   appMenu.BorderBrush=outline;appMenu.BorderThickness=new Thickness(0,0,0,1);
+   var topStyle=new Style(typeof(MenuItem));
+   topStyle.Setters.Add(new Setter(Control.BackgroundProperty,palette.Surface));
+   topStyle.Setters.Add(new Setter(Control.ForegroundProperty,palette.Text));
+   topStyle.Setters.Add(new Setter(Control.BorderBrushProperty,outline));
+   topStyle.Setters.Add(new Setter(Control.BorderThicknessProperty,new Thickness(1)));
+   topStyle.Setters.Add(new Setter(FrameworkElement.MinHeightProperty,23.0));
+   var template=new ControlTemplate(typeof(MenuItem));
+   var root=new FrameworkElementFactory(typeof(Grid));
+   var header=new FrameworkElementFactory(typeof(Border));header.Name="TopChrome";
+   header.SetBinding(Border.BackgroundProperty,new Binding("Background") {RelativeSource=RelativeSource.TemplatedParent});
+   header.SetBinding(Border.BorderBrushProperty,new Binding("BorderBrush") {RelativeSource=RelativeSource.TemplatedParent});
+   header.SetBinding(Border.BorderThicknessProperty,new Binding("BorderThickness") {RelativeSource=RelativeSource.TemplatedParent});
+   header.SetValue(Border.PaddingProperty,new Thickness(9,2,9,2));
+   var content=new FrameworkElementFactory(typeof(ContentPresenter));
+   content.SetValue(ContentPresenter.ContentSourceProperty,"Header");
+   content.SetValue(ContentPresenter.RecognizesAccessKeyProperty,true);
+   header.AppendChild(content);root.AppendChild(header);
+   var popup=new FrameworkElementFactory(typeof(System.Windows.Controls.Primitives.Popup));popup.Name="PART_Popup";
+   popup.SetValue(System.Windows.Controls.Primitives.Popup.PlacementProperty,System.Windows.Controls.Primitives.PlacementMode.Bottom);
+   popup.SetValue(System.Windows.Controls.Primitives.Popup.AllowsTransparencyProperty,true);
+   popup.SetBinding(System.Windows.Controls.Primitives.Popup.PlacementTargetProperty,new Binding {RelativeSource=RelativeSource.TemplatedParent});
+   popup.SetBinding(System.Windows.Controls.Primitives.Popup.IsOpenProperty,new Binding("IsSubmenuOpen") {RelativeSource=RelativeSource.TemplatedParent});
+   var popupBorder=new FrameworkElementFactory(typeof(Border));
+   popupBorder.SetValue(Border.BackgroundProperty,palette.Surface);
+   popupBorder.SetValue(Border.BorderBrushProperty,outline);
+   popupBorder.SetValue(Border.BorderThicknessProperty,new Thickness(1));
+   popupBorder.SetValue(Border.PaddingProperty,new Thickness(2));
+   var presenter=new FrameworkElementFactory(typeof(ItemsPresenter));popupBorder.AppendChild(presenter);
+   popup.AppendChild(popupBorder);root.AppendChild(popup);
+   template.VisualTree=root;
+   var hover=new Trigger {Property=MenuItem.IsHighlightedProperty,Value=true};
+   hover.Setters.Add(new Setter(Border.BackgroundProperty,palette.Selected,"TopChrome"));template.Triggers.Add(hover);
+   var open=new Trigger {Property=MenuItem.IsSubmenuOpenProperty,Value=true};
+   open.Setters.Add(new Setter(Border.BackgroundProperty,palette.Selected,"TopChrome"));
+   open.Setters.Add(new Setter(Border.BorderBrushProperty,palette.Accent,"TopChrome"));template.Triggers.Add(open);
+   topStyle.Setters.Add(new Setter(Control.TemplateProperty,template));
+   foreach(MenuItem top in appMenu.Items){
+    top.Style=topStyle;
+    foreach(var item in top.Items.OfType<MenuItem>()){
+     item.Style=leafStyle;item.MinWidth=200;
+    }
+    foreach(var separator in top.Items.OfType<Separator>()){
+     separator.Background=outline;separator.Margin=new Thickness(4,3,4,3);
+    }
+   }
+  }
   void RepaintGraph() {
    if(graphRows.Items.Count>0) {
     var rows=graphRows.Items.Cast<ListBoxItem>().Select(x=>x.Tag as GraphHistoryRow).Where(x=>x!=null).ToArray();
@@ -715,12 +768,13 @@ namespace DqtGit.Wpf {
   }
   async Task ShowChangeAsync() {
    var file=SelectedChangedFile;var repo=repository;if(file==null||repo==null)return;
+   var selectedItem=files.SelectedItem;
    if(diffMode=="Image")ShowImagePreview(file.Path);
    workingDiffTitle.Text="Working tree diff · "+file.Path;
    StartOperation("Loading diff: "+file.Path+"...");
    var request=generation;try {
     var text=await Task.Run(()=>repo.Diff(file.Path,false));
-    if(request==generation&&file==files.SelectedItem&&repo==repository)diff.ShowDiff(string.IsNullOrEmpty(text)?"No text diff available.":text);
+    if(request==generation&&selectedItem==files.SelectedItem&&repo==repository)diff.ShowDiff(string.IsNullOrEmpty(text)?"No text diff available.":text);
     EndOperation("Diff ready: "+file.Path);
    }catch(Exception ex){EndOperation("Diff failed: "+ex.Message,true);}
   }

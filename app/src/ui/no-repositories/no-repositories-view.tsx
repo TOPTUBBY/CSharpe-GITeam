@@ -1,7 +1,7 @@
 import * as React from 'react'
 import { UiView } from '../ui-view'
 import { Button } from '../lib/button'
-import { Octicon, OcticonSymbol } from '../octicons'
+import { Octicon, OcticonSymbol, syncClockwise } from '../octicons'
 import * as octicons from '../octicons/octicons.generated'
 import {
   WelcomeLeftTopImageUri,
@@ -296,7 +296,17 @@ export class NoRepositoriesView extends React.Component<
       >
         <div className="gitea-section-header">
           <h2>Gitea</h2>
-          <Button onClick={this.loadGiteaRepositories}>Refresh</Button>
+          <Button
+            disabled={this.state.giteaLoading}
+            onClick={this.loadGiteaRepositories}
+            ariaLabel="Refresh Gitea repositories"
+            tooltip="Refresh Gitea repositories"
+          >
+            <Octicon
+              symbol={syncClockwise}
+              className={this.state.giteaLoading ? 'spin' : undefined}
+            />
+          </Button>
         </div>
         {giteaAccounts.length > 1 && (
           <Select
@@ -347,6 +357,7 @@ export class NoRepositoriesView extends React.Component<
         </div>
         {selected !== null && (
           <Button
+            type="submit"
             className="clone-selected-repository"
             onClick={this.onCloneSelectedGiteaRepository}
           >

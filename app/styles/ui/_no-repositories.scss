@@ -2,12 +2,15 @@
   display: flex;
   padding: calc(var(--spacing) * 6);
   align-items: center;
+  min-height: 0;
+  overflow: hidden;
 
   > section {
     display: flex;
     flex-direction: column;
     flex-grow: 1;
     min-width: 0;
+    min-height: 0;
   }
 
   header {
@@ -29,17 +32,20 @@
     align-self: stretch;
     flex-direction: row;
     display: flex;
-    flex-shrink: 0;
+    min-height: 0;
     flex-grow: 1;
+    overflow: hidden;
 
     & > .content-pane {
       display: flex;
       flex-direction: column;
       align-self: stretch;
       flex-shrink: 0;
+      min-height: 0;
       max-width: 50%;
       width: 50%;
       flex-grow: 1;
+      overflow-y: auto;
 
       &:not(:last-child) {
         padding-right: var(--spacing);
@@ -126,9 +132,18 @@
       .service-repository-section {
         display: flex;
         flex-direction: column;
-        flex-shrink: 0;
-        min-height: 0;
-        margin-bottom: var(--spacing-double);
+        flex: 1 0 200px;
+        min-height: 200px;
+        overflow: hidden;
+
+        &:not(:last-child) {
+          margin-bottom: var(--spacing-double);
+        }
+
+        &.gitea-repositories {
+          flex-basis: 280px;
+          min-height: 280px;
+        }
 
         h2 {
           font-size: var(--font-size-md);
@@ -136,9 +151,8 @@
         }
 
         .filter-list {
-          flex: 0 0 230px;
-          height: 230px;
-          min-height: 230px;
+          flex: 1 1 auto;
+          min-height: 0;
         }
       }
 
@@ -158,9 +172,9 @@
       }
 
       .gitea-repository-list {
-        height: 180px;
+        flex: 1 1 auto;
+        min-height: 0;
         overflow-y: auto;
-        border: var(--base-border);
 
         > p {
           padding: var(--spacing);
@@ -175,6 +189,9 @@
           background: transparent;
           color: var(--text-color);
           text-align: left;
+          overflow: hidden;
+          text-overflow: ellipsis;
+          white-space: nowrap;
           cursor: pointer;
 
           &:hover,
@@ -182,6 +199,10 @@
             background: var(--box-selected-background-color);
           }
         }
+      }
+
+      .gitea-repositories .clone-selected-repository {
+        flex-shrink: 0;
       }
     }
 

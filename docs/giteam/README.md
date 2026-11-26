@@ -4,7 +4,7 @@ GITeam-Gitea Manager is based on the complete GitHub Desktop `release-3.7.0` sou
 (upstream commit `f13859b69e7c22f11913adbb4e775621c3908d97`). The original
 MIT license remains at the repository root. The initial target repository's
 license is retained in `ORIGINAL-REPOSITORY-LICENSE`.
-The GITeam package version is 3.7.2 so the new Windows installer upgrades
+The GITeam package version is 3.7.3 so the new Windows installer upgrades
 the previous test builds.
 
 ## Gitea access
@@ -51,9 +51,9 @@ upstream UI. Test against the organization server before deployment.
 
 The `Build GITeam for Windows` GitHub Actions workflow builds:
 
-- `GITeamSetup-3.7.2-x64.exe`: per-user Squirrel installer.
-- `GITeamSetup-3.7.2-x64.msi`: administrator-managed installer.
-- `GITeam-portable-3.7.2-x64.zip`: unpack into a new folder and run `GITeam.exe` without installation.
+- `GITeamSetup-3.7.3-x64.exe`: per-user Squirrel installer.
+- `GITeamSetup-3.7.3-x64.msi`: administrator-managed installer.
+- `GITeam-portable-3.7.3-x64.zip`: unpack into a new folder and run `GITeam.exe` without installation.
 
 The workflow checks every icon group in the portable executable, the Squirrel
 updater and the setup executable before uploading the packages. The distinct

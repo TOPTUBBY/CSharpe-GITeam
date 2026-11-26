@@ -84,11 +84,17 @@ describe('No repositories view with Gitea account', () => {
 
     assert.ok(screen.getByRole('heading', { name: 'Gitea' }))
     assert.ok(screen.getByRole('heading', { name: 'GitHub' }))
+    const refresh = screen.getByRole('button', {
+      name: 'Refresh Gitea repositories',
+    })
+    assert.ok(refresh.querySelector('svg'))
     const repository = await waitFor(() =>
       screen.getByRole('option', { name: 'team/project' })
     )
     fireEvent.click(repository)
-    fireEvent.click(screen.getByRole('button', { name: 'Clone team/project' }))
+    const clone = screen.getByRole('button', { name: 'Clone team/project' })
+    assert.equal(clone.getAttribute('type'), 'submit')
+    fireEvent.click(clone)
     assert.equal(onClone.mock.calls[0].arguments[0], `${url}/team/project.git`)
   })
 })

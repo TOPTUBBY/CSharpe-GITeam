@@ -45,6 +45,7 @@ describe('Accounts preferences', () => {
         accounts={accounts}
         onDotComSignIn={() => dotComSignIns++}
         onEnterpriseSignIn={() => enterpriseSignIns++}
+        onGiteaSignIn={() => {}}
         onLogout={account => signedOut.push(account)}
       />
     )
@@ -90,6 +91,7 @@ describe('Accounts preferences', () => {
         accounts={accounts}
         onDotComSignIn={() => {}}
         onEnterpriseSignIn={() => {}}
+        onGiteaSignIn={() => {}}
         onLogout={() => {}}
       />
     )
@@ -128,7 +130,7 @@ describe('Accounts preferences', () => {
 
     // The GitHub.com account is listed before the enterprise heading and
     // isn't part of any hostname group.
-    const [dotCom, enterpriseHeading] = screen.getAllByRole('heading', {
+    const [, dotCom, enterpriseHeading] = screen.getAllByRole('heading', {
       level: 2,
     })
     assert.strictEqual(dotCom.textContent, 'GitHub.com')
@@ -152,6 +154,7 @@ describe('Accounts preferences', () => {
         ]}
         onDotComSignIn={() => {}}
         onEnterpriseSignIn={() => {}}
+        onGiteaSignIn={() => {}}
         onLogout={() => {}}
       />
     )
@@ -170,6 +173,7 @@ describe('Accounts preferences', () => {
         accounts={[]}
         onDotComSignIn={() => {}}
         onEnterpriseSignIn={() => {}}
+        onGiteaSignIn={() => {}}
         onLogout={() => {}}
       />
     )

@@ -44,12 +44,12 @@ export class WorkflowPushRejectedDialog extends React.Component<
           <p>
             The push was rejected by the server for containing a modification to
             the workflow file <Ref>{this.props.rejectedPath}</Ref>. In order to
-            be able to push to workflow files GitHub Desktop needs to request
-            additional permissions.
+            be able to push to workflow files GITeam-Gitea Manager needs to
+            request additional permissions.
           </p>
           <p>
-            Would you like to open a browser to grant GitHub Desktop permission
-            to update workflow files?
+            Would you like to open a browser to grant GITeam-Gitea Manager
+            permission to update workflow files?
           </p>
         </DialogContent>
         <DialogFooter>

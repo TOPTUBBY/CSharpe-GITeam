@@ -35,6 +35,7 @@ import { trampolineUIHelper as ui } from './trampoline-ui-helper'
 import { getAPIEndpoint, getHTMLURL, isGitHubHost } from '../api'
 import { isDotCom, isGHE, isGist } from '../endpoint-capabilities'
 import { AccountRequiresSignInError } from '../credential-sessions'
+import { getGiteaAccountForOrigin, signOutGiteaAccount } from '../gitea-account'
 import { CredentialOutcome } from '../stats/multi-account-stats'
 
 /** Memoize an async computation so it runs at most once. */
@@ -213,7 +214,8 @@ async function getCredential(
     return undefined
   }
 
-  return useExternalCredentialHelper()
+  return useExternalCredentialHelper() &&
+    getGiteaAccountForOrigin(endpoint) === undefined
     ? getExternalCredential(cred, token)
     : getGenericCredential(cred, token)
 }
@@ -268,10 +270,18 @@ async function storeCredential(cred: Credential, store: Store, token: string) {
     return
   }
 
-  return useExternalCredentialHelper()
+  const endpoint = urlWithoutCredentials(getCredentialUrl(cred))
+  const account = getGiteaAccountForOrigin(endpoint)
+  if (account?.login === cred.get('username')) {
+    // The account credential is stored once at the server root. Keeping
+    // repository copies would leave a usable password after signing out.
+    return
+  }
+
+  return useExternalCredentialHelper() && account === undefined
     ? storeExternalCredential(cred, token)
     : setGenericCredential(
-        urlWithoutCredentials(getCredentialUrl(cred)),
+        endpoint,
         forceUnwrap(`credential missing username`, cred.get('username')),
         forceUnwrap(`credential missing password`, cred.get('password'))
       )
@@ -294,10 +304,16 @@ async function eraseCredential(
     return
   }
 
+  const endpoint = urlWithoutCredentials(getCredentialUrl(cred))
+  const account = getGiteaAccountForOrigin(endpoint)
+  if (account !== undefined && account.login === cred.get('username')) {
+    return signOutGiteaAccount(account)
+  }
+
   return useExternalCredentialHelper()
     ? eraseExternalCredential(cred, token)
     : deleteGenericCredential(
-        urlWithoutCredentials(getCredentialUrl(cred)),
+        endpoint,
         forceUnwrap(`credential missing username`, cred.get('username'))
       )
 }

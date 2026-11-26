@@ -104,6 +104,7 @@ describe('Session recovery dialog', () => {
         accounts={[]}
         onDotComSignIn={() => signIns++}
         onEnterpriseSignIn={() => assert.fail('Unexpected Enterprise sign-in')}
+        onGiteaSignIn={() => {}}
         onLogout={() => assert.fail('Account should already be signed out')}
       />
     )

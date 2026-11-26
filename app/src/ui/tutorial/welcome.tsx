@@ -3,24 +3,17 @@ import * as React from 'react'
 import { encodePathAsUrl } from '../../lib/path'
 
 const CodeImage = encodePathAsUrl(__dirname, 'static/code.svg')
-const TeamDiscussionImage = encodePathAsUrl(
-  __dirname,
-  'static/github-for-teams.svg'
-)
-const CloudServerImage = encodePathAsUrl(
-  __dirname,
-  'static/github-for-business.svg'
-)
+const GiteamLogo = encodePathAsUrl(__dirname, 'static/giteam-logo.png')
 
 export class TutorialWelcome extends React.Component {
   public render() {
     return (
       <div id="tutorial-welcome">
         <div className="header">
-          <h1>Welcome to GitHub Desktop</h1>
+          <h1>Welcome to GITeam-Gitea Manager</h1>
           <p>
-            Use this tutorial to get comfortable with Git, GitHub, and GitHub
-            Desktop.
+            Use this tutorial to get comfortable with Git and GITeam-Gitea
+            Manager.
           </p>
         </div>
         <ul className="definitions">
@@ -31,20 +24,17 @@ export class TutorialWelcome extends React.Component {
             </p>
           </li>
           <li>
-            <img
-              src={TeamDiscussionImage}
-              alt="People with discussion bubbles overhead"
-            />
+            <img src={GiteamLogo} alt="GITeam logo" />
             <p>
-              <strong>GitHub</strong> is where you store your code and
+              <strong>Gitea or GitHub</strong> stores your code and helps you
               collaborate with others.
             </p>
           </li>
           <li>
-            <img src={CloudServerImage} alt="Server stack with cloud" />
+            <img src={GiteamLogo} alt="GITeam logo" />
             <p>
-              <strong>GitHub Desktop</strong> helps you work with GitHub
-              locally.
+              <strong>GITeam-Gitea Manager</strong> helps you work with your
+              repositories locally.
             </p>
           </li>
         </ul>

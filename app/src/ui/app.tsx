@@ -102,6 +102,7 @@ import { TermsAndConditions } from './terms-and-conditions'
 import { PushBranchCommits } from './branches'
 import { CLIInstalled } from './cli-installed'
 import { GenericGitAuthentication } from './generic-git-auth'
+import { GiteaSignIn } from './gitea-sign-in/gitea-sign-in'
 import { ShellError } from './shell'
 import { InitializeLFS, AttributeMismatch } from './lfs'
 import { UpstreamAlreadyExists } from './upstream-already-exists'
@@ -1883,6 +1884,10 @@ export class App extends React.Component<IAppProps, IAppState> {
             onDismissed={onPopupDismissedFn}
           />
         )
+      case PopupType.GiteaSignIn:
+        return (
+          <GiteaSignIn key="gitea-sign-in" onDismissed={onPopupDismissedFn} />
+        )
       case PopupType.AddRepository:
         return (
           <AddExistingRepository
@@ -2940,8 +2945,8 @@ export class App extends React.Component<IAppProps, IAppState> {
             onAccepted={popup.onAccepted}
             onDismissed={onPopupDismissedFn}
           >
-            Copilot will plan your selected changes, and GitHub Desktop will
-            create one or more local commits with their generated messages.
+            Copilot will plan your selected changes, and GITeam-Gitea Manager
+            will create one or more local commits with their generated messages.
             Copilot will not edit your files. You can cancel before local
             acceptance to undo commits created by this run. If Push after
             committing is enabled, all local commits are kept once pushing

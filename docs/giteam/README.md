@@ -1,28 +1,41 @@
-# GITeam status
+# GITeam-Gitea Manager status
 
-GITeam is based on the complete GitHub Desktop `release-3.7.0` source tree
+GITeam-Gitea Manager is based on the complete GitHub Desktop `release-3.7.0` source tree
 (upstream commit `f13859b69e7c22f11913adbb4e775621c3908d97`). The original
 MIT license remains at the repository root. The initial target repository's
 license is retained in `ORIGINAL-REPOSITORY-LICENSE`.
 
 ## Gitea access
 
+Open **File > Options > Accounts > Add Gitea account** (or choose **Sign in to
+Gitea** on the welcome screen). The server defaults to
+`http://10.216.159.44:8008`. Enter a Gitea username and password or personal
+access token. GitHub.com and Gitea accounts can be signed in together.
+
 Use **File > Clone repository > URL** and enter a repository URL such as
 `http://10.216.159.44:8008/owner/repository.git`. Replace `owner` and
-`repository` with the actual Gitea path. When Gitea requires authentication,
-the existing generic Git authentication dialog asks for the Gitea username and
-password. If the Gitea account uses two-factor authentication or server policy
-requires it, use a personal access token in the password field. Credentials
-are handled by the upstream Git credential flow and OS credential storage;
-none are included in this repository.
+`repository` with the actual Gitea path. A saved Gitea account is used for
+Git clone, fetch, and push on the same server origin. If no Gitea account is
+saved, the existing Git authentication dialog asks for credentials. For
+two-factor authentication, enter a current code during sign-in or use a
+personal access token. Credentials are stored in OS credential storage;
+only the server, login, and display name are stored in application settings.
+
+If the Gitea server address changes, sign out of the old Gitea account in
+**Accounts**, then add an account using the new server URL. Existing cloned
+repositories retain their original remote URL. In each repository, change it
+with `git remote set-url origin http://NEW_IP:8008/owner/repository.git`, then
+verify with `git remote -v`. A stable DNS name for Gitea avoids changing each
+repository when its IP changes.
 
 The current server URL uses HTTP. HTTP Basic authentication can expose the
 username and password to anyone able to observe network traffic. Use HTTPS
 when the organization's Gitea server supports it.
 
-This is Git-over-HTTPS access. Gitea account browsing, server-side pull requests,
-issues, and OAuth login are not integrated yet. GitHub-specific features remain
-in the upstream UI. Test against the organization server before deployment.
+This is Git-over-HTTPS access. Gitea repository browsing, server-side pull
+requests, issues, and OAuth login are not integrated yet. GitHub-specific
+features remain in the upstream UI. Test against the organization server
+before deployment.
 
 ## Windows packages
 

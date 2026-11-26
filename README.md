@@ -1,6 +1,6 @@
-# GITeam
+# GITeam-Gitea Manager
 
-GITeam is an early adaptation of [GitHub Desktop](https://github.com/desktop/desktop)
+GITeam-Gitea Manager is an adaptation of [GitHub Desktop](https://github.com/desktop/desktop)
 3.7.0 for an internal Gitea server. The full upstream source tree is included.
 The working branch is `feature/giteam-desktop-3.7.0`; the existing `main` branch
 is preserved.

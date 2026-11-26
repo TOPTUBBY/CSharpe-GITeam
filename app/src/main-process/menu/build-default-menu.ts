@@ -69,10 +69,10 @@ export function buildDefaultMenuTemplate({
 
   if (__DARWIN__) {
     template.push({
-      label: 'GITeam',
+      label: 'GITeam-Gitea Manager',
       submenu: [
         {
-          label: 'About GITeam',
+          label: 'About GITeam-Gitea Manager',
           click: emit('show-about'),
           id: 'about',
         },
@@ -609,7 +609,7 @@ export function buildDefaultMenuTemplate({
         ...helpItems,
         separator,
         {
-          label: '&About GITeam',
+          label: '&About GITeam-Gitea Manager',
           click: emit('show-about'),
           id: 'about',
         },

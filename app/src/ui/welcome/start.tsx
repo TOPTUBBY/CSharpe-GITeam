@@ -8,6 +8,7 @@ import { Button } from '../lib/button'
 import { Loading } from '../lib/loading'
 import { BrowserRedirectMessage } from '../lib/authentication-form'
 import { SamplesURL } from '../../lib/stats'
+import { PopupType } from '../../models/popup'
 
 /**
  * The URL to the sign-up page on GitHub.com. Used in conjunction
@@ -28,19 +29,19 @@ export class Start extends React.Component<IStartProps, {}> {
     return (
       <section
         id="start"
-        aria-label="Welcome to GitHub Desktop"
+        aria-label="Welcome to GITeam-Gitea Manager"
         aria-describedby="start-description"
       >
         <div className="start-content">
           <h1 className="welcome-title">
-            Welcome to <span>GitHub Desktop</span>
+            Welcome to <span>GITeam-Gitea Manager</span>
           </h1>
           {!this.props.loadingBrowserAuth ? (
             <>
               <p id="start-description" className="welcome-text">
-                GitHub Desktop is a seamless way to contribute to projects on
-                GitHub and GitHub Enterprise. Sign in below to get started with
-                your existing projects.
+                GITeam-Gitea Manager helps you work with projects on Gitea,
+                GitHub, and GitHub Enterprise. Sign in to either service, or
+                both, to get started.
               </p>
             </>
           ) : (
@@ -48,6 +49,7 @@ export class Start extends React.Component<IStartProps, {}> {
           )}
 
           <div className="welcome-main-buttons">
+            <Button onClick={this.signInToGitea}>Sign in to Gitea</Button>
             <Button
               type="submit"
               className="button-with-icon"
@@ -96,8 +98,8 @@ export class Start extends React.Component<IStartProps, {}> {
             </LinkButton>
           </p>
           <p>
-            GitHub Desktop sends usage metrics to improve the product and inform
-            feature decisions.{' '}
+            GITeam-Gitea Manager sends usage metrics to improve the product and
+            inform feature decisions.{' '}
             <LinkButton uri={SamplesURL}>
               Learn more about user metrics.
             </LinkButton>
@@ -122,6 +124,10 @@ export class Start extends React.Component<IStartProps, {}> {
 
   private signInToEnterprise = () => {
     this.props.advance(WelcomeStep.SignInToEnterprise)
+  }
+
+  private signInToGitea = () => {
+    this.props.dispatcher.showPopup({ type: PopupType.GiteaSignIn })
   }
 
   private skip = () => {

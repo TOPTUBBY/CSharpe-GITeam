@@ -4,6 +4,7 @@ import { getGenericPassword, getGenericUsername } from '../generic-git-auth'
 import { AccountsStore } from '../stores'
 import { urlWithoutCredentials } from './url-without-credentials'
 import { Account } from '../../models/account'
+import { getGiteaAccountForOrigin } from '../gitea-account'
 
 /**
  * When we're asked for credentials we're typically first asked for the username
@@ -34,21 +35,25 @@ export async function findGenericTrampolineAccount(
 ) {
   const parsedUrl = new URL(remoteUrl)
   const endpoint = urlWithoutCredentials(remoteUrl)
+  const giteaAccount = getGiteaAccountForOrigin(endpoint)
 
   const login =
     parsedUrl.username === ''
-      ? getGenericUsername(endpoint)
+      ? giteaAccount?.login ?? getGenericUsername(endpoint)
       : parsedUrl.username
 
   if (!login) {
     return undefined
   }
 
-  const token = await memoizedGetGenericPassword(
-    trampolineToken,
-    endpoint,
-    login
-  )
+  const token =
+    giteaAccount?.login.toLowerCase() === login.toLowerCase()
+      ? await memoizedGetGenericPassword(
+          trampolineToken,
+          `${giteaAccount.server}/`,
+          giteaAccount.login
+        )
+      : await memoizedGetGenericPassword(trampolineToken, endpoint, login)
 
   if (!token) {
     // We have a username but no password, that warrants a warning

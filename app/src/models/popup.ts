@@ -43,6 +43,7 @@ export enum PopupType {
   CloneRepository = 'CloneRepository',
   CreateBranch = 'CreateBranch',
   SignIn = 'SignIn',
+  GiteaSignIn = 'GiteaSignIn',
   About = 'About',
   InstallGit = 'InstallGit',
   PublishRepository = 'PublishRepository',
@@ -213,6 +214,7 @@ export type PopupDetail =
       targetCommit?: CommitOneLine
     }
   | { type: PopupType.SignIn }
+  | { type: PopupType.GiteaSignIn }
   | { type: PopupType.About }
   | { type: PopupType.InstallGit; path: string }
   | { type: PopupType.PublishRepository; repository: Repository }

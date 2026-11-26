@@ -13,13 +13,24 @@ import { DialogContent, DialogPreferredFocusClassName } from '../dialog'
 import { Avatar } from '../lib/avatar'
 import { CallToAction } from '../lib/call-to-action'
 import { groupAccountsByHost } from '../../lib/group-accounts-by-host'
+import {
+  getGiteaAccounts,
+  GiteaAccountsChangedEvent,
+  IGiteaAccount,
+  signOutGiteaAccount,
+} from '../../lib/gitea-account'
 
 interface IAccountsProps {
   readonly accounts: ReadonlyArray<Account>
 
   readonly onDotComSignIn: () => void
   readonly onEnterpriseSignIn: () => void
+  readonly onGiteaSignIn: () => void
   readonly onLogout: (account: Account) => void
+}
+
+interface IAccountsState {
+  readonly giteaAccounts: ReadonlyArray<IGiteaAccount>
 }
 
 enum SignInType {
@@ -27,13 +38,54 @@ enum SignInType {
   Enterprise,
 }
 
-export class Accounts extends React.Component<IAccountsProps, {}> {
+export class Accounts extends React.Component<IAccountsProps, IAccountsState> {
+  public constructor(props: IAccountsProps) {
+    super(props)
+    this.state = { giteaAccounts: getGiteaAccounts() }
+  }
+
+  public componentDidMount() {
+    window.addEventListener(
+      GiteaAccountsChangedEvent,
+      this.refreshGiteaAccounts
+    )
+  }
+
+  public componentWillUnmount() {
+    window.removeEventListener(
+      GiteaAccountsChangedEvent,
+      this.refreshGiteaAccounts
+    )
+  }
+
+  private refreshGiteaAccounts = () => {
+    this.setState({ giteaAccounts: getGiteaAccounts() })
+  }
+
   public render() {
     const { accounts } = this.props
     const dotComAccounts = accounts.filter(isDotComAccount)
 
     return (
       <DialogContent className="accounts-tab">
+        <div className="accounts-section">
+          <h2>Gitea</h2>
+          {this.state.giteaAccounts.map(account => (
+            <Row key={account.server} className="account-info">
+              <div className="user-info-container">
+                <div className="user-info">
+                  <div className="name">{account.name}</div>
+                  <div className="login">
+                    @{account.login} · {new URL(account.server).host}
+                  </div>
+                </div>
+              </div>
+              <Button onClick={this.signOutGitea(account)}>Sign out</Button>
+            </Row>
+          ))}
+          <Button onClick={this.props.onGiteaSignIn}>Add Gitea account</Button>
+        </div>
+
         <div className="accounts-section">
           <h2>GitHub.com</h2>
           {dotComAccounts.map(account =>
@@ -128,6 +180,12 @@ export class Accounts extends React.Component<IAccountsProps, {}> {
 
   private onEnterpriseSignIn = () => {
     this.props.onEnterpriseSignIn()
+  }
+
+  private signOutGitea = (account: IGiteaAccount) => () => {
+    signOutGiteaAccount(account).catch(e =>
+      log.error('Could not remove Gitea credential', e)
+    )
   }
 
   private renderSignIn(type: SignInType) {

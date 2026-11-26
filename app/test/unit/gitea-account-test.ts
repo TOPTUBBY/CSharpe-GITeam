@@ -8,6 +8,7 @@ import {
 } from 'node:http'
 import { AddressInfo } from 'node:net'
 import {
+  getGiteaAuthorEmail,
   getGiteaAccounts,
   listGiteaRepositories,
   normalizeGiteaServer,
@@ -166,5 +167,22 @@ describe('Gitea account', () => {
     assert.equal(authorizations.length, 4)
     assert.equal(authorizations[1], 'token my-token')
     assert.equal(authorizations[3], 'token my-token')
+  })
+
+  it('reads an existing Gitea account email for Git author selection', async t => {
+    const { server, url } = await startServer((request, response) => {
+      assert.equal(request.url, '/api/v1/user')
+      response.setHeader('Content-Type', 'application/json')
+      response.end(
+        JSON.stringify({ login: 'alice', email: 'alice@company.test' })
+      )
+    })
+    t.after(() => server.close())
+    t.mock.method(TokenStore, 'getItem', async () => 'password')
+
+    assert.equal(
+      await getGiteaAuthorEmail({ server: url, login: 'alice', name: 'Alice' }),
+      'alice@company.test'
+    )
   })
 })

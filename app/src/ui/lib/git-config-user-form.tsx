@@ -1,15 +1,16 @@
 import * as React from 'react'
 import { TextBox } from './text-box'
 import { Row } from './row'
-import {
-  Account,
-  isDotComAccount,
-  isEnterpriseAccount,
-} from '../../models/account'
+import { Account, isDotComAccount } from '../../models/account'
 import { Select } from './select'
 import { GitEmailNotFoundWarning } from './git-email-not-found-warning'
 import { getStealthEmailForAccount } from '../../lib/email'
 import memoizeOne from 'memoize-one'
+import {
+  getGiteaAccounts,
+  getGiteaAuthorEmail,
+  GiteaAccountsChangedEvent,
+} from '../../lib/gitea-account'
 
 const OtherEmailSelectValue = 'Other'
 
@@ -25,6 +26,7 @@ interface IGitConfigUserFormProps {
    * when used from the Preferences dialog it should contain all accounts.
    */
   readonly accounts: ReadonlyArray<Account>
+  readonly includeGiteaAccounts?: boolean
   readonly disabled?: boolean
 
   readonly onNameChanged: (name: string) => void
@@ -40,12 +42,17 @@ interface IGitConfigUserFormState {
    * enter a custom email address.
    */
   readonly emailIsOther: boolean
+  readonly giteaEmails: ReadonlyArray<{
+    readonly email: string
+    readonly server: string
+    readonly login: string
+  }>
 }
 
 type AccountEmail = {
   readonly email: string
   readonly normalizedEmail: string
-  readonly account: Account
+  readonly source: string
 }
 
 /**
@@ -61,6 +68,7 @@ export class GitConfigUserForm extends React.Component<
   IGitConfigUserFormState
 > {
   private emailInputRef = React.createRef<TextBox>()
+  private mounted = false
 
   private getAccountEmailsFromAccounts = memoizeOne(
     (accounts: ReadonlyArray<Account>) => {
@@ -83,7 +91,13 @@ export class GitConfigUserForm extends React.Component<
 
           if (!seenEmails.has(normalizedEmail)) {
             seenEmails.add(normalizedEmail)
-            accountEmails.push({ email, normalizedEmail, account })
+            accountEmails.push({
+              email,
+              normalizedEmail,
+              source: isDotComAccount(account)
+                ? 'GitHub.com'
+                : 'GitHub Enterprise',
+            })
           }
         }
       }
@@ -98,6 +112,41 @@ export class GitConfigUserForm extends React.Component<
     this.state = {
       emailIsOther:
         !this.isValidEmail(props.email) && !props.isLoadingGitConfig,
+      giteaEmails: [],
+    }
+  }
+
+  public componentDidMount() {
+    this.mounted = true
+    if (this.props.includeGiteaAccounts) {
+      window.addEventListener(GiteaAccountsChangedEvent, this.loadGiteaEmails)
+      this.loadGiteaEmails()
+    }
+  }
+
+  public componentWillUnmount() {
+    this.mounted = false
+    window.removeEventListener(GiteaAccountsChangedEvent, this.loadGiteaEmails)
+  }
+
+  private loadGiteaEmails = async () => {
+    const accounts = getGiteaAccounts()
+    const emails = await Promise.all(
+      accounts.map(async account => {
+        try {
+          const email = await getGiteaAuthorEmail(account)
+          return email === null ? null : { email, ...account }
+        } catch {
+          return null
+        }
+      })
+    )
+    if (this.mounted) {
+      this.setState({
+        giteaEmails: emails.filter(
+          (item): item is NonNullable<typeof item> => item !== null
+        ),
+      })
     }
   }
 
@@ -120,7 +169,11 @@ export class GitConfigUserForm extends React.Component<
     // otherwise.
     // If the "Other email" input field is currently focused, we won't hide it
     // from the user, to prevent annoying UI glitches.
-    if (prevProps.email !== this.props.email && !isEmailInputFocused) {
+    if (
+      (prevProps.email !== this.props.email ||
+        prevState.giteaEmails !== this.state.giteaEmails) &&
+      !isEmailInputFocused
+    ) {
       this.setState({
         emailIsOther:
           !this.isValidEmail(this.props.email) &&
@@ -172,11 +225,7 @@ export class GitConfigUserForm extends React.Component<
     // When the user signed in both accounts, show a suffix to differentiate
     // the origin of each email address
     const shouldShowAccountType =
-      this.props.accounts.some(isDotComAccount) &&
-      this.props.accounts.some(isEnterpriseAccount)
-
-    const accountSuffix = (account: Account) =>
-      isDotComAccount(account) ? '(GitHub.com)' : '(GitHub Enterprise)'
+      new Set(this.accountEmails.map(item => item.source)).size > 1
 
     return (
       <Row>
@@ -190,7 +239,7 @@ export class GitConfigUserForm extends React.Component<
         >
           {this.accountEmails.map(e => (
             <option key={e.email} value={e.email}>
-              {e.email} {shouldShowAccountType && accountSuffix(e.account)}
+              {e.email} {shouldShowAccountType && `(${e.source})`}
             </option>
           ))}
           <option key={OtherEmailSelectValue} value={OtherEmailSelectValue}>
@@ -231,7 +280,21 @@ export class GitConfigUserForm extends React.Component<
   }
 
   private get accountEmails(): ReadonlyArray<AccountEmail> {
-    return this.getAccountEmailsFromAccounts(this.props.accounts)
+    const githubEmails = this.getAccountEmailsFromAccounts(this.props.accounts)
+    const seen = new Set(githubEmails.map(item => item.normalizedEmail))
+    const emails = [...githubEmails]
+    for (const account of this.state?.giteaEmails ?? []) {
+      const normalizedEmail = account.email.toLowerCase()
+      if (!seen.has(normalizedEmail)) {
+        seen.add(normalizedEmail)
+        emails.push({
+          email: account.email,
+          normalizedEmail,
+          source: `Gitea ${account.server}`,
+        })
+      }
+    }
+    return emails
   }
 
   private onEmailSelectChange = (event: React.FormEvent<HTMLSelectElement>) => {

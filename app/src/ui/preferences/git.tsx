@@ -173,6 +173,7 @@ export class Git extends React.Component<IGitProps> {
           name={this.props.name}
           isLoadingGitConfig={this.props.isLoadingGitConfig}
           accounts={this.props.accounts}
+          includeGiteaAccounts={true}
           onEmailChanged={this.props.onEmailChanged}
           onNameChanged={this.props.onNameChanged}
         />

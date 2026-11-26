@@ -92,7 +92,7 @@ export class CloneGiteaRepository extends React.PureComponent<ICloneGiteaReposit
             <Row className="local-path-field">
               <TextBox
                 value={this.props.path}
-                label={__DARWIN__ ? 'Local Path' : 'Local path'}
+                label={__DARWIN__ ? 'Gitea Local Path' : 'Gitea local path'}
                 placeholder="repository path"
                 onValueChanged={this.props.onPathChanged}
               />

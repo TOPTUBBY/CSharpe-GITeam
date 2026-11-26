@@ -13,21 +13,26 @@ assert.ok(expected.size >= 7, 'GITeam icon is missing expected sizes')
 
 for (const path of [
   'dist/GITeam-win32-x64/GITeam.exe',
+  'dist/GITeam-win32-x64/Squirrel.exe',
   'dist/GITeamSetup-x64.exe',
 ]) {
   const exe = NtExecutable.from(readFileSync(path))
   const resources = NtExecutableResource.from(exe)
   const groups = Resource.IconGroupEntry.fromEntries(resources.entries)
   assert.ok(groups.length > 0, `${path} has no icon group`)
-  const matches = groups.some(group => {
+  for (const group of groups) {
     const actual = group
       .getIconItemsFromEntries(resources.entries)
       .map(icon => hash(icon.generate()))
-    return (
+    const matches =
       actual.length === expected.size &&
       actual.every(item => expected.has(item))
+    assert.ok(
+      matches,
+      `${path} icon group ${group.id} (${group.lang}) is not GITeam`
     )
-  })
-  assert.ok(matches, `${path} does not contain the GITeam icon`)
-  process.stdout.write(`Verified GITeam icon in ${path}\n`)
+  }
+  process.stdout.write(
+    `Verified all ${groups.length} GITeam icon groups in ${path}\n`
+  )
 }

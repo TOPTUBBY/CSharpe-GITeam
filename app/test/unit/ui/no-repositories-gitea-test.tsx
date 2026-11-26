@@ -6,6 +6,7 @@ import * as React from 'react'
 import { NoRepositoriesView } from '../../../src/ui/no-repositories/no-repositories-view'
 import { TokenStore } from '../../../src/lib/stores/token-store'
 import { Account } from '../../../src/models/account'
+import { createMockAPIRepository } from '../../helpers/mock-api'
 import { fireEvent, render, screen, waitFor } from '../../helpers/ui/render'
 
 describe('No repositories view with Gitea account', () => {
@@ -65,7 +66,17 @@ describe('No repositories view with Gitea account', () => {
         onResumeTutorialRepository={() => {}}
         tutorialPaused={false}
         apiRepositories={
-          new Map([[github, { repositories: [], loading: false }]])
+          new Map([
+            [
+              github,
+              {
+                repositories: [
+                  createMockAPIRepository({ name: 'github-project' }),
+                ],
+                loading: false,
+              },
+            ],
+          ])
         }
         onRefreshRepositories={() => {}}
       />

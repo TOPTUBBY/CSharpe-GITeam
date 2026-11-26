@@ -235,6 +235,10 @@ export class CloneRepository extends React.Component<
     super(props)
 
     const defaultDirectory = null
+    const giteaAccounts = getGiteaAccounts()
+    const selectedGiteaAccount = giteaAccounts.find(account =>
+      props.initialURL?.startsWith(`${account.server}/`)
+    )
 
     const initialBaseTabState: IBaseTabState = {
       error: null,
@@ -244,13 +248,14 @@ export class CloneRepository extends React.Component<
     }
 
     this.state = {
-      giteaAccounts: getGiteaAccounts(),
+      giteaAccounts,
       giteaRepositories: null,
       giteaLoading: false,
       giteaError: null,
       giteaTabState: {
         kind: 'giteaTabState',
-        selectedServer: getGiteaAccounts()[0]?.server ?? '',
+        selectedServer:
+          selectedGiteaAccount?.server ?? giteaAccounts[0]?.server ?? '',
         selectedItem: null,
         filterText: '',
         ...initialBaseTabState,
@@ -331,10 +336,13 @@ export class CloneRepository extends React.Component<
   }
 
   private initializePath = async () => {
-    const initialPath = await getDefaultDir()
+    const [initialPath, giteaPath] = await Promise.all([
+      getDefaultDir(),
+      getDefaultDir('gitea'),
+    ])
     const gitHubTabState = { ...this.state.gitHubTabState, path: initialPath }
     const urlTabState = { ...this.state.urlTabState, path: initialPath }
-    const giteaTabState = { ...this.state.giteaTabState, path: initialPath }
+    const giteaTabState = { ...this.state.giteaTabState, path: giteaPath }
     this.setState({ initialPath, gitHubTabState, urlTabState, giteaTabState })
 
     // Update the local path based on the current url now that we have an
@@ -1109,7 +1117,10 @@ export class CloneRepository extends React.Component<
     )
     this.props.onDismissed()
 
-    setDefaultDir(Path.resolve(path, '..'))
+    setDefaultDir(
+      Path.resolve(path, '..'),
+      request.tab === CloneRepositoryTab.Gitea ? 'gitea' : 'github'
+    )
   }
 
   private onWindowFocus = () => {

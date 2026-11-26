@@ -136,7 +136,9 @@
         }
 
         .filter-list {
+          flex: 0 0 230px;
           height: 230px;
+          min-height: 230px;
         }
       }
 
@@ -168,6 +170,7 @@
           display: block;
           width: 100%;
           padding: var(--spacing-half) var(--spacing);
+          font-size: var(--font-size);
           border: 0;
           background: transparent;
           color: var(--text-color);

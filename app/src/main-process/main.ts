@@ -835,6 +835,11 @@ function createWindow() {
     mainWindow = null
     if (!__DARWIN__ && !preventQuit) {
       app.quit()
+      if (__WIN32__) {
+        // A closed Windows window must not leave the Electron main process
+        // running without a UI. Give normal shutdown time to finish first.
+        setTimeout(() => app.exit(0), 3000).unref()
+      }
     }
   })
 

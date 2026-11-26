@@ -1,13 +1,14 @@
 import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
 import { AddressInfo } from 'node:net'
+import * as Path from 'node:path'
 import { describe, it } from 'node:test'
 import * as React from 'react'
 import { CloneRepositoryTab } from '../../../src/models/clone-repository-tab'
 import { CloneRepository } from '../../../src/ui/clone-repository/clone-repository'
 import { TokenStore } from '../../../src/lib/stores/token-store'
 import type { Dispatcher } from '../../../src/ui/dispatcher'
-import { setDefaultDir } from '../../../src/ui/lib/default-dir'
+import { getDefaultDir, setDefaultDir } from '../../../src/ui/lib/default-dir'
 import { createTempDirectory } from '../../helpers/temp'
 import { fireEvent, render, screen, waitFor } from '../../helpers/ui/render'
 
@@ -38,6 +39,7 @@ describe('Clone Gitea repository', () => {
 
     const previousAccounts = localStorage.getItem('giteam/gitea/accounts')
     const previousDir = localStorage.getItem('last-clone-location')
+    const previousGiteaDir = localStorage.getItem('last-gitea-clone-location')
     localStorage.setItem(
       'giteam/gitea/accounts',
       JSON.stringify([{ server: url, login: 'alice', name: 'Alice' }])
@@ -53,6 +55,11 @@ describe('Clone Gitea repository', () => {
       } else {
         localStorage.setItem('last-clone-location', previousDir)
       }
+      if (previousGiteaDir === null) {
+        localStorage.removeItem('last-gitea-clone-location')
+      } else {
+        localStorage.setItem('last-gitea-clone-location', previousGiteaDir)
+      }
     })
     t.mock.method(TokenStore, 'getItem', async () => 'password')
     const electron = await import('electron')
@@ -62,7 +69,10 @@ describe('Clone Gitea repository', () => {
       electron.ipcRenderer.send = previousSend
     })
 
-    setDefaultDir(await createTempDirectory(t))
+    const githubDirectory = await createTempDirectory(t)
+    const giteaDirectory = await createTempDirectory(t)
+    setDefaultDir(githubDirectory)
+    setDefaultDir(giteaDirectory, 'gitea')
     const clone = t.mock.fn<Dispatcher['clone']>()
     const dispatcher: Pick<Dispatcher, 'clone' | 'closeFoldout'> = {
       clone,
@@ -89,6 +99,15 @@ describe('Clone Gitea repository', () => {
     assert.ok(screen.getByText('Gitea', { exact: true }))
     assert.ok(screen.getByText('GitHub', { exact: true }))
     fireEvent.click(repository)
+    const pathInput = screen.getByRole('textbox', {
+      name: /Local path/i,
+      hidden: true,
+    })
+    assert.ok(pathInput instanceof HTMLInputElement)
+    assert.ok(screen.getByText('Gitea local path'))
+    await waitFor(() =>
+      assert.equal(pathInput.value, Path.join(giteaDirectory, 'project'))
+    )
     const cloneButton = screen.getByRole('button', {
       name: 'Clone',
       hidden: true,
@@ -99,5 +118,7 @@ describe('Clone Gitea repository', () => {
     fireEvent.click(cloneButton)
     await waitFor(() => assert.equal(clone.mock.callCount(), 1))
     assert.equal(clone.mock.calls[0].arguments[0], `${url}/team/project.git`)
+    assert.equal(await getDefaultDir(), githubDirectory)
+    assert.equal(await getDefaultDir('gitea'), giteaDirectory)
   })
 })

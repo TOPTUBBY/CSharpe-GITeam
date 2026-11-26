@@ -147,6 +147,26 @@ async function requestWithCredential(
   return JSON.parse(response.body) as unknown
 }
 
+/** Read the signed-in user's commit email, including older saved accounts. */
+export async function getGiteaAuthorEmail(
+  account: IGiteaAccount
+): Promise<string | null> {
+  const password = await getGenericPassword(`${account.server}/`, account.login)
+  if (password === null) {
+    return null
+  }
+  const user = await requestWithCredential(account, password, '/api/v1/user')
+  if (
+    typeof user !== 'object' ||
+    user === null ||
+    !('email' in user) ||
+    typeof user.email !== 'string'
+  ) {
+    return null
+  }
+  return user.email.trim() || null
+}
+
 /** List repositories owned by or contributed to by the signed-in user. */
 export async function listGiteaRepositories(
   account: IGiteaAccount

@@ -27,15 +27,24 @@ jobs:
         env:
           NODE_ENV: production
       - run: node script/verify-windows-icons.mjs
+      - name: Read package version
+        id: package-version
+        shell: pwsh
+        run: |
+          $version = (Get-Content app/package.json | ConvertFrom-Json).version
+          "version=$version" >> $env:GITHUB_OUTPUT
       - name: Create portable ZIP
         shell: pwsh
         run: |
-          Compress-Archive -Path 'dist/GITeam-win32-x64/*' -DestinationPath 'dist/GITeam-portable-x64.zip' -Force
+          $version = '${{ steps.package-version.outputs.version }}'
+          Compress-Archive -Path 'dist/GITeam-win32-x64/*' -DestinationPath "dist/GITeam-portable-${version}-x64.zip" -Force
+          Copy-Item 'dist/GITeamSetup-x64.exe' "dist/GITeamSetup-${version}-x64.exe"
+          Copy-Item 'dist/GITeamSetup-x64.msi' "dist/GITeamSetup-${version}-x64.msi"
       - uses: actions/upload-artifact@v4
         with:
-          name: GITeam-Windows-x64
+          name: GITeam-Windows-${{ steps.package-version.outputs.version }}-x64
           path: |
-            dist/GITeam-portable-x64.zip
-            dist/GITeamSetup-x64.exe
-            dist/GITeamSetup-x64.msi
+            dist/GITeam-portable-${{ steps.package-version.outputs.version }}-x64.zip
+            dist/GITeamSetup-${{ steps.package-version.outputs.version }}-x64.exe
+            dist/GITeamSetup-${{ steps.package-version.outputs.version }}-x64.msi
           if-no-files-found: error

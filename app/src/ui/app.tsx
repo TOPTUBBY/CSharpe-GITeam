@@ -103,7 +103,10 @@ import { PushBranchCommits } from './branches'
 import { CLIInstalled } from './cli-installed'
 import { GenericGitAuthentication } from './generic-git-auth'
 import { GiteaSignIn } from './gitea-sign-in/gitea-sign-in'
-import { getGiteaAccounts } from '../lib/gitea-account'
+import {
+  getGiteaAccountForOrigin,
+  getGiteaAccounts,
+} from '../lib/gitea-account'
 import { ShellError } from './shell'
 import { InitializeLFS, AttributeMismatch } from './lfs'
 import { UpstreamAlreadyExists } from './upstream-already-exists'
@@ -850,8 +853,14 @@ export class App extends React.Component<IAppProps, IAppState> {
     let initialURL: string | null = null
 
     if (cloneUrl !== undefined) {
+      let isGiteaURL = false
+      try {
+        isGiteaURL = getGiteaAccountForOrigin(cloneUrl) !== undefined
+      } catch {
+        // A manually supplied URL is validated in the clone dialog.
+      }
       this.props.dispatcher.changeCloneRepositoriesTab(
-        CloneRepositoryTab.Generic
+        isGiteaURL ? CloneRepositoryTab.Gitea : CloneRepositoryTab.Generic
       )
       initialURL = cloneUrl
     } else if (

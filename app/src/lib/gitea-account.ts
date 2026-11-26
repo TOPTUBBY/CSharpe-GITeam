@@ -2,6 +2,8 @@ import {
   deleteGenericCredential,
   setGenericCredential,
 } from './generic-git-auth'
+import * as http from 'http'
+import * as https from 'https'
 
 export const DefaultGiteaServer = 'http://10.216.159.44:8008'
 export const GiteaAccountsChangedEvent = 'giteam-gitea-accounts-changed'
@@ -66,6 +68,46 @@ function emitAccountsChanged() {
   window.dispatchEvent(new window.Event(GiteaAccountsChangedEvent))
 }
 
+function requestGiteaUser(
+  server: string,
+  authorization: string,
+  otp: string
+): Promise<{ status: number; body: string }> {
+  const url = new URL('/api/v1/user', server)
+  const client = url.protocol === 'https:' ? https : http
+  const headers: Record<string, string> = {
+    Accept: 'application/json',
+    Authorization: authorization,
+  }
+  if (otp.length > 0) {
+    headers['X-Gitea-OTP'] = otp
+  }
+
+  return new Promise((resolve, reject) => {
+    const request = client.get(url, { headers, timeout: 15000 }, response => {
+      const chunks: Buffer[] = []
+      let size = 0
+      response.on('data', (chunk: Buffer) => {
+        size += chunk.length
+        if (size > 1024 * 1024) {
+          request.destroy(new Error('Gitea response is too large.'))
+          return
+        }
+        chunks.push(chunk)
+      })
+      response.on('error', reject)
+      response.on('end', () =>
+        resolve({
+          status: response.statusCode ?? 0,
+          body: Buffer.concat(chunks).toString('utf8'),
+        })
+      )
+    })
+    request.on('timeout', () => request.destroy(new Error('Gitea timed out.')))
+    request.on('error', reject)
+  })
+}
+
 export async function signOutGiteaAccount(account: IGiteaAccount) {
   await deleteGenericCredential(`${account.server}/`, account.login)
   localStorage.setItem(
@@ -89,40 +131,19 @@ export async function signInToGitea(
     throw new Error('Enter your Gitea username and password or access token.')
   }
 
-  const encoded = new TextEncoder().encode(`${username}:${password}`)
-  const basic = btoa(
-    Array.from(encoded, byte => String.fromCharCode(byte)).join('')
+  const code = otp.trim()
+  const basic = Buffer.from(`${username}:${password}`, 'utf8').toString(
+    'base64'
   )
-  const headers: Record<string, string> = {
-    Accept: 'application/json',
-    Authorization: `Basic ${basic}`,
+  let response = await requestGiteaUser(server, `Basic ${basic}`, code)
+  if (response.status === 401 && code.length === 0) {
+    response = await requestGiteaUser(server, `token ${password}`, '')
   }
-  if (otp.trim().length > 0) {
-    headers['X-Gitea-OTP'] = otp.trim()
-  }
-
-  const url = `${server}/api/v1/user`
-  const options: RequestInit = {
-    method: 'GET',
-    headers,
-    cache: 'no-store',
-    redirect: 'error',
-  }
-  let response = await fetch(url, options)
-  if (response.status === 401 && otp.trim().length === 0) {
-    response = await fetch(url, {
-      ...options,
-      headers: {
-        Accept: 'application/json',
-        Authorization: `token ${password}`,
-      },
-    })
-  }
-  if (!response.ok) {
+  if (response.status !== 200) {
     throw new Error(`Gitea sign in failed (HTTP ${response.status}).`)
   }
 
-  const user: unknown = await response.json()
+  const user: unknown = JSON.parse(response.body)
   if (
     typeof user !== 'object' ||
     user === null ||

@@ -1,6 +1,13 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import {
+  createServer,
+  IncomingMessage,
+  Server,
+  ServerResponse,
+} from 'node:http'
+import { AddressInfo } from 'node:net'
+import {
   getGiteaAccounts,
   normalizeGiteaServer,
   signInToGitea,
@@ -9,6 +16,15 @@ import {
 import { getGenericPassword } from '../../src/lib/generic-git-auth'
 import { findGenericTrampolineAccount } from '../../src/lib/trampoline/find-account'
 import { TokenStore } from '../../src/lib/stores/token-store'
+
+async function startServer(
+  handler: (request: IncomingMessage, response: ServerResponse) => void
+): Promise<{ server: Server; url: string }> {
+  const server = createServer(handler)
+  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
+  const address = server.address() as AddressInfo
+  return { server, url: `http://127.0.0.1:${address.port}` }
+}
 
 describe('Gitea account', () => {
   it('only accepts a server origin', () => {
@@ -42,33 +58,36 @@ describe('Gitea account', () => {
       'deleteItem',
       async (key: string, login: string) => passwords.delete(`${key}/${login}`)
     )
-    const fetchMock = t.mock.method(globalThis, 'fetch', async () =>
-      Response.json({ login: 'alice', full_name: 'Alice' })
-    )
+    const requests: Array<{ path: string; authorization: string }> = []
+    const { server, url } = await startServer((request, response) => {
+      requests.push({
+        path: request.url ?? '',
+        authorization: request.headers.authorization ?? '',
+      })
+      response.setHeader('Content-Type', 'application/json')
+      response.end(JSON.stringify({ login: 'alice', full_name: 'Alice' }))
+    })
+    t.after(() => server.close())
 
-    const account = await signInToGitea(
-      'http://10.216.159.44:8008',
-      'alice',
-      'secret',
-      ''
-    )
+    const account = await signInToGitea(url, 'alice', 'secret', '')
     assert.equal(account.login, 'alice')
     assert.equal(getGiteaAccounts().length, 1)
-    assert.equal(
-      fetchMock.mock.calls[0].arguments[0],
-      'http://10.216.159.44:8008/api/v1/user'
-    )
-    assert.equal(
-      await getGenericPassword('http://10.216.159.44:8008/', 'alice'),
-      'secret'
-    )
+    assert.deepEqual(requests, [
+      {
+        path: '/api/v1/user',
+        authorization: `Basic ${Buffer.from('alice:secret').toString(
+          'base64'
+        )}`,
+      },
+    ])
+    assert.equal(await getGenericPassword(`${url}/`, 'alice'), 'secret')
     assert.deepEqual(
       await findGenericTrampolineAccount(
         'gitea-test',
-        'http://10.216.159.44:8008/alice/project.git'
+        `${url}/alice/project.git`
       ),
       {
-        endpoint: 'http://10.216.159.44:8008/alice/project.git',
+        endpoint: `${url}/alice/project.git`,
         login: 'alice',
         token: 'secret',
       }
@@ -83,23 +102,18 @@ describe('Gitea account', () => {
 
     await signOutGiteaAccount(account)
     assert.equal(getGiteaAccounts().length, 0)
-    assert.equal(
-      await getGenericPassword('http://10.216.159.44:8008/', 'alice'),
-      null
-    )
+    assert.equal(await getGenericPassword(`${url}/`, 'alice'), null)
     localStorage.clear()
   })
 
   it('does not save failed sign-ins', async t => {
     localStorage.clear()
-    t.mock.method(
-      globalThis,
-      'fetch',
-      async () => new Response('', { status: 403 })
-    )
-    await assert.rejects(() =>
-      signInToGitea('https://gitea.test', 'alice', 'bad', '')
-    )
+    const { server, url } = await startServer((_request, response) => {
+      response.statusCode = 403
+      response.end()
+    })
+    t.after(() => server.close())
+    await assert.rejects(() => signInToGitea(url, 'alice', 'bad', ''))
     assert.deepEqual(getGiteaAccounts(), [])
   })
 })

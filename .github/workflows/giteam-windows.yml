@@ -1,0 +1,39 @@
+name: Build GITeam for Windows
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - feature/giteam-desktop-3.7.0
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    permissions:
+      contents: read
+    env:
+      NODE_ENV: production
+      RELEASE_CHANNEL: development
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run build:prod
+      - run: npm run package
+      - name: Create portable ZIP
+        shell: pwsh
+        run: |
+          Compress-Archive -Path 'dist/GITeam-win32-x64/*' -DestinationPath 'dist/GITeam-portable-x64.zip' -Force
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GITeam-Windows-x64
+          path: |
+            dist/GITeam-portable-x64.zip
+            dist/GITeamSetup-x64.exe
+            dist/GITeamSetup-x64.msi
+          if-no-files-found: error

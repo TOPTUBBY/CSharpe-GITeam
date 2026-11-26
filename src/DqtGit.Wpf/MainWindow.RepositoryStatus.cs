@@ -16,6 +16,16 @@ namespace DqtGit.Wpf {
   public string Path {get;private set;}
   string badge="";
   string hint="";
+  int changedCount, aheadCount, behindCount;
+  public int ChangedCount {get{return changedCount;}set{changedCount=value;Changed("ChangeBadge");Changed("ChangeVisibility");}}
+  public int AheadCount {get{return aheadCount;}set{aheadCount=value;Changed("PushBadge");Changed("PushVisibility");}}
+  public int BehindCount {get{return behindCount;}set{behindCount=value;Changed("PullBadge");Changed("PullVisibility");}}
+  public string ChangeBadge {get{return "● "+changedCount;}}
+  public string PushBadge {get{return "↑ "+aheadCount;}}
+  public string PullBadge {get{return "↓ "+behindCount;}}
+  public Visibility ChangeVisibility {get{return changedCount>0?Visibility.Visible:Visibility.Collapsed;}}
+  public Visibility PushVisibility {get{return aheadCount>0?Visibility.Visible:Visibility.Collapsed;}}
+  public Visibility PullVisibility {get{return behindCount>0?Visibility.Visible:Visibility.Collapsed;}}
   public string Badge {get{return badge;}set{badge=value;Changed("Badge");}}
   public string Hint {get{return hint;}set{hint=value;Changed("Hint");}}
   public RepositoryOption(string path){Path=path;}
@@ -47,18 +57,40 @@ namespace DqtGit.Wpf {
    return paths.Select(CanonicalRepositoryPath).Where(x=>x!=null)
     .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
   }
+  static readonly Brush ChangedColor=StatusColor(30,102,137);
+  static readonly Brush PushColor=StatusColor(10,119,66);
+  static readonly Brush PullColor=StatusColor(152,79,12);
+  static Brush StatusColor(byte r,byte g,byte b){var brush=new SolidColorBrush(Color.FromRgb(r,g,b));brush.Freeze();return brush;}
+  static FrameworkElementFactory IndicatorBadgeTemplate(string text,string visible,Brush color){
+   var badge=new FrameworkElementFactory(typeof(Border));
+   badge.SetValue(Border.BackgroundProperty,color);
+   badge.SetValue(Border.CornerRadiusProperty,new CornerRadius(3));
+   badge.SetValue(Border.PaddingProperty,new Thickness(5,1,5,1));
+   badge.SetValue(Border.MarginProperty,new Thickness(3,0,0,0));
+   badge.SetBinding(UIElement.VisibilityProperty,new Binding(visible));
+   var label=new FrameworkElementFactory(typeof(TextBlock));
+   label.SetValue(TextBlock.ForegroundProperty,Brushes.White);
+   label.SetValue(TextBlock.FontWeightProperty,FontWeights.SemiBold);
+   label.SetBinding(TextBlock.TextProperty,new Binding(text));
+   badge.AppendChild(label);return badge;
+  }
+  static Border IndicatorBadge(string content,Brush color){
+   return new Border {Background=color,CornerRadius=new CornerRadius(3),Padding=new Thickness(5,1,5,1),Margin=new Thickness(4,0,0,0),Child=new TextBlock {Text=content,Foreground=Brushes.White,FontWeight=FontWeights.SemiBold}};
+  }
   void ConfigureRepositoryPicker(){
    TextSearch.SetTextPath(repositoryPath,"Path");
    var template=new DataTemplate(typeof(RepositoryOption));
    var row=new FrameworkElementFactory(typeof(DockPanel));
    row.SetValue(FrameworkElement.MinWidthProperty,170.0);
-   var badge=new FrameworkElementFactory(typeof(TextBlock));
-   badge.SetValue(DockPanel.DockProperty,Dock.Right);
-   badge.SetValue(TextBlock.FontWeightProperty,FontWeights.Bold);
-   badge.SetValue(TextBlock.MarginProperty,new Thickness(10,0,5,0));
-   badge.SetBinding(TextBlock.TextProperty,new Binding("Badge"));
-   badge.SetBinding(TextBlock.ToolTipProperty,new Binding("Hint"));
-   row.AppendChild(badge);
+   var badges=new FrameworkElementFactory(typeof(StackPanel));
+   badges.SetValue(StackPanel.OrientationProperty,Orientation.Horizontal);
+   badges.SetValue(DockPanel.DockProperty,Dock.Right);
+   badges.SetValue(FrameworkElement.MarginProperty,new Thickness(10,0,5,0));
+   badges.SetBinding(FrameworkElement.ToolTipProperty,new Binding("Hint"));
+   badges.AppendChild(IndicatorBadgeTemplate("ChangeBadge","ChangeVisibility",ChangedColor));
+   badges.AppendChild(IndicatorBadgeTemplate("PushBadge","PushVisibility",PushColor));
+   badges.AppendChild(IndicatorBadgeTemplate("PullBadge","PullVisibility",PullColor));
+   row.AppendChild(badges);
    var name=new FrameworkElementFactory(typeof(TextBlock));
    name.SetValue(TextBlock.TextTrimmingProperty,TextTrimming.CharacterEllipsis);
    name.SetBinding(TextBlock.TextProperty,new Binding("Path"));
@@ -72,7 +104,7 @@ namespace DqtGit.Wpf {
    foreach(var path in DistinctRepositoryPaths(paths).Where(Directory.Exists)){
     var option=new RepositoryOption(path);
     RepositoryIndicator cached;
-    if(repositoryIndicators.TryGetValue(path,out cached)){option.Badge=cached.Badge;option.Hint=cached.Hint;}
+    if(repositoryIndicators.TryGetValue(path,out cached)){option.Badge=cached.Badge;option.Hint=cached.Hint;option.ChangedCount=cached.Changed;option.AheadCount=cached.Ahead;option.BehindCount=cached.Behind;}
     recentRepositories.Add(option);
    }
    repositoryPath.ItemsSource=recentRepositories.ToArray();
@@ -81,10 +113,15 @@ namespace DqtGit.Wpf {
    path=CanonicalRepositoryPath(path);if(path==null)return;
    repositoryIndicators[path]=indicator;
    foreach(var item in recentRepositories.Where(x=>string.Equals(x.Path,path,StringComparison.OrdinalIgnoreCase))){
-    item.Badge=indicator.Badge;item.Hint=indicator.Hint;
+    item.Badge=indicator.Badge;item.Hint=indicator.Hint;item.ChangedCount=indicator.Changed;item.AheadCount=indicator.Ahead;item.BehindCount=indicator.Behind;
    }
    if(repository!=null&&string.Equals(repository.DirectoryPath,path,StringComparison.OrdinalIgnoreCase)){
-    branchLabel.Content=indicator.Badge.Length==0?"Branch":"Branch  "+indicator.Badge.Trim();
+    var branchStatus=new StackPanel {Orientation=Orientation.Horizontal,VerticalAlignment=VerticalAlignment.Center};
+    branchStatus.Children.Add(new TextBlock {Text="Branch",VerticalAlignment=VerticalAlignment.Center});
+    if(indicator.Changed>0)branchStatus.Children.Add(IndicatorBadge("● "+indicator.Changed,ChangedColor));
+    if(indicator.Ahead>0)branchStatus.Children.Add(IndicatorBadge("↑ "+indicator.Ahead,PushColor));
+    if(indicator.Behind>0)branchStatus.Children.Add(IndicatorBadge("↓ "+indicator.Behind,PullColor));
+    branchLabel.Content=branchStatus;
     branchLabel.ToolTip=indicator.Hint;
     pushButton.Content=indicator.Ahead>0?"Push "+indicator.Ahead:"Push";
     pullButton.Content=indicator.Behind>0?"Pull "+indicator.Behind:"Pull";

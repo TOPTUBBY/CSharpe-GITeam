@@ -62,7 +62,7 @@ namespace DqtGit.Wpf {
   readonly Menu appMenu=new Menu();
   Button addRepositoryButton;
   readonly Image brandSymbol=new Image {Height=50,Width=50,Stretch=Stretch.Uniform};
-  readonly Image brand=new Image { Height=44,Width=170,Margin=new Thickness(6,0,0,0),Stretch=Stretch.Uniform,HorizontalAlignment=HorizontalAlignment.Left };
+  readonly Image brand=new Image { Height=44,Width=170,Margin=new Thickness(18,0,0,0),Stretch=Stretch.Uniform,HorizontalAlignment=HorizontalAlignment.Left };
   readonly StackPanel giteaHeader=new StackPanel {Orientation=Orientation.Horizontal,VerticalAlignment=VerticalAlignment.Center};
   readonly TextBlock giteaWord=new TextBlock {Text="Gitea",FontSize=22,FontWeight=FontWeights.Bold,VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(4,0,0,0)};
   readonly TextBlock tagline=new TextBlock { Text="Engineering Git workflows for Windows and Gitea",VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(18,0,0,0),FontWeight=FontWeights.SemiBold,TextTrimming=TextTrimming.CharacterEllipsis };
@@ -130,7 +130,7 @@ namespace DqtGit.Wpf {
    DockPanel.SetDock(brandSymbol,Dock.Left);header.Children.Add(brandSymbol);
    DockPanel.SetDock(brand,Dock.Left);header.Children.Add(brand);
    giteaHeader.Children.Add(GiteaBrand.Badge(62,48,true));giteaHeader.Children.Add(giteaWord);
-   giteaHeader.Margin=new Thickness(20,0,0,0);
+   giteaHeader.Margin=new Thickness(0,0,0,0);
    DockPanel.SetDock(giteaHeader,Dock.Left);header.Children.Add(giteaHeader);header.Children.Add(tagline);
    toolbar.RowDefinitions.Add(new RowDefinition {Height=GridLength.Auto});
    toolbar.RowDefinitions.Add(new RowDefinition {Height=GridLength.Auto});

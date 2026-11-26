@@ -23,6 +23,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build:prod
+      - run: node script/brand-windows-installer.mjs
       - run: npm run package
         env:
           NODE_ENV: production

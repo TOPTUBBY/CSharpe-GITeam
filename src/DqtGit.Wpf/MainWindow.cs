@@ -523,7 +523,17 @@ namespace DqtGit.Wpf {
     string current=await Task.Run(()=>repo.CurrentBranch);
     if(repo!=repository||string.Equals(current,target,StringComparison.Ordinal))return;
     StartOperation("Switching to "+target+"...");started=true;
-    await Task.Run(()=>{if(repo.Status().Count>0)throw new InvalidOperationException("Commit or stash your changes before switching branches.");repo.Execute("checkout",target);});
+    await Task.Run(()=>{
+     if(repo.Status().Count>0)throw new InvalidOperationException("Commit or stash your changes before switching branches.");
+     var local=repo.Branches();
+     if(local.Contains(target,StringComparer.Ordinal)){repo.Execute("checkout",target);return;}
+     if(!repo.RemoteBranches().Contains(target,StringComparer.Ordinal))
+      throw new InvalidOperationException("This branch is no longer available. Fetch origin and refresh the branch list.");
+     var separator=target.IndexOf('/');
+     var localName=separator>=0?target.Substring(separator+1):target;
+     if(local.Contains(localName,StringComparer.Ordinal))repo.Execute("checkout",localName);
+     else repo.Execute("checkout","--track",target);
+    });
     if(repo==repository){bool loaded=await LoadAsync();EndOperation(loaded?"Switched to "+target:"Branch switched; refresh failed.",!loaded);}
     else EndOperation("Repository changed while switching branch.",true);
    }catch(Exception ex){
@@ -585,7 +595,7 @@ namespace DqtGit.Wpf {
    var repo=repository;var request=++generation;
    try {
     StartOperation("Loading changes and history...");
-    var result=await Task.Run(()=>new { Changed=repo.Status(),Commits=repo.History(historyLimit),Branch=repo.CurrentBranch,Branches=repo.Branches() });
+    var result=await Task.Run(()=>new { Changed=repo.Status(),Commits=repo.History(historyLimit),Branch=repo.CurrentBranch,Branches=repo.BranchesIncludingRemotes() });
     if(request!=generation||repo!=repository){EndOperation("Repository selection changed.");return false;}
     var priorChecks=files.Items.OfType<ListBoxItem>().ToDictionary(item=>((ChangedFile)item.Tag).Path,
      item=>((CheckBox)item.Content).IsChecked==true,StringComparer.Ordinal);
@@ -605,7 +615,7 @@ namespace DqtGit.Wpf {
     workingDiffTitle.Text="Working tree diff";historyFilesTitle.Text="Files in commit";historyDiffTitle.Text="Commit diff";
     UpdateStageActions();
     selectingBranch=true;try{branchPicker.ItemsSource=result.Branches;branchPicker.SelectedItem=result.Branch;activeBranch=result.Branch;
-     branchPicker.ToolTip=string.IsNullOrEmpty(result.Branch)?"Detached HEAD; choose a local branch":result.Branch;
+     branchPicker.ToolTip=string.IsNullOrEmpty(result.Branch)?"Detached HEAD; choose a local or fetched remote branch":"Local and fetched remote branches; current: "+result.Branch;
     }finally{selectingBranch=false;}
     graphLoaded=false;graphRows.Items.Clear();selectedCommit=null;
     diff.ShowDiff(null);commitFiles.ItemsSource=null;

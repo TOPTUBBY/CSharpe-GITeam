@@ -105,6 +105,8 @@ namespace DqtGit.Wpf {
      firstMenu.IsSubmenuOpen=false;window.Close();
      var duplicates=MainWindow.DistinctRepositoryPaths(new[]{@"C:\GITeam\repo",@"C:/GITeam/repo",@"C:\GITeam\other"});
      if(duplicates.Length!=2)return 34;
+     var branches=GitRepository.BranchChoices(new[]{"development"},new[]{"origin/HEAD","origin/development","origin/main","origin/feature/topic"});
+     if(branches.Count!=4||branches.Contains("origin/HEAD")||!branches.Contains("origin/feature/topic"))return 35;
      return 0;
     }
     var app=new Application { ShutdownMode=ShutdownMode.OnMainWindowClose };

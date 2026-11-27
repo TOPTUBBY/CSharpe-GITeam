@@ -14,6 +14,14 @@ import {
 } from '../../models/publish-settings'
 import { OkCancelButtonGroup } from '../dialog/ok-cancel-button-group'
 import { SignInResult } from '../../lib/stores/sign-in-store'
+import { PopupType } from '../../models/popup'
+import {
+  getGiteaAccounts,
+  GiteaAccountsChangedEvent,
+  IGiteaAccount,
+} from '../../lib/gitea-account'
+import { Select } from '../lib/select'
+import { TextBox } from '../lib/text-box'
 
 interface IPublishProps {
   readonly dispatcher: Dispatcher
@@ -47,6 +55,10 @@ interface IPublishState {
 
   /** Is the repository currently being published? */
   readonly publishing: boolean
+
+  readonly service: 'github' | 'gitea'
+  readonly giteaAccounts: ReadonlyArray<IGiteaAccount>
+  readonly selectedGiteaServer: string
 }
 
 /**
@@ -113,6 +125,12 @@ export class Publish extends React.Component<IPublishProps, IPublishState> {
       error: null,
       selectedAccount,
       publishing: false,
+      service:
+        props.accounts.length === 0 && getGiteaAccounts().length > 0
+          ? 'gitea'
+          : 'github',
+      giteaAccounts: getGiteaAccounts(),
+      selectedGiteaServer: getGiteaAccounts()[0]?.server ?? '',
     }
   }
 
@@ -138,6 +156,10 @@ export class Publish extends React.Component<IPublishProps, IPublishState> {
 
   public async componentDidMount() {
     this.mounted = true
+    window.addEventListener(
+      GiteaAccountsChangedEvent,
+      this.onGiteaAccountsChanged
+    )
 
     try {
       const description = await getGitDescription(this.props.repository.path)
@@ -173,6 +195,23 @@ export class Publish extends React.Component<IPublishProps, IPublishState> {
 
   public componentWillUnmount() {
     this.mounted = false
+    window.removeEventListener(
+      GiteaAccountsChangedEvent,
+      this.onGiteaAccountsChanged
+    )
+  }
+
+  private onGiteaAccountsChanged = () => {
+    const giteaAccounts = getGiteaAccounts()
+    this.setState(state => ({
+      giteaAccounts,
+      selectedGiteaServer:
+        giteaAccounts.find(a => a.server === state.selectedGiteaServer)
+          ?.server ??
+        giteaAccounts[0]?.server ??
+        '',
+      service: giteaAccounts.length > 0 ? 'gitea' : state.service,
+    }))
   }
 
   private getSelectedAccount() {
@@ -183,19 +222,129 @@ export class Publish extends React.Component<IPublishProps, IPublishState> {
   }
 
   private renderContent() {
+    const servicePicker = (
+      <Row>
+        <Select
+          label="Publish to"
+          value={this.state.service}
+          onChange={this.onServiceChanged}
+        >
+          <option value="github">GitHub</option>
+          <option value="gitea">Gitea</option>
+        </Select>
+      </Row>
+    )
+
+    if (this.state.service === 'gitea') {
+      return (
+        <DialogContent>
+          {servicePicker}
+          {this.renderGiteaContent()}
+        </DialogContent>
+      )
+    }
+
     if (this.props.accounts.length === 0) {
-      return <DialogContent>{this.renderSignIn()}</DialogContent>
+      return (
+        <DialogContent>
+          {servicePicker}
+          {this.renderSignIn()}
+        </DialogContent>
+      )
     }
 
     return (
-      <PublishRepository
-        account={this.getSelectedAccount()}
-        accounts={this.props.accounts}
-        settings={this.state.settings}
-        onSettingsChanged={this.onSettingsChanged}
-        onSelectedAccountChanged={this.onSelectedAccountChanged}
-      />
+      <>
+        <DialogContent>{servicePicker}</DialogContent>
+        <PublishRepository
+          account={this.getSelectedAccount()}
+          accounts={this.props.accounts}
+          settings={this.state.settings}
+          onSettingsChanged={this.onSettingsChanged}
+          onSelectedAccountChanged={this.onSelectedAccountChanged}
+        />
+      </>
     )
+  }
+
+  private renderGiteaContent() {
+    if (this.state.giteaAccounts.length === 0) {
+      return (
+        <CallToAction actionTitle="Sign in" onAction={this.signInGitea}>
+          <div>Sign in to Gitea to publish your repository.</div>
+        </CallToAction>
+      )
+    }
+    return (
+      <>
+        <Row>
+          <Select
+            label="Gitea account"
+            value={this.state.selectedGiteaServer}
+            onChange={this.onGiteaServerChanged}
+          >
+            {this.state.giteaAccounts.map(account => (
+              <option key={account.server} value={account.server}>
+                {account.server} · @{account.login}
+              </option>
+            ))}
+          </Select>
+        </Row>
+        <Row>
+          <TextBox
+            label="Name"
+            value={this.state.settings.name}
+            onValueChanged={this.onGiteaNameChanged}
+          />
+        </Row>
+        <Row>
+          <TextBox
+            label="Description"
+            value={this.state.settings.description}
+            onValueChanged={this.onGiteaDescriptionChanged}
+          />
+        </Row>
+        <Row>
+          <label>
+            <input
+              type="checkbox"
+              checked={this.state.settings.private}
+              onChange={this.onGiteaPrivateChanged}
+            />
+            Keep this code private
+          </label>
+        </Row>
+      </>
+    )
+  }
+
+  private onServiceChanged = (event: React.FormEvent<HTMLSelectElement>) => {
+    this.setState({
+      service: event.currentTarget.value === 'gitea' ? 'gitea' : 'github',
+    })
+  }
+
+  private onGiteaServerChanged = (
+    event: React.FormEvent<HTMLSelectElement>
+  ) => {
+    this.setState({ selectedGiteaServer: event.currentTarget.value })
+  }
+
+  private onGiteaNameChanged = (name: string) => {
+    this.onSettingsChanged({ ...this.state.settings, name })
+  }
+
+  private onGiteaDescriptionChanged = (description: string) => {
+    this.onSettingsChanged({ ...this.state.settings, description })
+  }
+
+  private onGiteaPrivateChanged = (
+    event: React.FormEvent<HTMLInputElement>
+  ) => {
+    this.onSettingsChanged({
+      ...this.state.settings,
+      private: event.currentTarget.checked,
+    })
   }
 
   private onSelectedAccountChanged = (account: Account) => {
@@ -227,6 +376,20 @@ export class Publish extends React.Component<IPublishProps, IPublishState> {
   }
 
   private renderFooter() {
+    if (this.state.service === 'gitea') {
+      const disabled =
+        this.state.settings.name.trim().length === 0 ||
+        this.state.selectedGiteaServer.length === 0
+      return (
+        <DialogFooter>
+          <OkCancelButtonGroup
+            okButtonText="Publish repository"
+            okButtonDisabled={disabled}
+          />
+        </DialogFooter>
+      )
+    }
+
     if (this.props.accounts.length === 0) {
       return null
     }
@@ -264,7 +427,34 @@ export class Publish extends React.Component<IPublishProps, IPublishState> {
     )
   }
 
+  private signInGitea = () => {
+    this.props.dispatcher.showPopup({ type: PopupType.GiteaSignIn })
+  }
+
   private publishRepository = async () => {
+    if (this.state.service === 'gitea') {
+      const account = this.state.giteaAccounts.find(
+        a => a.server === this.state.selectedGiteaServer
+      )
+      if (account === undefined) {
+        return
+      }
+      this.setState({ error: null, publishing: true })
+      try {
+        await this.props.dispatcher.publishGiteaRepository(
+          this.props.repository,
+          this.state.settings.name,
+          this.state.settings.description,
+          this.state.settings.private,
+          account
+        )
+        this.props.onDismissed()
+      } catch (e) {
+        this.setState({ error: e, publishing: false })
+      }
+      return
+    }
+
     const account = this.getSelectedAccount()
     if (account === null) {
       return

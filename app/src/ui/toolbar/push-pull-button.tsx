@@ -541,7 +541,7 @@ export class PushPullButton extends React.Component<
       <ToolbarButton
         {...this.defaultButtonProps()}
         title="Publish repository"
-        description="Publish this repository to GitHub"
+        description="Publish this repository to GitHub or Gitea"
         className="push-pull-button"
         icon={octicons.upload}
         style={ToolbarButtonStyle.Subtitle}

@@ -473,8 +473,8 @@ export class NoChanges extends React.Component<
     return (
       <MenuBackedSuggestedAction
         key="publish-repository-action"
-        title="Publish your repository to GitHub"
-        description="This repository is currently only available on your local machine. By publishing it on GitHub you can share it, and collaborate with others."
+        title="Publish your repository to GitHub or Gitea"
+        description="This repository is currently only available on your local machine. Publish it to share and collaborate with others."
         discoverabilityContent={discoverabilityContent}
         buttonText="Publish repository"
         menuItemId={itemId}

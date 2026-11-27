@@ -10,6 +10,7 @@ import {
   IAPICreatePushProtectionBypassResponse,
 } from '../../lib/api'
 import { shell } from '../../lib/app-shell'
+import { IGiteaAccount } from '../../lib/gitea-account'
 import {
   CompareAction,
   Foldout,
@@ -857,6 +858,23 @@ export class Dispatcher {
       private_,
       account,
       org
+    )
+  }
+
+  /** Publish a personal repository to the selected Gitea account. */
+  public publishGiteaRepository(
+    repository: Repository,
+    name: string,
+    description: string,
+    private_: boolean,
+    account: IGiteaAccount
+  ): Promise<void> {
+    return this.appStore._publishGiteaRepository(
+      repository,
+      name,
+      description,
+      private_,
+      account
     )
   }
 

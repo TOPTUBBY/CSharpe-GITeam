@@ -172,6 +172,7 @@ import {
   IAPICreatePushProtectionBypassResponse,
 } from '../api'
 import { shell } from '../app-shell'
+import { createGiteaRepository, IGiteaAccount } from '../gitea-account'
 import {
   CompareAction,
   HistoryTabMode,
@@ -6435,6 +6436,42 @@ export class AppStore extends TypedBaseStore<IAppState> {
           account,
           org
         )
+      )
+    })
+  }
+
+  /** Create a personal Gitea repository, add origin, and push local commits. */
+  public async _publishGiteaRepository(
+    repository: Repository,
+    name: string,
+    description: string,
+    private_: boolean,
+    account: IGiteaAccount
+  ): Promise<void> {
+    return this.withAssistedCommitMutationResources(repository, async () => {
+      this.assistedCommits.state.assertAvailable(repository)
+      return withRepositoryGitOperation(
+        repository.path,
+        'mutation',
+        async () => {
+          const cloneURL = await createGiteaRepository(
+            account,
+            name,
+            description,
+            private_
+          )
+          const gitStore = this.gitStoreCache.get(repository)
+          await gitStore.performFailableOperation(() =>
+            addRemote(repository, 'origin', cloneURL)
+          )
+          await gitStore.loadRemotes()
+          this.adoptRepository(repository)
+
+          if (gitStore.tip.kind === TipState.Valid) {
+            await this.performPush(repository)
+          }
+          await gitStore.refreshDefaultBranch()
+        }
       )
     })
   }

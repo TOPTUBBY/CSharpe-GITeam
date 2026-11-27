@@ -8,6 +8,7 @@ import {
 } from 'node:http'
 import { AddressInfo } from 'node:net'
 import {
+  createGiteaRepository,
   getGiteaAuthorEmail,
   getGiteaAccounts,
   listGiteaRepositories,
@@ -184,5 +185,51 @@ describe('Gitea account', () => {
       await getGiteaAuthorEmail({ server: url, login: 'alice', name: 'Alice' }),
       'alice@company.test'
     )
+  })
+
+  it('creates a personal repository with the saved Gitea token', async t => {
+    const requests: Array<{ method: string; path: string; body: string }> = []
+    const { server, url } = await startServer((request, response) => {
+      if (request.headers.authorization !== 'token my-token') {
+        response.statusCode = 401
+        response.end()
+        return
+      }
+      const chunks: Buffer[] = []
+      request.on('data', (chunk: Buffer) => chunks.push(chunk))
+      request.on('end', () => {
+        requests.push({
+          method: request.method ?? '',
+          path: request.url ?? '',
+          body: Buffer.concat(chunks).toString('utf8'),
+        })
+        response.statusCode = 201
+        response.setHeader('Content-Type', 'application/json')
+        response.end(
+          JSON.stringify({ clone_url: 'http://old-host/alice/project.git' })
+        )
+      })
+    })
+    t.after(() => server.close())
+    t.mock.method(TokenStore, 'getItem', async () => 'my-token')
+
+    const cloneURL = await createGiteaRepository(
+      { server: url, login: 'alice', name: 'Alice' },
+      'project',
+      'A test repository',
+      true
+    )
+    assert.equal(cloneURL, `${url}/alice/project.git`)
+    assert.deepEqual(requests, [
+      {
+        method: 'POST',
+        path: '/api/v1/user/repos',
+        body: JSON.stringify({
+          name: 'project',
+          description: 'A test repository',
+          private: true,
+        }),
+      },
+    ])
   })
 })

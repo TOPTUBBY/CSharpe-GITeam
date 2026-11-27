@@ -41,6 +41,8 @@ export class PublishRepository extends React.Component<
   IPublishRepositoryProps,
   IPublishRepositoryState
 > {
+  private mounted = false
+
   /** The repository name entered by the user. It has not yet been sanitized. */
   private name: string
 
@@ -52,7 +54,12 @@ export class PublishRepository extends React.Component<
   }
 
   public async componentWillMount() {
+    this.mounted = true
     this.fetchOrgs(this.props.account)
+  }
+
+  public componentWillUnmount() {
+    this.mounted = false
   }
 
   public componentWillReceiveProps(nextProps: IPublishRepositoryProps) {
@@ -70,7 +77,7 @@ export class PublishRepository extends React.Component<
     const apiOrgs = await api.fetchOrgs()
 
     // Ignore organizations for an account that's no longer selected.
-    if (this.props.account !== account) {
+    if (!this.mounted || this.props.account !== account) {
       return
     }
 

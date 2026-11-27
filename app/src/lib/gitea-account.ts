@@ -79,7 +79,9 @@ function requestGiteaPath(
   server: string,
   path: string,
   authorization: string,
-  otp: string
+  otp: string,
+  method = 'GET',
+  body?: object
 ): Promise<{ status: number; body: string }> {
   const url = new URL(path, `${server}/`)
   if (url.origin !== server) {
@@ -93,36 +95,46 @@ function requestGiteaPath(
   if (otp.length > 0) {
     headers['X-Gitea-OTP'] = otp
   }
+  if (body !== undefined) {
+    headers['Content-Type'] = 'application/json'
+  }
 
   return new Promise((resolve, reject) => {
-    const request = client.get(url, { headers, timeout: 15000 }, response => {
-      const chunks: Buffer[] = []
-      let size = 0
-      response.on('data', (chunk: Buffer) => {
-        size += chunk.length
-        if (size > 8 * 1024 * 1024) {
-          request.destroy(new Error('Gitea response is too large.'))
-          return
-        }
-        chunks.push(chunk)
-      })
-      response.on('error', reject)
-      response.on('end', () =>
-        resolve({
-          status: response.statusCode ?? 0,
-          body: Buffer.concat(chunks).toString('utf8'),
+    const request = client.request(
+      url,
+      { method, headers, timeout: 15000 },
+      response => {
+        const chunks: Buffer[] = []
+        let size = 0
+        response.on('data', (chunk: Buffer) => {
+          size += chunk.length
+          if (size > 8 * 1024 * 1024) {
+            request.destroy(new Error('Gitea response is too large.'))
+            return
+          }
+          chunks.push(chunk)
         })
-      )
-    })
+        response.on('error', reject)
+        response.on('end', () =>
+          resolve({
+            status: response.statusCode ?? 0,
+            body: Buffer.concat(chunks).toString('utf8'),
+          })
+        )
+      }
+    )
     request.on('timeout', () => request.destroy(new Error('Gitea timed out.')))
     request.on('error', reject)
+    request.end(body === undefined ? undefined : JSON.stringify(body))
   })
 }
 
 async function requestWithCredential(
   account: IGiteaAccount,
   password: string,
-  path: string
+  path: string,
+  method = 'GET',
+  body?: object
 ) {
   const basic = Buffer.from(`${account.login}:${password}`, 'utf8').toString(
     'base64'
@@ -131,20 +143,60 @@ async function requestWithCredential(
     account.server,
     path,
     `Basic ${basic}`,
-    ''
+    '',
+    method,
+    body
   )
   if (response.status === 401) {
     response = await requestGiteaPath(
       account.server,
       path,
       `token ${password}`,
-      ''
+      '',
+      method,
+      body
     )
   }
-  if (response.status !== 200) {
+  if (response.status !== 200 && response.status !== 201) {
     throw new Error(`Gitea API failed (HTTP ${response.status}).`)
   }
   return JSON.parse(response.body) as unknown
+}
+
+/** Create a personal repository on Gitea and return its HTTP clone URL. */
+export async function createGiteaRepository(
+  account: IGiteaAccount,
+  name: string,
+  description: string,
+  private_: boolean
+): Promise<string> {
+  const password = await getGenericPassword(`${account.server}/`, account.login)
+  if (password === null) {
+    throw new Error('Gitea credential is missing. Sign in again.')
+  }
+  const result = await requestWithCredential(
+    account,
+    password,
+    '/api/v1/user/repos',
+    'POST',
+    { name, description, private: private_ }
+  )
+  if (
+    typeof result !== 'object' ||
+    result === null ||
+    !('clone_url' in result) ||
+    typeof result.clone_url !== 'string'
+  ) {
+    throw new Error('Gitea returned an invalid clone URL.')
+  }
+  const advertisedURL = new URL(result.clone_url)
+  if (
+    advertisedURL.protocol !== 'http:' &&
+    advertisedURL.protocol !== 'https:'
+  ) {
+    throw new Error('Gitea returned an unsupported clone URL.')
+  }
+  return `${account.server}${advertisedURL.pathname}`
 }
 
 /** Read the signed-in user's commit email, including older saved accounts. */

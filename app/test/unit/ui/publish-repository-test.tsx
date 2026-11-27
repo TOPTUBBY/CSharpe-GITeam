@@ -140,6 +140,71 @@ function renderPublish(
 }
 
 describe('Publish repository', () => {
+  it('publishes to Gitea when only a Gitea account is signed in', async t => {
+    await setup(t)
+    localStorage.setItem(
+      'giteam/gitea/accounts',
+      JSON.stringify([
+        { server: 'http://gitea.test:8008', login: 'alice', name: 'Alice' },
+      ])
+    )
+    t.after(() => localStorage.removeItem('giteam/gitea/accounts'))
+    const publishGiteaRepository = t.mock.fn<
+      Dispatcher['publishGiteaRepository']
+    >(async () => {})
+    const view = renderPublish(t, [], { publishGiteaRepository })
+
+    assert.equal(
+      screen.getByRole<HTMLSelectElement>('combobox', {
+        name: 'Publish to',
+        hidden: true,
+      }).value,
+      'gitea'
+    )
+    assert.equal(publishButton().getAttribute('aria-disabled'), null)
+    const form = view.container.querySelector('form')
+    assert.ok(form)
+    fireEvent.submit(form)
+    await waitFor(() =>
+      assert.equal(publishGiteaRepository.mock.callCount(), 1)
+    )
+    assert.deepEqual(publishGiteaRepository.mock.calls[0].arguments[4], {
+      server: 'http://gitea.test:8008',
+      login: 'alice',
+      name: 'Alice',
+    })
+  })
+
+  it('lets a GitHub user choose Gitea for publishing', async t => {
+    await setup(t)
+    localStorage.setItem(
+      'giteam/gitea/accounts',
+      JSON.stringify([
+        { server: 'http://gitea.test:8008', login: 'alice', name: 'Alice' },
+      ])
+    )
+    t.after(() => localStorage.removeItem('giteam/gitea/accounts'))
+    const view = renderPublish(t, [alice])
+    const service = screen.getByRole<HTMLSelectElement>('combobox', {
+      name: 'Publish to',
+      hidden: true,
+    })
+    assert.equal(service.value, 'github')
+    fireEvent.change(service, { target: { value: 'gitea' } })
+    await waitFor(() =>
+      assert.equal(
+        screen.getByRole<HTMLSelectElement>('combobox', {
+          name: 'Publish to',
+          hidden: true,
+        }).value,
+        'gitea'
+      )
+    )
+    assert.ok(
+      view.container.querySelector('option[value="http://gitea.test:8008"]')
+    )
+  })
+
   it('shows a single account picker grouped by host instead of tabs', async t => {
     await setup(t)
     const view = renderPublish(t, [zebraCarol, alice, gheErin, acmeDave, bob])

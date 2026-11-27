@@ -10,6 +10,46 @@ using System.Windows.Threading;
 using DqtGit.Core;
 
 namespace DqtGit.Wpf {
+ internal sealed class PublishRepositoryWindow : Window {
+  readonly TextBox name=new TextBox();
+  readonly ComboBox owner=new ComboBox();
+  readonly ComboBox visibility=new ComboBox();
+  public string RepositoryName {get{return name.Text.Trim();}}
+  public string Organization {get{return (owner.SelectedItem as ComboBoxItem).Tag as string;}}
+  public bool IsPrivate {get{return visibility.SelectedIndex!=1;}}
+  public PublishRepositoryWindow(WpfTheme theme,string defaultName,string account,GiteaOrganization[] organizations,bool isPrivate){
+   Title="Publish to Gitea - GITeam";Width=480;MinWidth=390;Height=325;
+   WindowStartupLocation=WindowStartupLocation.CenterOwner;Background=theme.Background;Foreground=theme.Text;
+   FontFamily=new FontFamily("Segoe UI");FontSize=13;
+   var root=new DockPanel {Margin=new Thickness(16)};Content=root;
+   var buttons=new StackPanel {Orientation=Orientation.Horizontal,HorizontalAlignment=HorizontalAlignment.Right,Margin=new Thickness(0,14,0,0)};
+   DockPanel.SetDock(buttons,Dock.Bottom);root.Children.Add(buttons);
+   var cancel=new Button {Content="Cancel",MinWidth=80,Margin=new Thickness(0,0,6,0)};
+   var publish=new Button {Content="Create on Gitea and push",MinWidth=180};
+   theme.Apply(cancel,false);theme.Apply(publish,true);buttons.Children.Add(cancel);buttons.Children.Add(publish);
+   cancel.Click+=(s,e)=>DialogResult=false;
+   publish.Click+=(s,e)=>{
+    if(string.IsNullOrWhiteSpace(RepositoryName)||RepositoryName=="."||RepositoryName==".."||
+       RepositoryName.IndexOfAny(new[]{'/','\\','\r','\n','\0'})>=0){
+     MessageBox.Show(this,"Enter a valid repository name.","Publish to Gitea",MessageBoxButton.OK,MessageBoxImage.Warning);name.Focus();return;
+    }
+    DialogResult=true;
+   };
+   var fields=new StackPanel();root.Children.Add(fields);
+   fields.Children.Add(new TextBlock {Text="Create the remote repository before the first push.",Foreground=theme.Muted,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,0,0,8)});
+   fields.Children.Add(new TextBlock {Text="Repository name",Foreground=theme.Text});
+   name.Text=defaultName;theme.Apply(name);name.Margin=new Thickness(0,3,0,9);fields.Children.Add(name);
+   fields.Children.Add(new TextBlock {Text="Owner",Foreground=theme.Text});
+   theme.Apply(owner);owner.Margin=new Thickness(0,3,0,9);
+   owner.Items.Add(new ComboBoxItem {Content="My account ("+account+")"});
+   foreach(var org in organizations??new GiteaOrganization[0])
+    owner.Items.Add(new ComboBoxItem {Content=org.ToString(),Tag=org.Login});
+   owner.SelectedIndex=0;fields.Children.Add(owner);
+   fields.Children.Add(new TextBlock {Text="Visibility",Foreground=theme.Text});
+   theme.Apply(visibility);visibility.Items.Add("Private");visibility.Items.Add("Public");
+   visibility.SelectedIndex=isPrivate?0:1;visibility.Margin=new Thickness(0,3,0,0);fields.Children.Add(visibility);
+  }
+ }
  public sealed partial class MainWindow {
   readonly Button accountButton=new Button {MinWidth=105,Margin=new Thickness(6,0,0,0),Padding=new Thickness(8,3,8,3)};
   readonly Button preferencesButton=new Button {Content="Settings",MinWidth=76,Margin=new Thickness(6,0,0,0),Padding=new Thickness(8,3,8,3)};
@@ -21,6 +61,8 @@ namespace DqtGit.Wpf {
   DateTime giteaExpiresUtc;
   CancellationTokenSource networkCancel;
   bool networkBusy;
+  bool publishingRepository;
+  bool repositoryHasOrigin;
 
   void InitializeAccountControls(DockPanel header){
    try{giteaSession=new WpfAccountStore(settingsRoot).Load(out giteaExpiresUtc);}
@@ -113,8 +155,9 @@ namespace DqtGit.Wpf {
    accountButton.FontWeight=FontWeights.SemiBold;preferencesButton.FontWeight=FontWeights.SemiBold;
   }
   void UpdateNetworkActions(){
-   bool enabled=repository!=null&&!networkBusy;
-   fetchButton.IsEnabled=enabled;pullButton.IsEnabled=enabled;pushButton.IsEnabled=enabled;
+   bool enabled=repository!=null&&!networkBusy&&!publishingRepository;
+   fetchButton.IsEnabled=enabled&&repositoryHasOrigin;pullButton.IsEnabled=enabled&&repositoryHasOrigin;
+   pushButton.IsEnabled=enabled;pushButton.Content=repositoryHasOrigin?"Push":"Publish / Push";
    stopNetworkButton.Visibility=networkBusy?Visibility.Visible:Visibility.Collapsed;
    stopNetworkButton.IsEnabled=networkBusy;
   }
@@ -123,9 +166,80 @@ namespace DqtGit.Wpf {
     value.Contains("invalid username or password")||value.Contains("invalid username or token")||value.Contains("http basic: access denied")||
     value.Contains("access denied")||value.Contains("403")||value.Contains("401");
   }
+  string PromptExistingOrigin(){
+   var dialog=new Window {Title="Connect an existing repository - GITeam",Owner=this,Width=550,Height=185,
+    WindowStartupLocation=WindowStartupLocation.CenterOwner,Background=palette.Background,Foreground=palette.Text};
+   var root=new DockPanel {Margin=new Thickness(14)};dialog.Content=root;
+   var actions=new StackPanel {Orientation=Orientation.Horizontal,HorizontalAlignment=HorizontalAlignment.Right,Margin=new Thickness(0,10,0,0)};
+   DockPanel.SetDock(actions,Dock.Bottom);root.Children.Add(actions);
+   var cancel=new Button {Content="Cancel",MinWidth=80,Margin=new Thickness(0,0,6,0)};
+   var save=new Button {Content="Connect origin",MinWidth=115};palette.Apply(cancel,false);palette.Apply(save,true);
+   actions.Children.Add(cancel);actions.Children.Add(save);
+   var fields=new StackPanel();root.Children.Add(fields);
+   fields.Children.Add(new TextBlock {Text="Existing Gitea, GitHub, or SSH repository URL",Foreground=palette.Text});
+   var url=new TextBox {Margin=new Thickness(0,7,0,0)};palette.Apply(url);fields.Children.Add(url);
+   cancel.Click+=(s,e)=>dialog.DialogResult=false;
+   save.Click+=(s,e)=>{
+    try{GitRepository.ValidateRemote(url.Text.Trim());
+     if(string.IsNullOrWhiteSpace(url.Text))throw new ArgumentException("Enter a repository URL.");
+     dialog.DialogResult=true;
+    }catch(Exception ex){MessageBox.Show(dialog,ex.Message,"Invalid origin URL",MessageBoxButton.OK,MessageBoxImage.Warning);url.Focus();}
+   };
+   return dialog.ShowDialog()==true?url.Text.Trim():null;
+  }
+  async Task<bool> EnsureOriginAsync(GitRepository source){
+   try{
+    if((await Task.Run(()=>source.TryExecute(new[]{"remote","get-url","origin"},null,null))).ExitCode==0){
+     repositoryHasOrigin=true;UpdateNetworkActions();return true;
+    }
+    if(publishingRepository)return false;
+    publishingRepository=true;UpdateNetworkActions();
+    var choice=MessageBox.Show(this,"This local repository has no origin.\n\nYes: Create a repository on Gitea and push.\nNo: Connect an existing repository URL.\nCancel: Keep it local.",
+     "Publish repository",MessageBoxButton.YesNoCancel,MessageBoxImage.Question);
+    if(choice==MessageBoxResult.Cancel)return false;
+    await Task.Run(()=>source.ValidatePublishReady());
+    if(source!=repository)return false;
+    if(choice==MessageBoxResult.No){
+     var url=PromptExistingOrigin();if(url==null)return false;
+     await Task.Run(()=>source.Execute("remote","add","origin",url));
+     repositoryHasOrigin=true;UpdateNetworkActions();return true;
+    }
+    var credential=CurrentGiteaSession();
+    if(credential==null){if(!await SignInAsync(null))return false;credential=CurrentGiteaSession();}
+    if(credential==null)return false;
+    GiteaUser user;GiteaOrganization[] organizations=new GiteaOrganization[0];
+    using(var api=new GiteaClient(credential)){
+     user=await api.GetUserAsync();
+     try{organizations=await api.CreatableOrganizationsAsync();}
+     catch(Exception ex){ShowNotice("Organization list unavailable; you can publish to your own account. "+ex.Message,true);}
+    }
+    if(source!=repository)return false;
+    var configured=await Task.Run(()=>source.TryExecute(new[]{"config","--local","--get","giteam.publishVisibility"},null,null));
+    bool isPrivate=configured.ExitCode!=0||!string.Equals(configured.Output.Trim(),"Public",StringComparison.OrdinalIgnoreCase);
+    var dialog=new PublishRepositoryWindow(palette,Path.GetFileName(source.DirectoryPath),user.login,organizations,isPrivate) {Owner=this};
+    if(dialog.ShowDialog()!=true)return false;
+    var name=dialog.RepositoryName;var owner=dialog.Organization;isPrivate=dialog.IsPrivate;
+    StartOperation("Creating Gitea repository...");
+    GiteaRepository created;
+    using(var api=new GiteaClient(credential))
+     created=owner==null?await api.CreateRepositoryAsync(name,isPrivate):
+      await api.CreateOrganizationRepositoryAsync(owner,name,isPrivate);
+    if(created==null||string.IsNullOrWhiteSpace(created.clone_url))throw new InvalidOperationException("Gitea created the repository but did not return a clone URL. Open the new repository on Gitea and connect its URL as origin.");
+    GitRepository.ValidateRemote(created.clone_url);
+    if(source!=repository)throw new InvalidOperationException("Gitea repository was created, but the selected local repository changed. Connect the new repository URL as origin before pushing: "+created.clone_url);
+    try{await Task.Run(()=>source.Execute("remote","add","origin",created.clone_url));}
+    catch(Exception ex){throw new InvalidOperationException("Gitea repository was created at "+created.html_url+", but origin could not be configured. Connect its URL as origin before pushing. "+ex.Message);}
+    repositoryHasOrigin=true;UpdateNetworkActions();
+    EndOperation("Published "+created.full_name+" on Gitea. Pushing branch...");
+    return true;
+   }catch(Exception ex){EndOperation("Publish failed: "+ex.Message,true);return false;}
+   finally{publishingRepository=false;UpdateNetworkActions();}
+  }
   async Task NetworkAsync(string action,string[] args){
    if(networkBusy||repository==null)return;
    var source=repository;string gitPath=source.Runner.ExecutablePath;
+   if(action=="Push"&&!await EnsureOriginAsync(source))return;
+   if(source!=repository)return;
    SessionCredential githubPushCredential=null;
    networkBusy=true;networkCancel=new CancellationTokenSource();
    UpdateNetworkActions();branchPicker.IsEnabled=false;repositoryPath.IsEnabled=false;
@@ -206,3 +320,4 @@ namespace DqtGit.Wpf {
   }
  }
 }
+

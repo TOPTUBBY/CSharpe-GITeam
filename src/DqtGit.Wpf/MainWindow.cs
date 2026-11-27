@@ -351,7 +351,7 @@ namespace DqtGit.Wpf {
   }
   async Task UpdateNoChangesAsync(GitRepository source,bool clean){
    noChangesPanel.Visibility=clean?Visibility.Visible:Visibility.Collapsed;
-   remoteWebUrl=null;remoteWebButton.IsEnabled=false;
+   remoteWebUrl=null;remoteWebButton.IsEnabled=false;remoteWebButton.Content="View on Gitea";
    if(!clean||source==null)return;
    string remote=null;
    try{remote=await Task.Run(()=>source.Execute("remote","get-url","origin").Trim());}catch(Exception){}
@@ -570,7 +570,7 @@ namespace DqtGit.Wpf {
    openingRepoPath=path;
    var request=++generation;
    StartOperation("Opening repository...");
-   repository=null;UpdateNetworkActions();activeBranch=null;selectingBranch=true;branchPicker.ItemsSource=null;selectingBranch=false;
+   repository=null;repositoryHasOrigin=false;UpdateNetworkActions();activeBranch=null;selectingBranch=true;branchPicker.ItemsSource=null;selectingBranch=false;
    files.ItemsSource=null;commits.ItemsSource=null;graphRows.Items.Clear();graphLoaded=false;selectedCommit=null;commitFiles.ItemsSource=null;diff.ShowDiff(null);
    noChangesPanel.Visibility=Visibility.Collapsed;remoteWebUrl=null;
    changedFilesTitle.Text="Changed files";workingDiffTitle.Text="Working tree diff";
@@ -595,8 +595,10 @@ namespace DqtGit.Wpf {
    var repo=repository;var request=++generation;
    try {
     StartOperation("Loading changes and history...");
-    var result=await Task.Run(()=>new { Changed=repo.Status(),Commits=repo.History(historyLimit),Branch=repo.CurrentBranch,Branches=repo.BranchesIncludingRemotes() });
+    var result=await Task.Run(()=>new { Changed=repo.Status(),Commits=repo.History(historyLimit),Branch=repo.CurrentBranch,Branches=repo.BranchesIncludingRemotes(),
+     HasOrigin=repo.TryExecute(new[]{"remote","get-url","origin"},null,null).ExitCode==0 });
     if(request!=generation||repo!=repository){EndOperation("Repository selection changed.");return false;}
+    repositoryHasOrigin=result.HasOrigin;UpdateNetworkActions();
     var priorChecks=files.Items.OfType<ListBoxItem>().ToDictionary(item=>((ChangedFile)item.Tag).Path,
      item=>((CheckBox)item.Content).IsChecked==true,StringComparer.Ordinal);
     var changeItems=result.Changed.Select(change=>{

@@ -155,6 +155,13 @@ export async function withTrampolineEnv<T>(
     const gitEnvConfigPrefix =
       existingGitEnvConfig.length > 0 ? `${existingGitEnvConfig} ` : ''
 
+    // Git for Windows rejects working tree paths longer than MAX_PATH unless
+    // core.longpaths is enabled. Set it for every Git process started by the
+    // app so staging, committing, and cloning work without changing the user's
+    // system or global Git configuration.
+    const longPathsConfig =
+      process.platform === 'win32' ? "'core.longpaths=true' " : ''
+
     // The code below assumes a few things in order to manage SSH key passphrases
     // correctly:
     // 1. `withTrampolineEnv` is only used in the functions `git` (core.ts)
@@ -185,7 +192,7 @@ export async function withTrampolineEnv<T>(
         //
         // See https://github.com/desktop/desktop/issues/18945
         // See https://github.com/git/git/blob/ed155187b429a/config.c#L664
-        GIT_CONFIG_PARAMETERS: `${gitEnvConfigPrefix}'credential.helper=' 'credential.helper=desktop'`,
+        GIT_CONFIG_PARAMETERS: `${gitEnvConfigPrefix}${longPathsConfig}'credential.helper=' 'credential.helper=desktop'`,
 
         GIT_USER_AGENT: await GitUserAgent(),
         ...sshEnv,

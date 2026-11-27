@@ -11,6 +11,7 @@ import {
   createGiteaRepository,
   getGiteaAuthorEmail,
   getGiteaAccounts,
+  listGiteaOrganizations,
   listGiteaRepositories,
   normalizeGiteaServer,
   signInToGitea,
@@ -230,6 +231,43 @@ describe('Gitea account', () => {
           private: true,
         }),
       },
+    ])
+  })
+
+  it('lists organizations and publishes to the selected one', async t => {
+    const paths: string[] = []
+    const { server, url } = await startServer((request, response) => {
+      paths.push(request.url ?? '')
+      response.setHeader('Content-Type', 'application/json')
+      if (request.url?.startsWith('/api/v1/user/orgs?')) {
+        response.end(
+          JSON.stringify([
+            { username: 'team-b', full_name: 'Team B' },
+            { username: 'team-a', full_name: 'Team A' },
+          ])
+        )
+      } else {
+        response.statusCode = 201
+        response.end(
+          JSON.stringify({ clone_url: 'http://old-host/team-b/project.git' })
+        )
+      }
+    })
+    t.after(() => server.close())
+    t.mock.method(TokenStore, 'getItem', async () => 'my-token')
+    const account = { server: url, login: 'alice', name: 'Alice' }
+
+    assert.deepEqual(await listGiteaOrganizations(account), [
+      { login: 'team-a', name: 'Team A' },
+      { login: 'team-b', name: 'Team B' },
+    ])
+    assert.equal(
+      await createGiteaRepository(account, 'project', '', true, 'team-b'),
+      `${url}/team-b/project.git`
+    )
+    assert.deepEqual(paths, [
+      '/api/v1/user/orgs?limit=50&page=1',
+      '/api/v1/orgs/team-b/repos',
     ])
   })
 })

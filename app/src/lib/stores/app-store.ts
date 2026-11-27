@@ -6440,13 +6440,14 @@ export class AppStore extends TypedBaseStore<IAppState> {
     })
   }
 
-  /** Create a personal Gitea repository, add origin, and push local commits. */
+  /** Create a Gitea repository, add origin, and push local commits. */
   public async _publishGiteaRepository(
     repository: Repository,
     name: string,
     description: string,
     private_: boolean,
-    account: IGiteaAccount
+    account: IGiteaAccount,
+    organization: string | null
   ): Promise<void> {
     return this.withAssistedCommitMutationResources(repository, async () => {
       this.assistedCommits.state.assertAvailable(repository)
@@ -6458,7 +6459,8 @@ export class AppStore extends TypedBaseStore<IAppState> {
             account,
             name,
             description,
-            private_
+            private_,
+            organization
           )
           const gitStore = this.gitStoreCache.get(repository)
           await gitStore.performFailableOperation(() =>

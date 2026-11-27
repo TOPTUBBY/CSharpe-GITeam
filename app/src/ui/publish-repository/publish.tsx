@@ -19,6 +19,8 @@ import {
   getGiteaAccounts,
   GiteaAccountsChangedEvent,
   IGiteaAccount,
+  IGiteaOrganization,
+  listGiteaOrganizations,
 } from '../../lib/gitea-account'
 import { Select } from '../lib/select'
 import { TextBox } from '../lib/text-box'
@@ -59,6 +61,10 @@ interface IPublishState {
   readonly service: 'github' | 'gitea'
   readonly giteaAccounts: ReadonlyArray<IGiteaAccount>
   readonly selectedGiteaServer: string
+  readonly giteaOrganizations: ReadonlyArray<IGiteaOrganization>
+  readonly selectedGiteaOrganization: string
+  readonly giteaOrganizationsLoading: boolean
+  readonly giteaOrganizationsError: string | null
 }
 
 /**
@@ -106,6 +112,7 @@ function getSettingsKind(account: Account | null) {
  */
 export class Publish extends React.Component<IPublishProps, IPublishState> {
   private mounted = false
+  private giteaOrganizationRequest = 0
 
   public constructor(props: IPublishProps) {
     super(props)
@@ -131,6 +138,10 @@ export class Publish extends React.Component<IPublishProps, IPublishState> {
           : 'github',
       giteaAccounts: getGiteaAccounts(),
       selectedGiteaServer: getGiteaAccounts()[0]?.server ?? '',
+      giteaOrganizations: [],
+      selectedGiteaOrganization: '',
+      giteaOrganizationsLoading: false,
+      giteaOrganizationsError: null,
     }
   }
 
@@ -160,6 +171,9 @@ export class Publish extends React.Component<IPublishProps, IPublishState> {
       GiteaAccountsChangedEvent,
       this.onGiteaAccountsChanged
     )
+    if (this.state.service === 'gitea') {
+      this.loadGiteaOrganizations()
+    }
 
     try {
       const description = await getGitDescription(this.props.repository.path)
@@ -195,6 +209,7 @@ export class Publish extends React.Component<IPublishProps, IPublishState> {
 
   public componentWillUnmount() {
     this.mounted = false
+    this.giteaOrganizationRequest++
     window.removeEventListener(
       GiteaAccountsChangedEvent,
       this.onGiteaAccountsChanged
@@ -203,15 +218,49 @@ export class Publish extends React.Component<IPublishProps, IPublishState> {
 
   private onGiteaAccountsChanged = () => {
     const giteaAccounts = getGiteaAccounts()
-    this.setState(state => ({
-      giteaAccounts,
-      selectedGiteaServer:
-        giteaAccounts.find(a => a.server === state.selectedGiteaServer)
-          ?.server ??
-        giteaAccounts[0]?.server ??
-        '',
-      service: giteaAccounts.length > 0 ? 'gitea' : state.service,
-    }))
+    this.setState(
+      state => ({
+        giteaAccounts,
+        selectedGiteaServer:
+          giteaAccounts.find(a => a.server === state.selectedGiteaServer)
+            ?.server ??
+          giteaAccounts[0]?.server ??
+          '',
+        selectedGiteaOrganization: '',
+        service: giteaAccounts.length > 0 ? 'gitea' : state.service,
+      }),
+      this.loadGiteaOrganizations
+    )
+  }
+
+  private loadGiteaOrganizations = async () => {
+    const request = ++this.giteaOrganizationRequest
+    const account = this.state.giteaAccounts.find(
+      a => a.server === this.state.selectedGiteaServer
+    )
+    this.setState({
+      giteaOrganizations: [],
+      selectedGiteaOrganization: '',
+      giteaOrganizationsLoading: account !== undefined,
+      giteaOrganizationsError: null,
+    })
+    if (account === undefined) {
+      return
+    }
+    try {
+      const giteaOrganizations = await listGiteaOrganizations(account)
+      if (this.mounted && request === this.giteaOrganizationRequest) {
+        this.setState({ giteaOrganizations, giteaOrganizationsLoading: false })
+      }
+    } catch (e) {
+      if (this.mounted && request === this.giteaOrganizationRequest) {
+        this.setState({
+          giteaOrganizationsLoading: false,
+          giteaOrganizationsError:
+            e instanceof Error ? e.message : 'Could not load organizations.',
+        })
+      }
+    }
   }
 
   private getSelectedAccount() {
@@ -291,6 +340,30 @@ export class Publish extends React.Component<IPublishProps, IPublishState> {
           </Select>
         </Row>
         <Row>
+          <Select
+            label="Owner"
+            value={this.state.selectedGiteaOrganization}
+            onChange={this.onGiteaOrganizationChanged}
+          >
+            <option value="">Personal (@{this.getSelectedGiteaLogin()})</option>
+            {this.state.giteaOrganizations.map(organization => (
+              <option key={organization.login} value={organization.login}>
+                Organization: {organization.login}
+              </option>
+            ))}
+          </Select>
+        </Row>
+        {this.state.giteaOrganizationsLoading && (
+          <Row>Loading Gitea organizations…</Row>
+        )}
+        {this.state.giteaOrganizationsError && (
+          <Row>
+            Could not load Gitea organizations:{' '}
+            {this.state.giteaOrganizationsError}{' '}
+            <LinkButton onClick={this.loadGiteaOrganizations}>Retry</LinkButton>
+          </Row>
+        )}
+        <Row>
           <TextBox
             label="Name"
             value={this.state.settings.name}
@@ -318,16 +391,36 @@ export class Publish extends React.Component<IPublishProps, IPublishState> {
     )
   }
 
+  private getSelectedGiteaLogin() {
+    return (
+      this.state.giteaAccounts.find(
+        a => a.server === this.state.selectedGiteaServer
+      )?.login ?? ''
+    )
+  }
+
   private onServiceChanged = (event: React.FormEvent<HTMLSelectElement>) => {
-    this.setState({
-      service: event.currentTarget.value === 'gitea' ? 'gitea' : 'github',
+    const service = event.currentTarget.value === 'gitea' ? 'gitea' : 'github'
+    this.setState({ service }, () => {
+      if (service === 'gitea') {
+        this.loadGiteaOrganizations()
+      }
     })
   }
 
   private onGiteaServerChanged = (
     event: React.FormEvent<HTMLSelectElement>
   ) => {
-    this.setState({ selectedGiteaServer: event.currentTarget.value })
+    this.setState(
+      { selectedGiteaServer: event.currentTarget.value },
+      this.loadGiteaOrganizations
+    )
+  }
+
+  private onGiteaOrganizationChanged = (
+    event: React.FormEvent<HTMLSelectElement>
+  ) => {
+    this.setState({ selectedGiteaOrganization: event.currentTarget.value })
   }
 
   private onGiteaNameChanged = (name: string) => {
@@ -379,7 +472,9 @@ export class Publish extends React.Component<IPublishProps, IPublishState> {
     if (this.state.service === 'gitea') {
       const disabled =
         this.state.settings.name.trim().length === 0 ||
-        this.state.selectedGiteaServer.length === 0
+        this.state.selectedGiteaServer.length === 0 ||
+        this.state.giteaOrganizationsLoading ||
+        this.state.giteaOrganizationsError !== null
       return (
         <DialogFooter>
           <OkCancelButtonGroup
@@ -446,7 +541,8 @@ export class Publish extends React.Component<IPublishProps, IPublishState> {
           this.state.settings.name,
           this.state.settings.description,
           this.state.settings.private,
-          account
+          account,
+          this.state.selectedGiteaOrganization || null
         )
         this.props.onDismissed()
       } catch (e) {

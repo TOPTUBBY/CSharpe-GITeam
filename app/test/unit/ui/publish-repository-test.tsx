@@ -1,9 +1,12 @@
 import assert from 'node:assert'
 import { describe, it, TestContext } from 'node:test'
+import { createServer } from 'node:http'
+import { AddressInfo } from 'node:net'
 import * as React from 'react'
 
 import { API, IAPIOrganization } from '../../../src/lib/api'
 import { SignInResult } from '../../../src/lib/stores/sign-in-store'
+import { TokenStore } from '../../../src/lib/stores/token-store'
 import { Account } from '../../../src/models/account'
 import { Repository } from '../../../src/models/repository'
 import type { Dispatcher } from '../../../src/ui/dispatcher'
@@ -88,6 +91,27 @@ async function setup(
 
 const unassociated = () => new Repository('/does-not-exist', 1, null, false)
 
+async function setupGitea(
+  t: TestContext,
+  organizations: ReadonlyArray<string>
+) {
+  const server = createServer((_request, response) => {
+    response.setHeader('Content-Type', 'application/json')
+    response.end(JSON.stringify(organizations.map(username => ({ username }))))
+  })
+  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
+  const address = server.address() as AddressInfo
+  const url = `http://127.0.0.1:${address.port}`
+  t.after(() => server.close())
+  t.mock.method(TokenStore, 'getItem', async () => 'my-token')
+  localStorage.setItem(
+    'giteam/gitea/accounts',
+    JSON.stringify([{ server: url, login: 'alice', name: 'Alice' }])
+  )
+  t.after(() => localStorage.removeItem('giteam/gitea/accounts'))
+  return url
+}
+
 function selectedLogin(container: HTMLElement) {
   return container.querySelector('.account-picker .login')?.textContent
 }
@@ -142,13 +166,7 @@ function renderPublish(
 describe('Publish repository', () => {
   it('publishes to Gitea when only a Gitea account is signed in', async t => {
     await setup(t)
-    localStorage.setItem(
-      'giteam/gitea/accounts',
-      JSON.stringify([
-        { server: 'http://gitea.test:8008', login: 'alice', name: 'Alice' },
-      ])
-    )
-    t.after(() => localStorage.removeItem('giteam/gitea/accounts'))
+    const url = await setupGitea(t, [])
     const publishGiteaRepository = t.mock.fn<
       Dispatcher['publishGiteaRepository']
     >(async () => {})
@@ -161,7 +179,9 @@ describe('Publish repository', () => {
       }).value,
       'gitea'
     )
-    assert.equal(publishButton().getAttribute('aria-disabled'), null)
+    await waitFor(() =>
+      assert.equal(publishButton().getAttribute('aria-disabled'), null)
+    )
     const form = view.container.querySelector('form')
     assert.ok(form)
     fireEvent.submit(form)
@@ -169,21 +189,16 @@ describe('Publish repository', () => {
       assert.equal(publishGiteaRepository.mock.callCount(), 1)
     )
     assert.deepEqual(publishGiteaRepository.mock.calls[0].arguments[4], {
-      server: 'http://gitea.test:8008',
+      server: url,
       login: 'alice',
       name: 'Alice',
     })
+    assert.equal(publishGiteaRepository.mock.calls[0].arguments[5], null)
   })
 
   it('lets a GitHub user choose Gitea for publishing', async t => {
     await setup(t)
-    localStorage.setItem(
-      'giteam/gitea/accounts',
-      JSON.stringify([
-        { server: 'http://gitea.test:8008', login: 'alice', name: 'Alice' },
-      ])
-    )
-    t.after(() => localStorage.removeItem('giteam/gitea/accounts'))
+    const url = await setupGitea(t, [])
     const view = renderPublish(t, [alice])
     const service = screen.getByRole<HTMLSelectElement>('combobox', {
       name: 'Publish to',
@@ -200,9 +215,35 @@ describe('Publish repository', () => {
         'gitea'
       )
     )
-    assert.ok(
-      view.container.querySelector('option[value="http://gitea.test:8008"]')
+    assert.ok(view.container.querySelector(`option[value="${url}"]`))
+  })
+
+  it('offers all Gitea organizations and publishes to the selected owner', async t => {
+    await setup(t)
+    await setupGitea(t, ['team-b', 'team-a'])
+    const publishGiteaRepository = t.mock.fn<
+      Dispatcher['publishGiteaRepository']
+    >(async () => {})
+    const view = renderPublish(t, [], { publishGiteaRepository })
+    const owner = await waitFor(() =>
+      screen.getByRole<HTMLSelectElement>('combobox', {
+        name: 'Owner',
+        hidden: true,
+      })
     )
+    await waitFor(() => assert.equal(owner.options.length, 3))
+    assert.deepEqual(
+      [...owner.options].map(option => option.value),
+      ['', 'team-a', 'team-b']
+    )
+    fireEvent.change(owner, { target: { value: 'team-b' } })
+    const form = view.container.querySelector('form')
+    assert.ok(form)
+    fireEvent.submit(form)
+    await waitFor(() =>
+      assert.equal(publishGiteaRepository.mock.callCount(), 1)
+    )
+    assert.equal(publishGiteaRepository.mock.calls[0].arguments[5], 'team-b')
   })
 
   it('shows a single account picker grouped by host instead of tabs', async t => {

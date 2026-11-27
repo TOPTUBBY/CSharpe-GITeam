@@ -23,6 +23,11 @@ export interface IGiteaRepository {
   readonly defaultBranch?: string
 }
 
+export interface IGiteaOrganization {
+  readonly login: string
+  readonly name: string
+}
+
 export function normalizeGiteaServer(value: string): string {
   const url = new URL(value.trim())
   if (
@@ -163,12 +168,59 @@ async function requestWithCredential(
   return JSON.parse(response.body) as unknown
 }
 
-/** Create a personal repository on Gitea and return its HTTP clone URL. */
+/** List all organizations visible to the signed-in Gitea account. */
+export async function listGiteaOrganizations(
+  account: IGiteaAccount
+): Promise<ReadonlyArray<IGiteaOrganization>> {
+  const password = await getGenericPassword(`${account.server}/`, account.login)
+  if (password === null) {
+    throw new Error('Gitea credential is missing. Sign in again.')
+  }
+  const organizations = new Map<string, IGiteaOrganization>()
+  const limit = 50
+  for (let page = 1; page <= 100; page++) {
+    const result = await requestWithCredential(
+      account,
+      password,
+      `/api/v1/user/orgs?limit=${limit}&page=${page}`
+    )
+    if (!Array.isArray(result)) {
+      throw new Error('Gitea returned an invalid organization list.')
+    }
+    for (const item of result) {
+      if (
+        typeof item !== 'object' ||
+        item === null ||
+        !('username' in item) ||
+        typeof item.username !== 'string' ||
+        item.username.length === 0
+      ) {
+        continue
+      }
+      organizations.set(item.username, {
+        login: item.username,
+        name:
+          'full_name' in item && typeof item.full_name === 'string'
+            ? item.full_name || item.username
+            : item.username,
+      })
+    }
+    if (result.length < limit) {
+      break
+    }
+  }
+  return [...organizations.values()].sort((a, b) =>
+    a.login.localeCompare(b.login)
+  )
+}
+
+/** Create a personal or organization repository and return its HTTP clone URL. */
 export async function createGiteaRepository(
   account: IGiteaAccount,
   name: string,
   description: string,
-  private_: boolean
+  private_: boolean,
+  organization: string | null = null
 ): Promise<string> {
   const password = await getGenericPassword(`${account.server}/`, account.login)
   if (password === null) {
@@ -177,7 +229,9 @@ export async function createGiteaRepository(
   const result = await requestWithCredential(
     account,
     password,
-    '/api/v1/user/repos',
+    organization === null
+      ? '/api/v1/user/repos'
+      : `/api/v1/orgs/${encodeURIComponent(organization)}/repos`,
     'POST',
     { name, description, private: private_ }
   )

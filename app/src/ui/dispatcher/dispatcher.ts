@@ -861,20 +861,22 @@ export class Dispatcher {
     )
   }
 
-  /** Publish a personal repository to the selected Gitea account. */
+  /** Publish a repository to the selected Gitea account or organization. */
   public publishGiteaRepository(
     repository: Repository,
     name: string,
     description: string,
     private_: boolean,
-    account: IGiteaAccount
+    account: IGiteaAccount,
+    organization: string | null
   ): Promise<void> {
     return this.appStore._publishGiteaRepository(
       repository,
       name,
       description,
       private_,
-      account
+      account,
+      organization
     )
   }
 

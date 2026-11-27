@@ -459,7 +459,7 @@ describe('CopilotPreferences', () => {
 
     assert.ok(
       screen.getByText(
-        'Copilot features in GitHub Desktop require a GitHub Copilot license.'
+        'Copilot features in GITeam-Gitea Manager require a GitHub Copilot license.'
       )
     )
 
@@ -488,7 +488,7 @@ describe('CopilotPreferences', () => {
 
     assert.ok(
       screen.getByText(
-        'A Copilot license is available for your account, but "Copilot in GitHub Desktop" is disabled in your Copilot feature settings.'
+        'A Copilot license is available for your account, but "Copilot in GITeam-Gitea Manager" is disabled in your Copilot feature settings.'
       )
     )
 
@@ -686,7 +686,7 @@ describe('CopilotPreferences', () => {
 
     assert.ok(
       screen.getByText(
-        'Copilot features in GitHub Desktop require a GitHub Copilot license.'
+        'Copilot features in GITeam-Gitea Manager require a GitHub Copilot license.'
       )
     )
     assert.strictEqual(screen.queryByRole('combobox'), null)

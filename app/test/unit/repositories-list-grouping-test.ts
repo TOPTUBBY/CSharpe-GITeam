@@ -31,6 +31,61 @@ describe('repository list grouping', () => {
 
   const cache = new Map<number, ILocalRepositoryState>()
 
+  it('groups Gitea repositories by owner from their remote URLs', () => {
+    const personal = new Repository('personal-repo', 30, null, false)
+    const organization = new Repository('org-repo', 31, null, false)
+    const anotherOrganization = new Repository('other-repo', 32, null, false)
+    const local = new Repository('local-repo', 33, null, false)
+    const states = new Map<number, ILocalRepositoryState>([
+      [
+        30,
+        {
+          aheadBehind: null,
+          changedFilesCount: 0,
+          remoteURL:
+            'http://10.216.159.44:8008/Patiphan.Phak/personal-repo.git',
+        },
+      ],
+      [
+        31,
+        {
+          aheadBehind: null,
+          changedFilesCount: 0,
+          remoteURL:
+            'http://10.216.159.44:8008/DQT-EVSBG_General-Project/org-repo.git',
+        },
+      ],
+      [
+        32,
+        {
+          aheadBehind: null,
+          changedFilesCount: 0,
+          remoteURL:
+            'http://10.216.159.44:8008/DQT-EVSBG_General-Project/other-repo.git',
+        },
+      ],
+    ])
+
+    const grouped = groupRepositories(
+      [personal, organization, anotherOrganization, local],
+      states,
+      []
+    )
+    assert.deepStrictEqual(
+      grouped.map(group => [
+        group.identifier.kind === 'remote-owner'
+          ? group.identifier.owner
+          : group.identifier.kind,
+        group.items.map(item => item.repository.id),
+      ]),
+      [
+        ['DQT-EVSBG_General-Project', [31, 32]],
+        ['Patiphan.Phak', [30]],
+        ['other', [33]],
+      ]
+    )
+  })
+
   function assignedRepository(
     id: number,
     login: string | null,

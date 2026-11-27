@@ -81,6 +81,8 @@ import {
 } from '../../models/formatting-preferences'
 import { enableFormattingPreferences } from '../../lib/feature-flag'
 import { validateCopilotAppPath } from '../../lib/copilot-app'
+import { getGiteaAccounts } from '../../lib/gitea-account'
+import { syncGiteaAuthorIfNeeded } from '../../lib/gitea-author'
 
 interface IPreferencesProps {
   readonly dispatcher: Dispatcher
@@ -270,6 +272,14 @@ export class Preferences extends React.Component<
   }
 
   public async componentWillMount() {
+    const giteaAccounts = getGiteaAccounts()
+    if (this.props.accounts.length === 0 && giteaAccounts.length === 1) {
+      try {
+        await syncGiteaAuthorIfNeeded(giteaAccounts[0])
+      } catch (error) {
+        log.warn('Could not update the Git author from Gitea', error)
+      }
+    }
     const initialCommitterName = await getGlobalConfigValue('user.name')
     const initialCommitterEmail = await getGlobalConfigValue('user.email')
     const initialDefaultBranch = await getDefaultBranch()

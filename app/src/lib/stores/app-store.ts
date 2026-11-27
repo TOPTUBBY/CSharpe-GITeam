@@ -515,7 +515,7 @@ const branchDropdownWidthConfigKey: string = 'branch-dropdown-width'
 const defaultWorktreeDropdownWidth: number = 230
 const worktreeDropdownWidthConfigKey: string = 'worktree-dropdown-width'
 
-const defaultPushPullButtonWidth: number = 230
+const defaultPushPullButtonWidth: number = 380
 const pushPullButtonWidthConfigKey: string = 'push-pull-button-width'
 
 const askToMoveToApplicationsFolderDefault: boolean = true
@@ -4504,6 +4504,7 @@ export class AppStore extends TypedBaseStore<IAppState> {
     lookup.set(repository.id, {
       aheadBehind: status.branchAheadBehind || null,
       changedFilesCount: status.workingDirectory.files.length,
+      remoteURL: this.gitStoreCache.get(repository).defaultRemote?.url ?? null,
     })
   }
   /**
@@ -4536,6 +4537,7 @@ export class AppStore extends TypedBaseStore<IAppState> {
     }
 
     const gitStore = this.gitStoreCache.get(repository)
+    await gitStore.loadRemotes()
     const status = await gitStore.loadStatus()
     if (status === null) {
       lookup.delete(repository.id)
@@ -4567,6 +4569,7 @@ export class AppStore extends TypedBaseStore<IAppState> {
         // We don't need to update changedFilesCount here since it was already
         // set when calling `updateSidebarIndicator()` with the status object.
         changedFilesCount: existing?.changedFilesCount ?? 0,
+        remoteURL: existing?.remoteURL ?? null,
       })
       this.emitUpdate()
     }

@@ -23,6 +23,10 @@
   display: flex;
   flex-direction: column;
   overflow: hidden;
+
+  .copilot-access-call-to-action {
+    padding: var(--spacing-double);
+  }
 }
 
 #preferences,

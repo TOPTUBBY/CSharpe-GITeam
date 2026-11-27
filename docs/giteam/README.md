@@ -4,7 +4,7 @@ GITeam-Gitea Manager is based on the complete GitHub Desktop `release-3.7.0` sou
 (upstream commit `f13859b69e7c22f11913adbb4e775621c3908d97`). The original
 MIT license remains at the repository root. The initial target repository's
 license is retained in `ORIGINAL-REPOSITORY-LICENSE`.
-The GITeam package version is 3.7.6 so the new Windows installer upgrades
+The GITeam package version is 3.7.7 so the new Windows installer upgrades
 the previous test builds.
 
 ## Gitea access
@@ -35,6 +35,11 @@ Gitea clones start in `Documents/Gitea` and remember their last Gitea clone
 folder separately from GitHub clones. **Options > Git > Author** offers email
 addresses from both signed-in services. Git records one selected author per
 commit; a repository can override the global author in its repository settings.
+When a different Gitea user signs in, GITeam sets the global Git author to that
+user's Gitea name and email once. Existing Gitea-only users are synced when
+they next open Options. Later manual edits to Git author are retained until
+the Gitea login changes again. Gitea repositories are grouped in the sidebar
+by the owner in their default remote URL.
 
 If the Gitea server address changes, sign out of the old Gitea account in
 **Accounts**, then add an account using the new server URL. Existing cloned
@@ -55,9 +60,9 @@ upstream UI. Test against the organization server before deployment.
 
 The `Build GITeam for Windows` GitHub Actions workflow builds:
 
-- `GITeamSetup-3.7.6-x64.exe`: per-user Squirrel installer.
-- `GITeamSetup-3.7.6-x64.msi`: administrator-managed installer.
-- `GITeam-portable-3.7.6-x64.zip`: unpack into a new folder and run `GITeam.exe` without installation.
+- `GITeamSetup-3.7.7-x64.exe`: per-user Squirrel installer.
+- `GITeamSetup-3.7.7-x64.msi`: administrator-managed installer.
+- `GITeam-portable-3.7.7-x64.zip`: unpack into a new folder and run `GITeam.exe` without installation.
 
 The workflow checks every icon group in the portable executable, the Squirrel
 updater and the setup executable before uploading the packages. The distinct

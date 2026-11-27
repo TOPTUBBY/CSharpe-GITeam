@@ -5,6 +5,7 @@ import { Row } from '../lib/row'
 import { TextBox } from '../lib/text-box'
 import { PasswordTextBox } from '../lib/password-text-box'
 import { DefaultGiteaServer, signInToGitea } from '../../lib/gitea-account'
+import { syncGiteaAuthorIfNeeded } from '../../lib/gitea-author'
 
 interface IGiteaSignInProps {
   readonly onDismissed: () => void
@@ -111,12 +112,17 @@ export class GiteaSignIn extends React.Component<
   private signIn = async () => {
     this.setState({ loading: true, error: null })
     try {
-      await signInToGitea(
+      const account = await signInToGitea(
         this.state.server,
         this.state.username,
         this.state.password,
         this.state.otp
       )
+      try {
+        await syncGiteaAuthorIfNeeded(account)
+      } catch (error) {
+        log.warn('Could not update the Git author from Gitea', error)
+      }
       this.props.onDismissed()
     } catch (e) {
       const error = e instanceof Error ? e.message : 'Gitea sign in failed.'

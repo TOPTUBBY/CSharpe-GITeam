@@ -135,7 +135,8 @@ export class RepositoriesList extends React.Component<
       repositories: ReadonlyArray<Repositoryish> | null,
       localRepositoryStateLookup: ReadonlyMap<number, ILocalRepositoryState>,
       recentRepositories: ReadonlyArray<number>,
-      accounts: ReadonlyArray<Account>
+      accounts: ReadonlyArray<Account>,
+      _remoteGroupingKey: string
     ) =>
       repositories === null
         ? []
@@ -266,6 +267,8 @@ export class RepositoriesList extends React.Component<
           }`
     if (kind === 'enterprise') {
       return group.host + qualifier
+    } else if (kind === 'remote-owner') {
+      return group.owner + qualifier
     } else if (kind === 'other') {
       return 'Other' + qualifier
     } else if (kind === 'dotcom') {
@@ -347,11 +350,20 @@ export class RepositoriesList extends React.Component<
       this.getGroupLabel(groups[group].identifier)
 
   public render() {
+    // The lookup map is updated in place, so include remote URLs in the
+    // memoization key to regroup repositories after their remotes load.
+    const remoteGroupingKey = JSON.stringify(
+      this.props.repositories.map(repository => [
+        repository.id,
+        this.props.localRepositoryStateLookup.get(repository.id)?.remoteURL,
+      ])
+    )
     const groups = this.getRepositoryGroups(
       this.props.repositories,
       this.props.localRepositoryStateLookup,
       this.props.recentRepositories,
-      this.props.accounts
+      this.props.accounts,
+      remoteGroupingKey
     )
 
     // So there's two types of selection at play here. There's the repository

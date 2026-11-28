@@ -8,7 +8,7 @@ export type CloneService = 'github' | 'gitea'
 
 /** The path to the default directory. */
 export async function getDefaultDir(
-  service: CloneService = 'github'
+  service: CloneService = 'gitea'
 ): Promise<string> {
   if (service === 'gitea') {
     const savedPath = localStorage.getItem(giteaStorageKey)
@@ -31,7 +31,7 @@ export async function getDefaultDir(
   )
 }
 
-export function setDefaultDir(path: string, service: CloneService = 'github') {
+export function setDefaultDir(path: string, service: CloneService = 'gitea') {
   localStorage.setItem(
     service === 'gitea' ? giteaStorageKey : localStorageKey,
     path

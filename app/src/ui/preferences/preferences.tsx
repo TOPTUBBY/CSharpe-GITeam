@@ -80,7 +80,6 @@ import {
   setNumberFormatPreference,
 } from '../../models/formatting-preferences'
 import { enableFormattingPreferences } from '../../lib/feature-flag'
-import { validateCopilotAppPath } from '../../lib/copilot-app'
 import { getGiteaAccounts } from '../../lib/gitea-account'
 import { syncGiteaAuthorIfNeeded } from '../../lib/gitea-author'
 
@@ -158,7 +157,6 @@ interface IPreferencesState {
   readonly useCustomShell: boolean
   readonly customShell: ICustomIntegration
   readonly copilotAppPath: string
-  readonly copilotAppPathError?: string
   readonly selectedExternalEditor: string | null
   readonly availableShells: ReadonlyArray<Shell>
   readonly selectedShell: Shell
@@ -311,8 +309,6 @@ export class Preferences extends React.Component<
     ])
 
     // Kick off Copilot model list fetch (non-blocking)
-    this.props.dispatcher.fetchCopilotModels()
-    this.props.dispatcher.fetchCopilotQuotaSnapshots()
 
     const availableEditors = editors.map(e => e.editor) ?? null
     const availableShells = shells.map(e => e.shell) ?? null
@@ -409,10 +405,6 @@ export class Preferences extends React.Component<
               <Octicon className="icon" symbol={octicons.person} />
               Integrations
             </span>
-            <span id={this.getTabId(PreferencesTab.Copilot)}>
-              <Octicon className="icon" symbol={octicons.copilot} />
-              Copilot
-            </span>
             <span id={this.getTabId(PreferencesTab.Git)}>
               <Octicon className="icon" symbol={octicons.gitCommit} />
               Git
@@ -483,16 +475,6 @@ export class Preferences extends React.Component<
     return `preferences-tab-${suffix}`
   }
 
-  private onDotComSignIn = () => {
-    this.props.onDismissed()
-    this.props.dispatcher.showDotComSignInDialog()
-  }
-
-  private onEnterpriseSignIn = () => {
-    this.props.onDismissed()
-    this.props.dispatcher.showEnterpriseSignInDialog()
-  }
-
   private onGiteaSignIn = () => {
     this.props.onDismissed()
     this.props.dispatcher.showPopup({ type: PopupType.GiteaSignIn })
@@ -512,10 +494,6 @@ export class Preferences extends React.Component<
     this.props.dispatcher.openInBrowser(
       'https://github.com/settings/copilot/features'
     )
-  }
-
-  private onLogout = (account: Account) => {
-    this.props.dispatcher.removeAccount(account)
   }
 
   private renderDisallowedCharactersError() {
@@ -551,15 +529,7 @@ export class Preferences extends React.Component<
     let View
     switch (index) {
       case PreferencesTab.Accounts:
-        View = (
-          <Accounts
-            accounts={this.props.accounts}
-            onDotComSignIn={this.onDotComSignIn}
-            onEnterpriseSignIn={this.onEnterpriseSignIn}
-            onGiteaSignIn={this.onGiteaSignIn}
-            onLogout={this.onLogout}
-          />
-        )
+        View = <Accounts onGiteaSignIn={this.onGiteaSignIn} />
         break
       case PreferencesTab.Integrations: {
         View = (
@@ -573,14 +543,11 @@ export class Preferences extends React.Component<
             customEditor={this.state.customEditor}
             useCustomShell={this.state.useCustomShell}
             customShell={this.state.customShell}
-            copilotAppPath={this.state.copilotAppPath}
-            copilotAppPathError={this.state.copilotAppPathError}
             onSelectedShellChanged={this.onSelectedShellChanged}
             onUseCustomEditorChanged={this.onUseCustomEditorChanged}
             onCustomEditorChanged={this.onCustomEditorChanged}
             onUseCustomShellChanged={this.onUseCustomShellChanged}
             onCustomShellChanged={this.onCustomShellChanged}
-            onCopilotAppPathChanged={this.onCopilotAppPathChanged}
           />
         )
         break
@@ -749,11 +716,9 @@ export class Preferences extends React.Component<
         View = (
           <Advanced
             useWindowsOpenSSH={this.state.useWindowsOpenSSH}
-            optOutOfUsageTracking={this.state.optOutOfUsageTracking}
             useExternalCredentialHelper={this.state.useExternalCredentialHelper}
             repositoryIndicatorsEnabled={this.state.repositoryIndicatorsEnabled}
             onUseWindowsOpenSSHChanged={this.onUseWindowsOpenSSHChanged}
-            onOptOutofReportingChanged={this.onOptOutofReportingChanged}
             onUseExternalCredentialHelperChanged={
               this.onUseExternalCredentialHelperChanged
             }
@@ -815,10 +780,6 @@ export class Preferences extends React.Component<
 
   private onNotificationsEnabledChanged = (notificationsEnabled: boolean) => {
     this.setState({ notificationsEnabled })
-  }
-
-  private onOptOutofReportingChanged = (value: boolean) => {
-    this.setState({ optOutOfUsageTracking: value })
   }
 
   private onUseExternalCredentialHelperChanged = (value: boolean) => {
@@ -930,10 +891,6 @@ export class Preferences extends React.Component<
     this.setState({ customShell })
   }
 
-  private onCopilotAppPathChanged = (copilotAppPath: string) => {
-    this.setState({ copilotAppPath, copilotAppPathError: undefined })
-  }
-
   private onSelectedThemeChanged = (theme: ApplicationTheme) => {
     this.props.dispatcher.setSelectedTheme(theme)
   }
@@ -1022,20 +979,6 @@ export class Preferences extends React.Component<
     const copilotAppPath = this.state.copilotAppPath.trim()
     const initialCopilotAppPath = this.props.copilotAppPath?.trim() ?? ''
     const copilotAppPathChanged = copilotAppPath !== initialCopilotAppPath
-
-    if (
-      copilotAppPathChanged &&
-      copilotAppPath.length > 0 &&
-      !(await validateCopilotAppPath(copilotAppPath))
-    ) {
-      this.setState({
-        selectedIndex: PreferencesTab.Integrations,
-        copilotAppPathError: __DARWIN__
-          ? 'Choose the GitHub Copilot application (.app).'
-          : 'Choose the GitHub Copilot executable (github.exe).',
-      })
-      return
-    }
 
     try {
       let shouldRefreshAuthor = false

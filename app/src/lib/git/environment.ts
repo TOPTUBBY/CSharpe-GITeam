@@ -6,6 +6,7 @@ import {
   isRepositoryWithGitHubRepository,
 } from '../../models/repository'
 import { IRemote } from '../../models/remote'
+import { DefaultGiteaServer, getGiteaAccountForOrigin } from '../gitea-account'
 
 /**
  * For many remote operations it's well known what the primary remote
@@ -53,7 +54,7 @@ export function getFallbackUrlForProxyResolve(
   // If all else fails let's assume that whatever network resource
   // Git is gonna hit it's gonna be using the same proxy as it would
   // if it was a GitHub.com endpoint
-  return 'https://github.com'
+  return DefaultGiteaServer
 }
 
 /**
@@ -74,9 +75,21 @@ export function getFallbackUrlForProxyResolve(
  *                  proxy (if any) should be used for the operation.
  */
 export async function envForRemoteOperation(remoteUrl: string) {
+  let account
+  try {
+    account = getGiteaAccountForOrigin(remoteUrl)
+  } catch {
+    // Reject local, shorthand and malformed URLs as remote operations.
+  }
+  if (account === undefined) {
+    throw new Error('This remote is not a signed-in Gitea server.')
+  }
   return {
     ...envForAuthentication(),
     ...(await envForProxy(remoteUrl)),
+    GIT_CONFIG_COUNT: '1',
+    GIT_CONFIG_KEY_0: 'http.followRedirects',
+    GIT_CONFIG_VALUE_0: 'false',
   }
 }
 

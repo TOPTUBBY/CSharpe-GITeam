@@ -38,6 +38,7 @@ import { groupAccountsByHost } from '../../lib/group-accounts-by-host'
 import { SignInResult } from '../../lib/stores/sign-in-store'
 import {
   getGiteaAccounts,
+  getGiteaAccountForOrigin,
   GiteaAccountsChangedEvent,
   IGiteaAccount,
   IGiteaRepository,
@@ -366,9 +367,8 @@ export class CloneRepository extends React.Component<
           onTabClicked={this.onTabClicked}
           selectedIndex={this.props.selectedTab}
         >
-          <span id="github-tab">GitHub</span>
-          <span id="url-tab">URL</span>
           <span id="gitea-tab">Gitea</span>
+          <span id="url-tab">URL</span>
         </TabBar>
 
         {error ? <DialogError>{error.message}</DialogError> : null}
@@ -1037,6 +1037,20 @@ export class CloneRepository extends React.Component<
     const request = this.getCloneRequest()
     const { path } = request
 
+    let signedInToGitea = false
+    try {
+      signedInToGitea = getGiteaAccountForOrigin(request.url) !== undefined
+    } catch {
+      // The URL field may still contain an incomplete value.
+    }
+    if (!signedInToGitea) {
+      this.setState({ loading: false })
+      this.setSelectedTabState({
+        error: new Error('Sign in to this Gitea server before cloning.'),
+      })
+      return
+    }
+
     if (path == null) {
       const error = new Error(`Directory could not be created at this path.`)
       this.setState({ loading: false })
@@ -1117,10 +1131,7 @@ export class CloneRepository extends React.Component<
     )
     this.props.onDismissed()
 
-    setDefaultDir(
-      Path.resolve(path, '..'),
-      request.tab === CloneRepositoryTab.Gitea ? 'gitea' : 'github'
-    )
+    setDefaultDir(Path.resolve(path, '..'), 'gitea')
   }
 
   private onWindowFocus = () => {

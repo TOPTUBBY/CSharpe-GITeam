@@ -876,29 +876,6 @@ export class App extends React.Component<IAppProps, IAppState> {
     })
   }
 
-  private showCreateTutorialRepositoryPopup = () => {
-    const account =
-      this.state.accounts.find(isDotComAccount) ?? this.state.accounts.at(0)
-
-    if (!account) {
-      return
-    }
-
-    this.props.dispatcher.showPopup({
-      type: PopupType.CreateTutorialRepository,
-      account,
-    })
-  }
-
-  private onResumeTutorialRepository = () => {
-    const tutorialRepository = this.getSelectedTutorialRepository()
-    if (!tutorialRepository) {
-      return
-    }
-
-    this.props.dispatcher.resumeTutorial(tutorialRepository)
-  }
-
   private getSelectedTutorialRepository() {
     const { selectedState } = this.state
     const selectedRepository =
@@ -2025,7 +2002,6 @@ export class App extends React.Component<IAppProps, IAppState> {
             applicationArchitecture={process.arch}
             onCheckForNonStaggeredUpdates={this.onCheckForNonStaggeredUpdates}
             onShowAcknowledgements={this.showAcknowledgements}
-            onShowTermsAndConditions={this.showTermsAndConditions}
             updateState={this.state.updateState}
             onQuitAndInstall={this.onQuitAndInstall}
           />
@@ -2036,7 +2012,6 @@ export class App extends React.Component<IAppProps, IAppState> {
             key="publish"
             dispatcher={this.props.dispatcher}
             repository={popup.repository}
-            accounts={this.state.accounts}
             onDismissed={onPopupDismissedFn}
           />
         )
@@ -2866,7 +2841,6 @@ export class App extends React.Component<IAppProps, IAppState> {
             key="about"
             onDismissed={onPopupDismissedFn}
             onShowAcknowledgements={this.showAcknowledgements}
-            onShowTermsAndConditions={this.showTermsAndConditions}
           />
         )
       case PopupType.TestCLIAction:
@@ -3328,10 +3302,6 @@ export class App extends React.Component<IAppProps, IAppState> {
 
   private showAcknowledgements = () => {
     this.props.dispatcher.showPopup({ type: PopupType.Acknowledgements })
-  }
-
-  private showTermsAndConditions = () => {
-    this.props.dispatcher.showPopup({ type: PopupType.TermsAndConditions })
   }
 
   private onQuitAndInstall = () => updateStore.quitAndInstallUpdate()
@@ -4050,20 +4020,12 @@ export class App extends React.Component<IAppProps, IAppState> {
   }
 
   private renderRepository() {
-    const { accounts } = this.state
-
     if (this.inNoRepositoriesViewState()) {
       return (
         <NoRepositoriesView
-          accounts={accounts}
           onCreate={this.showCreateRepository}
           onClone={this.showCloneRepo}
           onAdd={this.showAddLocalRepo}
-          onCreateTutorialRepository={this.showCreateTutorialRepositoryPopup}
-          onResumeTutorialRepository={this.onResumeTutorialRepository}
-          tutorialPaused={this.isTutorialPaused()}
-          apiRepositories={this.state.apiRepositories}
-          onRefreshRepositories={this.onRefreshRepositories}
         />
       )
     }
@@ -4127,7 +4089,6 @@ export class App extends React.Component<IAppProps, IAppState> {
           commitSpellcheckEnabled={this.state.commitSpellcheckEnabled}
           showCommitLengthWarning={this.state.showCommitLengthWarning}
           onCherryPick={this.startCherryPickWithoutBranch}
-          pullRequestSuggestedNextAction={state.pullRequestSuggestedNextAction}
           showChangesFilter={state.showChangesFilter}
           shouldShowGenerateCommitMessageCallOut={
             !this.state.commitMessageGenerationButtonClicked

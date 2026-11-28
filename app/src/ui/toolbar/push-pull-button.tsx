@@ -541,7 +541,7 @@ export class PushPullButton extends React.Component<
       <ToolbarButton
         {...this.defaultButtonProps()}
         title="Publish repository"
-        description="Publish this repository to GitHub or Gitea"
+        description="Publish this repository to Gitea"
         className="push-pull-button"
         icon={octicons.upload}
         style={ToolbarButtonStyle.Subtitle}
@@ -567,13 +567,11 @@ export class PushPullButton extends React.Component<
   }
 
   private publishBranchButton(
-    isGitHub: boolean,
+    _isGitHub: boolean,
     onClick: () => void,
     shouldNudge: boolean
   ) {
-    const description = isGitHub
-      ? 'Publish this branch to GitHub'
-      : 'Publish this branch to the remote'
+    const description = 'Publish this branch to Gitea'
 
     const className = classNames(
       this.defaultDropdownProps().className,

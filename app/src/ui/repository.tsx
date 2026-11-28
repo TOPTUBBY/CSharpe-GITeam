@@ -32,7 +32,6 @@ import { openFile } from './lib/open-file'
 import { AheadBehindStore } from '../lib/stores/ahead-behind-store'
 import { dragAndDropManager } from '../lib/drag-and-drop-manager'
 import { DragType } from '../models/drag-drop'
-import { PullRequestSuggestedNextAction } from '../models/pull-request'
 import { clamp } from '../lib/clamp'
 import { Emoji } from '../lib/emoji'
 import { PopupType } from '../models/popup'
@@ -114,7 +113,6 @@ interface IRepositoryViewProps {
   ) => void
 
   /** The user's preference of pull request suggested next action to use **/
-  readonly pullRequestSuggestedNextAction?: PullRequestSuggestedNextAction
 
   /** Whether or not to show the changes filter */
   readonly showChangesFilter: boolean
@@ -588,13 +586,9 @@ export class RepositoryView extends React.Component<
           <NoChanges
             key={this.props.repository.id}
             appMenu={this.props.appMenu}
-            repository={this.props.repository}
             repositoryState={this.props.state}
             isExternalEditorAvailable={this.props.isExternalEditorAvailable}
             dispatcher={this.props.dispatcher}
-            pullRequestSuggestedNextAction={
-              this.props.pullRequestSuggestedNextAction
-            }
           />
         )
       }

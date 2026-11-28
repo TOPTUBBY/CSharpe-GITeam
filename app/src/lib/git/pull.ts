@@ -104,7 +104,7 @@ export async function pull(
     ...gitRebaseArguments(),
     'pull',
     ...(await getDefaultPullDivergentBranchArguments(repository)),
-    '--recurse-submodules',
+    '--recurse-submodules=no',
     ...(options?.progressCallback ? ['--progress'] : []),
     ...(options?.noVerify ? ['--no-verify'] : []),
     '--',

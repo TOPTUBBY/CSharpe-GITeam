@@ -1,5 +1,5 @@
 export enum CloneRepositoryTab {
-  GitHub = 0,
+  Gitea = 0,
   Generic,
-  Gitea,
+  GitHub,
 }

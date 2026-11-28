@@ -40,7 +40,7 @@ export class CloneGenericRepository extends React.Component<
             autoFocus={true}
             label={
               <div className="clone-url-textbox-label">
-                <p>Repository URL (Gitea or GitHub)</p>
+                <p>Repository URL (Gitea)</p>
                 <p>
                   (<Ref>http://10.216.159.44:8008/owner/repository.git</Ref>)
                 </p>

@@ -1,7 +1,6 @@
 import * as React from 'react'
 
 import { encodePathAsUrl } from '../../lib/path'
-import { Repository } from '../../models/repository'
 import { LinkButton } from '../lib/link-button'
 import { MenuIDs } from '../../models/menu-ids'
 import { IMenu, MenuItem } from '../../models/app-menu'
@@ -22,14 +21,6 @@ import { Dispatcher } from '../dispatcher'
 import { SuggestedActionGroup } from '../suggested-actions'
 import { PreferencesTab } from '../../models/preferences'
 import { PopupType } from '../../models/popup'
-import {
-  DropdownSuggestedAction,
-  IDropdownSuggestedActionOption,
-} from '../suggested-actions/dropdown-suggested-action'
-import {
-  PullRequestSuggestedNextAction,
-  isIdPullRequestSuggestedNextAction,
-} from '../../models/pull-request'
 import { KeyboardShortcut } from '../keyboard-shortcut/keyboard-shortcut'
 import { formatNumber } from '../../lib/format-number'
 
@@ -57,11 +48,6 @@ interface INoChangesProps {
   readonly dispatcher: Dispatcher
 
   /**
-   * The currently selected repository
-   */
-  readonly repository: Repository
-
-  /**
    * The top-level application menu item.
    */
   readonly appMenu: IMenu | undefined
@@ -81,9 +67,6 @@ interface INoChangesProps {
    * opening the repository in an external editor.
    */
   readonly isExternalEditorAvailable: boolean
-
-  /** The user's preference of pull request suggested next action to use **/
-  readonly pullRequestSuggestedNextAction?: PullRequestSuggestedNextAction
 }
 
 /**
@@ -277,24 +260,6 @@ export class NoChanges extends React.Component<
   private onShowInFileManagerClicked = () =>
     this.props.dispatcher.incrementMetric('suggestedStepOpenWorkingDirectory')
 
-  private renderViewOnGitHub() {
-    const isGitHub = this.props.repository.gitHubRepository !== null
-
-    if (!isGitHub) {
-      return null
-    }
-
-    return this.renderMenuBackedAction(
-      'view-repository-on-github',
-      `Open the repository page on GitHub in your browser`,
-      undefined,
-      this.onViewOnGitHubClicked
-    )
-  }
-
-  private onViewOnGitHubClicked = () =>
-    this.props.dispatcher.incrementMetric('suggestedStepViewOnGitHub')
-
   private openIntegrationPreferences = () => {
     this.props.dispatcher.showPopup({
       type: PopupType.Preferences,
@@ -347,7 +312,7 @@ export class NoChanges extends React.Component<
   private renderRemoteAction() {
     const { remote, aheadBehind, branchesState, tagsToPush } =
       this.props.repositoryState
-    const { tip, defaultBranch, currentPullRequest } = branchesState
+    const { tip } = branchesState
 
     if (tip.kind !== TipState.Valid) {
       return null
@@ -381,15 +346,6 @@ export class NoChanges extends React.Component<
       (tagsToPush !== null && tagsToPush.length > 0)
     ) {
       return this.renderPushBranchAction(tip, remote, aheadBehind, tagsToPush)
-    }
-
-    const isGitHub = this.props.repository.gitHubRepository !== null
-    const hasOpenPullRequest = currentPullRequest !== null
-    const isDefaultBranch =
-      defaultBranch !== null && tip.branch.name === defaultBranch.name
-
-    if (isGitHub && !hasOpenPullRequest && !isDefaultBranch) {
-      return this.renderCreatePullRequestAction(tip)
     }
 
     return null
@@ -473,7 +429,7 @@ export class NoChanges extends React.Component<
     return (
       <MenuBackedSuggestedAction
         key="publish-repository-action"
-        title="Publish your repository to GitHub or Gitea"
+        title="Publish your repository to Gitea"
         description="This repository is currently only available on your local machine. Publish it to share and collaborate with others."
         discoverabilityContent={discoverabilityContent}
         buttonText="Publish repository"
@@ -501,14 +457,11 @@ export class NoChanges extends React.Component<
       return null
     }
 
-    const isGitHub = this.props.repository.gitHubRepository !== null
-
     const description = (
       <>
         The current branch (<Ref>{tip.branch.name}</Ref>) hasn't been published
-        to the remote yet. By publishing it {isGitHub ? 'to GitHub' : ''} you
-        can share it, {isGitHub ? 'open a pull request, ' : ''}
-        and collaborate with others.
+        to Gitea yet. By publishing it you can share it and collaborate with
+        others.
       </>
     )
 
@@ -550,13 +503,10 @@ export class NoChanges extends React.Component<
       return null
     }
 
-    const isGitHub = this.props.repository.gitHubRepository !== null
-
     const description = (
       <>
         The current branch (<Ref>{tip.branch.name}</Ref>) has{' '}
-        {aheadBehind.behind === 1 ? 'a commit' : 'commits'} on{' '}
-        {isGitHub ? 'GitHub' : 'the remote'} that{' '}
+        {aheadBehind.behind === 1 ? 'a commit' : 'commits'} on the remote that{' '}
         {aheadBehind.behind === 1 ? 'does not' : 'do not'} exist on your
         machine.
       </>
@@ -603,8 +553,6 @@ export class NoChanges extends React.Component<
       return null
     }
 
-    const isGitHub = this.props.repository.gitHubRepository !== null
-
     const itemsToPushTypes = []
     const itemsToPushDescriptions = []
 
@@ -628,7 +576,7 @@ export class NoChanges extends React.Component<
 
     const description = `You have ${itemsToPushDescriptions.join(
       ' and '
-    )} waiting to be pushed to ${isGitHub ? 'GitHub' : 'the remote'}.`
+    )} waiting to be pushed to Gitea.`
 
     const discoverabilityContent = (
       <>
@@ -657,80 +605,6 @@ export class NoChanges extends React.Component<
     )
   }
 
-  private onPullRequestSuggestedActionChanged = (action: string) => {
-    if (isIdPullRequestSuggestedNextAction(action)) {
-      this.props.dispatcher.setPullRequestSuggestedNextAction(action)
-    }
-  }
-
-  private renderCreatePullRequestAction(tip: IValidBranch) {
-    const createMenuItem = this.getMenuItemInfo('create-pull-request')
-    if (createMenuItem === undefined) {
-      log.error(`Could not find matching menu item for 'create-pull-request'`)
-      return null
-    }
-
-    const description = (
-      <>
-        The current branch (<Ref>{tip.branch.name}</Ref>) is already published
-        to GitHub. Create a pull request to propose and collaborate on your
-        changes.
-      </>
-    )
-
-    const title = `Create a Pull Request from your current branch`
-    const buttonText = `Create Pull Request`
-
-    const previewPullMenuItem = this.getMenuItemInfo('preview-pull-request')
-
-    if (previewPullMenuItem === undefined) {
-      log.error(`Could not find matching menu item for 'preview-pull-request'`)
-      return null
-    }
-
-    const createPullRequestAction: IDropdownSuggestedActionOption = {
-      title,
-      label: buttonText,
-      description,
-      id: PullRequestSuggestedNextAction.CreatePullRequest,
-      menuItemId: 'create-pull-request',
-      discoverabilityContent:
-        this.renderDiscoverabilityElements(createMenuItem),
-      disabled: !createMenuItem.enabled,
-      onClick: this.onCreatePullRequestClicked,
-    }
-
-    const previewPullRequestAction: IDropdownSuggestedActionOption = {
-      title: `Preview the Pull Request from your current branch`,
-      label: 'Preview Pull Request',
-      description: (
-        <>
-          The current branch (<Ref>{tip.branch.name}</Ref>) is already published
-          to GitHub. Preview the changes this pull request will have before
-          proposing your changes.
-        </>
-      ),
-      id: PullRequestSuggestedNextAction.PreviewPullRequest,
-      menuItemId: 'preview-pull-request',
-      discoverabilityContent:
-        this.renderDiscoverabilityElements(previewPullMenuItem),
-      disabled: !previewPullMenuItem.enabled,
-    }
-
-    return (
-      <DropdownSuggestedAction
-        key="pull-request-action"
-        className="pull-request-action"
-        suggestedActions={[previewPullRequestAction, createPullRequestAction]}
-        selectedActionValue={this.props.pullRequestSuggestedNextAction}
-        onSuggestedActionChanged={this.onPullRequestSuggestedActionChanged}
-      />
-    )
-  }
-
-  private onCreatePullRequestClicked = () =>
-    this.props.dispatcher.incrementMetric('suggestedStepCreatePullRequest')
-
   private renderActions() {
     return (
       <>
@@ -744,7 +618,6 @@ export class NoChanges extends React.Component<
         <SuggestedActionGroup>
           {this.renderOpenInExternalEditor()}
           {this.renderShowInFileManager()}
-          {this.renderViewOnGitHub()}
         </SuggestedActionGroup>
       </>
     )

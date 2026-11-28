@@ -303,7 +303,6 @@ import {
 import { ILaunchStats, StatsStore } from '../stats'
 import {
   AssignmentOutcome,
-  countAdditionalAccountSignIns,
   getAssignmentOutcome,
   isMultiAccountEndpoint,
 } from '../stats/multi-account-stats'
@@ -423,7 +422,6 @@ import { reorder } from '../git/reorder'
 import { UseWindowsOpenSSHKey } from '../ssh/ssh'
 import { isConflictsFlow } from '../multi-commit-operation'
 import { clamp } from '../clamp'
-import { EndpointToken } from '../endpoint-token'
 import { IRefCheck } from '../ci-checks/ci-checks'
 import {
   NotificationsStore,
@@ -736,7 +734,7 @@ export class AppStore extends TypedBaseStore<IAppState> {
     | ((repository: Repository | null) => void)
     | null = null
 
-  private selectedCloneRepositoryTab = CloneRepositoryTab.GitHub
+  private selectedCloneRepositoryTab = CloneRepositoryTab.Gitea
   private selectedCloneAccount: IAccountIdentity | null = null
 
   private selectedBranchesTab = BranchesTab.Branches
@@ -1128,23 +1126,18 @@ export class AppStore extends TypedBaseStore<IAppState> {
     this.signInStore.onDidUpdate(() => this.emitUpdate())
     this.signInStore.onDidError(error => this.emitError(error))
 
-    this.accountsStore.onDidUpdate(accounts => {
-      this.recordAdditionalAccountSignIns(this.accounts, accounts)
-      this.accounts = accounts
+    this.accountsStore.onDidUpdate(_accounts => {
+      // Ignore accounts saved by earlier editions. This edition signs in to
+      // Gitea through the separate Gitea account store.
+      this.accounts = []
       this.cachedRepoRulesets = new Map()
-      this.statsStore.setUsesShortLivedToken(
-        accounts.some(account => this.accountsStore.isRefreshable(account))
-      )
+      this.statsStore.setUsesShortLivedToken(false)
       this.assistedCommits.context.abortUnauthorized()
       this.syncCopilotModelsFromCache()
       this.syncCopilotQuotaSnapshotsFromCache()
       this.updateCopilotModelsForCurrentAccount()
       this.updateCopilotQuotaSnapshotsForCurrentAccount()
-      const endpointTokens = accounts.map<EndpointToken>(
-        ({ endpoint, token }) => ({ endpoint, token })
-      )
-
-      updateAccounts(endpointTokens)
+      updateAccounts([])
 
       this.refreshSelectedRepositoryAfterAccountChange()
 
@@ -2657,7 +2650,8 @@ export class AppStore extends TypedBaseStore<IAppState> {
 
   /** Load the initial state for the app. */
   public async loadInitialState() {
-    const accounts = await this.accountsStore.getAll()
+    await this.accountsStore.getAll()
+    const accounts: ReadonlyArray<Account> = []
     await this.repositoriesStore.migrateAccountAssignments(
       await this.accountsStore.getPersistedIdentities()
     )
@@ -2904,8 +2898,6 @@ export class AppStore extends TypedBaseStore<IAppState> {
     this.byokProviders = loadBYOKProviders()
 
     this.emitUpdateNow()
-
-    this.accountsStore.refresh()
 
     this.updateMenuLabelsForSelectedRepository()
   }
@@ -5511,8 +5503,25 @@ export class AppStore extends TypedBaseStore<IAppState> {
 
   /** Store the latest repositories and adopt them, see `adoptRepository`. */
   private setRepositories(repositories: ReadonlyArray<Repository>) {
-    this.repositories = repositories
-    for (const repository of repositories) {
+    // Existing installations may still have upstream account associations in
+    // the database. Keep the local checkout, but treat it as a plain Git repo.
+    this.repositories = repositories.map(repository =>
+      repository.gitHubRepository === null
+        ? repository
+        : new Repository(
+            repository.path,
+            repository.id,
+            null,
+            repository.missing,
+            repository.alias,
+            repository.workflowPreferences,
+            false,
+            repository.gitDir,
+            repository.mainWorktreePath,
+            null
+          )
+    )
+    for (const repository of this.repositories) {
       this.adoptRepository(repository)
     }
   }
@@ -5603,16 +5612,6 @@ export class AppStore extends TypedBaseStore<IAppState> {
       this.statsStore.increment('addRepositoryAccountChosenCount')
     } else if (outcome === 'unassigned') {
       this.statsStore.increment('addRepositoryAccountUnassignedCount')
-    }
-  }
-
-  private recordAdditionalAccountSignIns(
-    previous: ReadonlyArray<Account>,
-    next: ReadonlyArray<Account>
-  ) {
-    const count = countAdditionalAccountSignIns(previous, next)
-    if (count > 0) {
-      this.statsStore.increment('additionalAccountSignInCount', count)
     }
   }
 
@@ -10195,7 +10194,8 @@ export class AppStore extends TypedBaseStore<IAppState> {
   }
 
   public _changeCloneRepositoriesTab(tab: CloneRepositoryTab): Promise<void> {
-    this.selectedCloneRepositoryTab = tab
+    this.selectedCloneRepositoryTab =
+      tab === CloneRepositoryTab.Generic ? tab : CloneRepositoryTab.Gitea
 
     this.emitUpdate()
 

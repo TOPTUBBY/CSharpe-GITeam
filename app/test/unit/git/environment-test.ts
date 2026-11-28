@@ -1,8 +1,37 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert'
-import { envForProxy } from '../../../src/lib/git/environment'
+import {
+  envForProxy,
+  envForRemoteOperation,
+} from '../../../src/lib/git/environment'
 
 describe('git/environmnent', () => {
+  it('allows only signed-in Gitea server origins for Git network operations', async () => {
+    const key = 'giteam/gitea/accounts'
+    const previous = localStorage.getItem(key)
+    localStorage.setItem(
+      key,
+      JSON.stringify([
+        { server: 'http://127.0.0.1:8008', login: 'alice', name: 'Alice' },
+      ])
+    )
+    try {
+      await assert.rejects(
+        envForRemoteOperation('https://github.com/org/repo.git'),
+        /not a signed-in Gitea server/
+      )
+      const env = await envForRemoteOperation(
+        'http://127.0.0.1:8008/org/repo.git'
+      )
+      assert.equal(env.GIT_CONFIG_VALUE_0, 'false')
+    } finally {
+      if (previous === null) {
+        localStorage.removeItem(key)
+      } else {
+        localStorage.setItem(key, previous)
+      }
+    }
+  })
   const httpProxyUrl = 'http://proxy:8888/'
   const httpsProxyUrl = 'https://proxy:8888/'
 

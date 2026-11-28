@@ -27,7 +27,6 @@ import {
   getNumber,
   setNumber,
   getBoolean,
-  setBoolean,
   getNumberArray,
   setNumberArray,
 } from '../local-storage'
@@ -83,7 +82,6 @@ const LastDailyStatsReportKey = 'last-daily-stats-report'
 const StatsOptOutKey = 'stats-opt-out'
 
 /** Have we successfully sent the stats opt-in? */
-const HasSentOptInPingKey = 'has-sent-stats-opt-in-ping'
 
 const WelcomeWizardInitiatedAtKey = 'welcome-wizard-initiated-at'
 const WelcomeWizardCompletedAtKey = 'welcome-wizard-terminated-at'
@@ -707,15 +705,8 @@ export class StatsStore implements IStatsStore {
     private readonly uiActivityMonitor: IUiActivityMonitor,
     private readonly post = defaultPostImplementation
   ) {
-    const storedValue = getHasOptedOutOfStats()
-
-    this.optOut = storedValue || false
-
-    // If the user has set an opt out value but we haven't sent the ping yet,
-    // give it a shot now.
-    if (!getBoolean(HasSentOptInPingKey, false)) {
-      this.sendOptInStatusPing(this.optOut, storedValue)
-    }
+    // Internal edition: never send usage metrics to an external service.
+    this.optOut = true
 
     this.enableUiActivityMonitoring()
 
@@ -1124,17 +1115,9 @@ export class StatsStore implements IStatsStore {
     optOut: boolean,
     userViewedPrompt: boolean
   ): Promise<void> {
-    const changed = this.optOut !== optOut
-
-    this.optOut = optOut
-
-    const previousValue = getBoolean(StatsOptOutKey)
-
-    setBoolean(StatsOptOutKey, optOut)
-
-    if (changed || userViewedPrompt) {
-      await this.sendOptInStatusPing(optOut, previousValue)
-    }
+    void optOut
+    void userViewedPrompt
+    this.optOut = true
   }
 
   /** Has the user opted out of stats reporting? */
@@ -1494,46 +1477,6 @@ export class StatsStore implements IStatsStore {
     this.updateDailyMeasures(
       m => ({ [k]: m[k] + n } as Pick<IDailyMeasures, keyof NumericMeasures>)
     )
-
-  /**
-   * Send opt-in ping with details of previous stored value (if known)
-   *
-   * @param optOut        Whether or not the user has opted out of usage
-   *                      reporting.
-   * @param previousValue The raw, current value stored for the "stats-opt-out"
-   *                      localStorage key, or undefined if no previously stored
-   *                      value exists.
-   */
-  private async sendOptInStatusPing(
-    optOut: boolean,
-    previousValue: boolean | undefined
-  ): Promise<void> {
-    // The analytics pipeline expects us to submit `optIn` but we track `optOut`
-    // so we need to invert the value before we send it.
-    const optIn = !optOut
-    const previousOptInValue =
-      previousValue === undefined ? null : !previousValue
-    const direction = optIn ? 'in' : 'out'
-
-    try {
-      const response = await this.post({
-        eventType: 'ping',
-        optIn,
-        previousOptInValue,
-      })
-      if (!response.ok) {
-        throw new Error(
-          `Unexpected status: ${response.statusText} (${response.status})`
-        )
-      }
-
-      setBoolean(HasSentOptInPingKey, true)
-
-      log.info(`Opt ${direction} reported.`)
-    } catch (e) {
-      log.error(`Error reporting opt ${direction}:`, e)
-    }
-  }
 }
 
 /**

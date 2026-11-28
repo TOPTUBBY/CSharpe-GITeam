@@ -4,6 +4,7 @@ import * as ipcRenderer from '../lib/ipc-renderer'
 import { stat } from 'fs/promises'
 import { isApplicationBundle } from '../lib/is-application-bundle'
 import { pathExists } from '../lib/path-exists'
+import { getGiteaAccountForOrigin } from '../lib/gitea-account'
 
 /**
  * Creates a strongly typed proxy method for sending a duplex IPC message to the
@@ -201,7 +202,19 @@ export async function showFolderContents(
   }
 }
 
-export const openExternal = invokeProxy('open-external', 1)
+const openExternalProxy = invokeProxy('open-external', 1)
+
+/** Open only links to a server configured as a signed-in Gitea account. */
+export const openExternal = (url: string): Promise<boolean> => {
+  try {
+    if (getGiteaAccountForOrigin(url) !== undefined) {
+      return openExternalProxy(url)
+    }
+  } catch {
+    // Ignore invalid URLs and account settings.
+  }
+  return Promise.resolve(false)
+}
 export const moveItemToTrash = invokeProxy('move-to-trash', 1)
 
 const writeClipboardTextProxy = invokeProxy('write-clipboard-text', 1)

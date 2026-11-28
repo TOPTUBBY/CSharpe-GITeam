@@ -54,7 +54,7 @@ export async function push(
   options?: PushOptions,
   progressCallback?: (progress: IPushProgress) => void
 ): Promise<void> {
-  const args = ['push']
+  const args = ['push', '--recurse-submodules=no']
   if (!remoteBranch) {
     args.push('--set-upstream')
   } else if (options?.forceWithLease) {

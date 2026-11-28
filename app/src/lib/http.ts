@@ -124,41 +124,23 @@ export function request(
   reloadCache: boolean = false,
   signal?: AbortSignal
 ): Promise<Response> {
-  const url = getAbsoluteUrl(endpoint, path)
-
-  let headers: any = {
-    Accept: 'application/vnd.github.v3+json, application/json',
-    'Content-Type': 'application/json',
-    'User-Agent': getUserAgent(),
-  }
-
-  if (token) {
-    headers['Authorization'] = `Bearer ${token}`
-  }
-
-  headers = {
-    ...headers,
-    ...customHeaders,
-  }
-
-  const options: RequestInit = {
-    headers,
-    method,
-    body: JSON.stringify(jsonBody),
-    signal,
-  }
-
-  if (reloadCache) {
-    options.cache = 'reload' as RequestCache
-  }
-
-  return fetch(url, options)
+  void endpoint
+  void token
+  void method
+  void path
+  void jsonBody
+  void customHeaders
+  void reloadCache
+  void signal
+  return Promise.reject(
+    new Error('External account API is disabled in GITeam.')
+  )
 }
 
 /** Get the user agent to use for all requests. */
 export function getUserAgent() {
   const platform = __DARWIN__ ? 'Macintosh' : 'Windows'
-  return `GitHubDesktop/${appProxy.getVersion()} (${platform})`
+  return `GITeam/${appProxy.getVersion()} (${platform})`
 }
 
 /**

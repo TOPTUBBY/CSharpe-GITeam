@@ -217,7 +217,7 @@ async function cloneCore(
       `protocol.${protocol}.allow=never`,
     ]),
     'clone',
-    '--recursive',
+    '--no-recurse-submodules',
   ]
 
   let opts: IGitStringExecutionOptions = {

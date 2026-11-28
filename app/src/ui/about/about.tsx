@@ -13,7 +13,6 @@ import { IUpdateState, UpdateStatus } from '../lib/update-store'
 import { Loading } from '../lib/loading'
 import { RelativeTime } from '../relative-time'
 import { assertNever } from '../../lib/fatal-error'
-import { ReleaseNotesUri } from '../lib/releases'
 import { encodePathAsUrl } from '../../lib/path'
 import { isOSNoLongerSupportedByElectron } from '../../lib/get-os'
 import { AriaLiveContainer } from '../accessibility/aria-live-container'
@@ -51,8 +50,6 @@ interface IAboutProps {
 
   readonly onShowAcknowledgements: () => void
 
-  /** A function to call when the user wants to see Terms and Conditions. */
-  readonly onShowTermsAndConditions: () => void
   readonly onQuitAndInstall: () => void
 
   readonly updateState: IUpdateState
@@ -209,10 +206,7 @@ export class About extends React.Component<IAboutProps> {
       return (
         <DialogError>
           This operating system is no longer supported. Software updates have
-          been disabled.{' '}
-          <LinkButton uri="https://docs.github.com/en/desktop/installing-and-configuring-github-desktop/overview/supported-operating-systems">
-            Supported operating systems
-          </LinkButton>
+          been disabled.
         </DialogError>
       )
     }
@@ -222,7 +216,7 @@ export class About extends React.Component<IAboutProps> {
         <DialogError>
           Couldn't determine the last time an update check was performed. You
           may be running an old version. Please try manually checking for
-          updates and contact GitHub Support if the problem persists
+          updates and contact your IT team if the problem persists.
         </DialogError>
       )
     }
@@ -230,30 +224,9 @@ export class About extends React.Component<IAboutProps> {
     return null
   }
 
-  private renderBetaLink() {
-    if (__RELEASE_CHANNEL__ === 'beta') {
-      return
-    }
-
-    return (
-      <div>
-        <p className="no-padding">Looking for the latest features?</p>
-        <p className="no-padding">
-          Check out the{' '}
-          <LinkButton uri="https://desktop.github.com/beta">
-            Beta Channel
-          </LinkButton>
-        </p>
-      </div>
-    )
-  }
-
   public render() {
     const name = this.props.applicationName
     const version = this.props.applicationVersion
-    const releaseNotesLink = (
-      <LinkButton uri={ReleaseNotesUri}>release notes</LinkButton>
-    )
 
     const versionText = __DEV__ ? `Build ${version}` : `Version ${version}`
     const titleId = 'Dialog_about'
@@ -279,26 +252,14 @@ export class About extends React.Component<IAboutProps> {
           <p className="no-padding">
             <span className="selectable-text">
               {versionText} ({this.props.applicationArchitecture})
-            </span>{' '}
-            ({releaseNotesLink})
+            </span>
           </p>
           {this.renderUpdateDetails()}
           {this.renderUpdateButton()}
-          {this.renderBetaLink()}
           <div className="terms-and-license-container">
-            <p className="no-padding terms-and-license">
-              <LinkButton onClick={this.props.onShowTermsAndConditions}>
-                Terms and Conditions
-              </LinkButton>
-            </p>
             <p className="no-padding terms-and-license">
               <LinkButton onClick={this.props.onShowAcknowledgements}>
                 License and Open Source Notices
-              </LinkButton>
-            </p>
-            <p className="terms-and-license">
-              <LinkButton uri="https://gh.io/copilot-for-desktop-transparency">
-                Responsible use of Copilot in GITeam-Gitea Manager
               </LinkButton>
             </p>
           </div>

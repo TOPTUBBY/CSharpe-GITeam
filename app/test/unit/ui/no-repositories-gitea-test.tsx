@@ -5,8 +5,6 @@ import { describe, it } from 'node:test'
 import * as React from 'react'
 import { NoRepositoriesView } from '../../../src/ui/no-repositories/no-repositories-view'
 import { TokenStore } from '../../../src/lib/stores/token-store'
-import { Account } from '../../../src/models/account'
-import { createMockAPIRepository } from '../../helpers/mock-api'
 import { fireEvent, render, screen, waitFor } from '../../helpers/ui/render'
 
 describe('No repositories view with Gitea account', () => {
@@ -47,43 +45,16 @@ describe('No repositories view with Gitea account', () => {
     })
     t.mock.method(TokenStore, 'getItem', async () => 'password')
     const onClone = t.mock.fn()
-    const github = new Account(
-      'octocat',
-      'https://api.github.com',
-      'token',
-      [],
-      '',
-      1,
-      'Octocat'
-    )
     render(
       <NoRepositoriesView
-        accounts={[github]}
         onCreate={() => {}}
         onClone={onClone}
         onAdd={() => {}}
-        onCreateTutorialRepository={() => {}}
-        onResumeTutorialRepository={() => {}}
-        tutorialPaused={false}
-        apiRepositories={
-          new Map([
-            [
-              github,
-              {
-                repositories: [
-                  createMockAPIRepository({ name: 'github-project' }),
-                ],
-                loading: false,
-              },
-            ],
-          ])
-        }
-        onRefreshRepositories={() => {}}
       />
     )
 
     assert.ok(screen.getByRole('heading', { name: 'Gitea' }))
-    assert.ok(screen.getByRole('heading', { name: 'GitHub' }))
+    assert.equal(screen.queryByRole('heading', { name: 'GitHub' }), null)
     const refresh = screen.getByRole('button', {
       name: 'Refresh Gitea repositories',
     })

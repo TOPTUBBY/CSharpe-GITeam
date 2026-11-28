@@ -49,10 +49,7 @@ export class GiteaSignIn extends React.Component<
       >
         {error && <DialogError>{error}</DialogError>}
         <DialogContent>
-          <p>
-            Sign in with your Gitea account. You can also keep a GitHub account
-            signed in at the same time.
-          </p>
+          <p>Sign in with your organization's Gitea account.</p>
           <Row>
             <TextBox
               label="Gitea server"

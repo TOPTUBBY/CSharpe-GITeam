@@ -7,12 +7,6 @@ import {
   WelcomeLeftTopImageUri,
   WelcomeLeftBottomImageUri,
 } from '../welcome/welcome'
-import { IAccountRepositories } from '../../lib/stores/api-repositories-store'
-import { Account, accountEquals } from '../../models/account'
-import { CloneableRepositoryFilterList } from '../clone-repository/cloneable-repository-filter-list'
-import { IAPIRepository } from '../../lib/api'
-import { ClickSource } from '../lib/list'
-import { AccountPicker } from '../account-picker'
 import {
   getGiteaAccounts,
   GiteaAccountsChangedEvent,
@@ -32,39 +26,6 @@ interface INoRepositoriesProps {
 
   /** A function to call when the user chooses to add a local repository. */
   readonly onAdd: () => void
-
-  /** Called when the user chooses to create a tutorial repository */
-  readonly onCreateTutorialRepository: () => void
-
-  /** Called when the user chooses to resume a tutorial repository */
-  readonly onResumeTutorialRepository: () => void
-
-  /** true if tutorial is in paused state. */
-  readonly tutorialPaused: boolean
-
-  readonly accounts: ReadonlyArray<Account>
-
-  /**
-   * A map keyed on a user account (GitHub.com or GitHub Enterprise)
-   * containing an object with repositories that the authenticated
-   * user has explicit permission (:read, :write, or :admin) to access
-   * as well as information about whether the list of repositories
-   * is currently being loaded or not.
-   *
-   * If a currently signed in account is missing from the map that
-   * means that the list of accessible repositories has not yet been
-   * loaded. An entry for an account with an empty list of repositories
-   * means that no accessible repositories was found for the account.
-   *
-   * See the ApiRepositoriesStore for more details on loading repositories
-   */
-  readonly apiRepositories: ReadonlyMap<Account, IAccountRepositories>
-
-  /**
-   * Called when the user requests a refresh of the repositories
-   * available for cloning.
-   */
-  readonly onRefreshRepositories: (account: Account) => void
 }
 interface INoRepositoriesState {
   readonly giteaAccounts: ReadonlyArray<IGiteaAccount>
@@ -74,15 +35,6 @@ interface INoRepositoriesState {
   readonly giteaFilterText: string
   readonly giteaLoading: boolean
   readonly giteaError: string | null
-  readonly selectedAccount: Account | undefined
-  /**
-   * The currently selected repository (if any)
-   */
-  readonly selectedRepository: IAPIRepository | null
-  /**
-   * The current filter text in the GitHub.com clone tab
-   */
-  readonly filterText: string
 }
 
 /**
@@ -96,10 +48,6 @@ export class NoRepositoriesView extends React.Component<
   private giteaRequestId = 0
   private mounted = false
 
-  private get selectedAccount() {
-    return this.state.selectedAccount ?? this.props.accounts.at(0)
-  }
-
   public constructor(props: INoRepositoriesProps) {
     super(props)
 
@@ -111,9 +59,6 @@ export class NoRepositoriesView extends React.Component<
       giteaFilterText: '',
       giteaLoading: false,
       giteaError: null,
-      selectedRepository: null,
-      selectedAccount: props.accounts.at(0),
-      filterText: '',
     }
   }
 
@@ -155,9 +100,6 @@ export class NoRepositoriesView extends React.Component<
       this.onGiteaAccountsChanged
     )
     this.loadGiteaRepositories()
-    if (this.state.selectedAccount) {
-      this.ensureRepositoriesForAccount(this.state.selectedAccount)
-    }
   }
 
   public componentWillUnmount() {
@@ -169,115 +111,19 @@ export class NoRepositoriesView extends React.Component<
     )
   }
 
-  public componentDidUpdate(
-    prevProps: INoRepositoriesProps,
-    prevState: INoRepositoriesState
-  ) {
-    if (prevProps.accounts !== this.props.accounts) {
-      const currentlySelectedAccount = this.state.selectedAccount
-      const newSelectedAccount =
-        (currentlySelectedAccount
-          ? this.props.accounts.find(a =>
-              accountEquals(a, currentlySelectedAccount)
-            )
-          : undefined) ?? this.props.accounts.at(0)
-
-      if (currentlySelectedAccount !== newSelectedAccount) {
-        this.setState({ selectedAccount: newSelectedAccount })
-        this.ensureRepositoriesForAccount(this.state.selectedAccount)
-      }
-    }
-  }
-
-  private ensureRepositoriesForAccount(account: Account | undefined) {
-    if (account) {
-      const accountState = this.props.apiRepositories.get(account)
-
-      if (accountState === undefined) {
-        this.props.onRefreshRepositories(account)
-      }
-    }
-  }
-
   private isUserSignedIn() {
-    return this.props.accounts.length > 0
+    return this.state.giteaAccounts.length > 0
   }
 
   private renderRepositoryList() {
-    const account = this.selectedAccount
-
-    if (!account && this.state.giteaAccounts.length === 0) {
-      // not signed in to any accounts
+    if (this.state.giteaAccounts.length === 0) {
       return null
     }
-
-    const accountState = account && this.props.apiRepositories.get(account)
 
     return (
       <div className="content-pane repository-list service-repository-lists">
-        {account && (
-          <section
-            className="service-repository-section"
-            aria-label="GitHub repositories"
-          >
-            <h2>GitHub</h2>
-            {this.renderAccountPicker()}
-            {this.renderAccountRepositoryList(account, accountState)}
-          </section>
-        )}
-        {this.state.giteaAccounts.length > 0 &&
-          this.renderGiteaRepositoryList()}
+        {this.renderGiteaRepositoryList()}
       </div>
-    )
-  }
-
-  private renderAccountPicker() {
-    const { accounts } = this.props
-    const selectedAccount = this.selectedAccount
-    if (accounts.length < 2 || !selectedAccount) {
-      return null
-    }
-
-    return (
-      <AccountPicker
-        accounts={accounts}
-        selectedAccount={selectedAccount}
-        onSelectedAccountChanged={this.onSelectedAccountChanged}
-      />
-    )
-  }
-
-  private onSelectedAccountChanged = (selectedAccount: Account) => {
-    this.setState({ selectedAccount })
-    this.ensureRepositoriesForAccount(selectedAccount)
-  }
-
-  private renderAccountRepositoryList(
-    account: Account,
-    accountState: IAccountRepositories | undefined
-  ) {
-    const loading = accountState === undefined ? true : accountState.loading
-
-    const repositories =
-      accountState === undefined ? null : accountState.repositories
-
-    const selectedItem = this.state.selectedRepository
-
-    return (
-      <>
-        <CloneableRepositoryFilterList
-          account={account}
-          selectedItem={selectedItem}
-          filterText={this.state.filterText}
-          onRefreshRepositories={this.props.onRefreshRepositories}
-          loading={loading}
-          repositories={repositories}
-          onSelectionChanged={this.onSelectionChanged}
-          onFilterTextChanged={this.onFilterTextChanged}
-          onItemClicked={this.onItemClicked}
-        />
-        {this.renderCloneSelectedRepositoryButton(selectedItem)}
-      </>
     )
   }
 
@@ -446,49 +292,6 @@ export class NoRepositoriesView extends React.Component<
     }
   }
 
-  private onItemClicked = (repository: IAPIRepository, source: ClickSource) => {
-    if (source.kind === 'keyboard' && source.event.key === 'Enter') {
-      this.onCloneSelectedRepository()
-    }
-  }
-
-  private renderCloneSelectedRepositoryButton(
-    selectedItem: IAPIRepository | null
-  ) {
-    if (selectedItem === null) {
-      return null
-    }
-
-    return (
-      <Button
-        type="submit"
-        className="clone-selected-repository"
-        onClick={this.onCloneSelectedRepository}
-      >
-        Clone{' '}
-        <strong>
-          {selectedItem.owner.login}/{selectedItem.name}
-        </strong>
-      </Button>
-    )
-  }
-
-  private onCloneSelectedRepository = () => {
-    const selectedItem = this.state.selectedRepository
-
-    if (selectedItem !== null) {
-      this.props.onClone(selectedItem.clone_url)
-    }
-  }
-
-  private onSelectionChanged = (selectedRepository: IAPIRepository | null) => {
-    this.setState({ selectedRepository })
-  }
-
-  private onFilterTextChanged = (filterText: string) => {
-    this.setState({ filterText })
-  }
-
   // Note: this wrapper is necessary in order to ensure
   // `onClone` does not get passed a click event
   // and accidentally interpret that as a url
@@ -510,33 +313,6 @@ export class NoRepositoriesView extends React.Component<
         </Button>
       </span>
     )
-  }
-
-  private renderTutorialRepositoryButton() {
-    // No tutorial if you're not signed in.
-    if (!this.isUserSignedIn()) {
-      return null
-    }
-
-    if (this.props.tutorialPaused) {
-      return this.renderButtonGroupButton(
-        octicons.mortarBoard,
-        __DARWIN__
-          ? 'Return to In Progress Tutorial'
-          : 'Return to in progress tutorial',
-        this.props.onResumeTutorialRepository,
-        'submit'
-      )
-    } else {
-      return this.renderButtonGroupButton(
-        octicons.mortarBoard,
-        __DARWIN__
-          ? 'Create a Tutorial Repository…'
-          : 'Create a tutorial repository…',
-        this.props.onCreateTutorialRepository,
-        'submit'
-      )
-    }
   }
 
   private renderCloneButton() {
@@ -575,7 +351,6 @@ export class NoRepositoriesView extends React.Component<
     return (
       <div className="content-pane">
         <div className="button-group">
-          {this.renderTutorialRepositoryButton()}
           {this.renderCloneButton()}
           {this.renderCreateRepositoryButton()}
           {this.renderAddExistingRepositoryButton()}

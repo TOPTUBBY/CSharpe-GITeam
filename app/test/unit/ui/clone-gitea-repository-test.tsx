@@ -97,7 +97,7 @@ describe('Clone Gitea repository', () => {
       screen.getByRole('option', { name: 'team/project', hidden: true })
     )
     assert.ok(screen.getByText('Gitea', { exact: true }))
-    assert.ok(screen.getByText('GitHub', { exact: true }))
+    assert.equal(screen.queryByText('GitHub', { exact: true }), null)
     fireEvent.click(repository)
     const pathInput = screen.getByRole('textbox', {
       name: /Local path/i,
@@ -118,7 +118,7 @@ describe('Clone Gitea repository', () => {
     fireEvent.click(cloneButton)
     await waitFor(() => assert.equal(clone.mock.callCount(), 1))
     assert.equal(clone.mock.calls[0].arguments[0], `${url}/team/project.git`)
-    assert.equal(await getDefaultDir(), githubDirectory)
+    assert.equal(await getDefaultDir(), giteaDirectory)
     assert.equal(await getDefaultDir('gitea'), giteaDirectory)
   })
 })

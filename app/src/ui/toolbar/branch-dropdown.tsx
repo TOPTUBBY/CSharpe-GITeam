@@ -4,10 +4,7 @@ import { isRepositoryAffectedByAssistedCommit } from '../../lib/git/repository-o
 import { Dispatcher } from '../dispatcher'
 import * as octicons from '../octicons/octicons.generated'
 import { OcticonSymbol, syncClockwise } from '../octicons'
-import {
-  isRepositoryWithGitHubRepository,
-  Repository,
-} from '../../models/repository'
+import { Repository } from '../../models/repository'
 import { Resizable } from '../resizable'
 import { TipState } from '../../models/tip'
 import { ToolbarDropdown, DropdownState } from './dropdown'
@@ -333,14 +330,6 @@ export class BranchDropdown extends React.Component<IBranchDropdownProps> {
     const items = generateBranchContextMenuItems({
       branch,
       onRenameBranch: this.onRenameBranch,
-      onViewBranchOnGitHub:
-        isRepositoryWithGitHubRepository(this.props.repository) &&
-        tip.branch.upstreamRemoteName
-          ? this.onViewBranchOnGitHub
-          : undefined,
-      onViewPullRequestOnGitHub: this.props.currentPullRequest
-        ? this.onViewPullRequestOnGithub
-        : undefined,
       onDeleteBranch: this.onDeleteBranch,
     })
 
@@ -365,39 +354,6 @@ export class BranchDropdown extends React.Component<IBranchDropdownProps> {
       repository: this.props.repository,
       branch,
     })
-  }
-
-  private onViewBranchOnGitHub = () => {
-    const tip = this.props.repositoryState.branchesState.tip
-    const gitHubRepository = this.props.repository.gitHubRepository
-
-    if (tip.kind !== TipState.Valid) {
-      return
-    }
-
-    if (!gitHubRepository || gitHubRepository.htmlURL === null) {
-      return
-    }
-
-    if (!tip.branch.upstreamWithoutRemote) {
-      return
-    }
-
-    const url = `${gitHubRepository.htmlURL}/tree/${encodeURIComponent(
-      tip.branch.upstreamWithoutRemote
-    )}`
-
-    this.props.dispatcher.openInBrowser(url)
-  }
-
-  private onViewPullRequestOnGithub = () => {
-    const pr = this.props.currentPullRequest
-
-    if (pr === null) {
-      return
-    }
-
-    this.props.dispatcher.showPullRequestByPR(pr)
   }
 
   private onDeleteBranch = async (branchName: string) => {

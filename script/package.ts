@@ -22,7 +22,7 @@ import { isGitHubActions } from './build-platforms'
 import { existsSync, rmSync, writeFileSync } from 'fs'
 import { getVersion } from '../app/package-info'
 import { computeBundleHashSync } from '../app/src/lib/compute-bundle-hash'
-import { rename } from 'fs/promises'
+import { readdir, rename } from 'fs/promises'
 import { join } from 'path'
 import { assertNonNullable } from '../app/src/lib/fatal-error'
 
@@ -148,7 +148,25 @@ function packageWindows() {
       const prefix = `${getWindowsIdentifierName()}-${getVersion()}`
 
       for (const kind of shouldMakeDelta() ? ['full', 'delta'] : ['full']) {
-        const from = join(outputDir, `${prefix}-${kind}.nupkg`)
+        const expectedName = `${prefix}-${kind}.nupkg`
+        const packages = (await readdir(outputDir)).filter(
+          name =>
+            name.startsWith(`${getWindowsIdentifierName()}-`) &&
+            name.endsWith(`-${kind}.nupkg`)
+        )
+        const packageName = packages.includes(expectedName)
+          ? expectedName
+          : packages.length === 1
+            ? packages[0]
+            : undefined
+
+        if (packageName === undefined) {
+          throw new Error(
+            `Expected one ${kind} NuGet package in ${outputDir}; found ${packages.join(', ') || 'none'}`
+          )
+        }
+
+        const from = join(outputDir, packageName)
         const to = join(outputDir, `${prefix}-${arch}-${kind}.nupkg`)
 
         console.log(`Renaming ${from} to ${to}`)

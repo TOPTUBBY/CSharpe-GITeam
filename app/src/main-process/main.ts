@@ -22,7 +22,6 @@ import {
   installWindowsCLI,
   uninstallWindowsCLI,
 } from './squirrel-updater'
-import { fatalError } from '../lib/fatal-error'
 
 import { log as writeLog } from './log'
 import { UNSAFE_openDirectory } from './shell'
@@ -502,7 +501,9 @@ app.on('ready', () => {
           sendMenuChangedEvent = true
         }
       } else {
-        fatalError(`Unknown menu id: ${id}`)
+        // A renderer update can race with a menu change, and an older saved
+        // state may still refer to a menu item removed from this edition.
+        log.warn(`Ignoring unknown menu id: ${id}`)
       }
     }
 

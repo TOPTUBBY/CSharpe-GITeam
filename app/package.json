@@ -3,7 +3,7 @@
   "productName": "GITeam-Gitea Manager",
   "bundleID": "com.toptubby.GITeam",
   "companyName": "TOPTUBBY",
-  "version": "1.0.0-dev.0",
+  "version": "1.0.0-dev.1",
   "main": "./main.js",
   "repository": {
     "type": "git",

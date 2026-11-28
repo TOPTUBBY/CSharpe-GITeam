@@ -530,7 +530,10 @@ export function updateMenuState(
     for (const [id, menuItemState] of menuState.entries()) {
       const appMenuItem = currentAppMenu.getItemById(id)
 
-      if (appMenuItem && menuItemStateEqual(menuItemState, appMenuItem)) {
+      if (
+        appMenuItem === undefined ||
+        menuItemStateEqual(menuItemState, appMenuItem)
+      ) {
         menuState.delete(id)
       }
     }

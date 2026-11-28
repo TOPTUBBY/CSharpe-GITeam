@@ -158,7 +158,7 @@ describe('main-process menu', () => {
   })
 
   describe('buildDefaultMenuTemplate', () => {
-    it('offers Copilot handoff in production without preview features', t => {
+    it('does not expose GitHub or Copilot menus in production', t => {
       const preview = process.env.GITHUB_DESKTOP_PREVIEW_FEATURES
       const originalGlobals = {
         __DEV__,
@@ -181,11 +181,7 @@ describe('main-process menu', () => {
       })
 
       const template = buildDefaultMenuTemplate(baseParams)
-      const repository = template.find(item => item.id === 'repository')
-      assert.ok(Array.isArray(repository?.submenu))
-      assert.ok(
-        repository.submenu.some(item => item.id === 'open-in-copilot-app')
-      )
+      assert.doesNotMatch(JSON.stringify(template), /github|copilot/i)
     })
 
     // The boolean parameters that affect which labels (and therefore access
@@ -210,23 +206,17 @@ describe('main-process menu', () => {
       askForConfirmationOnRepositoryRemoval: false,
     }
 
-    it('provides Copilot handoff without replacing the editor command', () => {
+    it('retains the editor commands', () => {
       const template = buildDefaultMenuTemplate(baseParams)
       const repository = template.find(item => item.id === 'repository')
       assert.ok(Array.isArray(repository?.submenu))
-      const copilot = repository.submenu.find(
-        item => item.id === 'open-in-copilot-app'
-      )
-      assert.ok(copilot)
-      assert.strictEqual(copilot.accelerator, 'CmdOrCtrl+Shift+J')
-      assert.ok(
-        repository.submenu.indexOf(copilot) <
-          repository.submenu.findIndex(
-            item => item.id === 'open-with-external-editor'
-          )
-      )
       assert.ok(
         repository.submenu.some(item => item.id === 'open-external-editor')
+      )
+      assert.ok(
+        repository.submenu.some(
+          item => item.id === 'open-with-external-editor'
+        )
       )
     })
 

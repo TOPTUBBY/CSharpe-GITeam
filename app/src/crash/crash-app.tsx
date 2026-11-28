@@ -6,7 +6,6 @@ import { WindowState } from '../lib/window-state'
 import { Octicon } from '../ui/octicons'
 import * as octicons from '../ui/octicons/octicons.generated'
 import { Button } from '../ui/lib/button'
-import { LinkButton } from '../ui/lib/link-button'
 import { getVersion } from '../ui/lib/app-proxy'
 import { getOS } from '../lib/get-os'
 import * as ipcRenderer from '../lib/ipc-renderer'
@@ -39,8 +38,6 @@ const BottomImageUri = encodePathAsUrl(
   __dirname,
   'static/welcome-illustration-left-bottom.svg'
 )
-
-const issuesUri = 'https://github.com/desktop/desktop/issues'
 
 /**
  * Formats an error by attempting to strip out user-identifiable information
@@ -149,19 +146,16 @@ export class CrashApp extends React.Component<CrashAppProps, ICrashAppState> {
     if (this.state.type === 'launch') {
       return (
         <p>
-          GITeam-Gitea Manager encountered a catastrophic error that prevents it
-          from launching. This has been reported to the team, but if you
-          encounter this repeatedly please report this issue to the GITeam-Gitea
-          Manager <LinkButton uri={issuesUri}>issue tracker</LinkButton>.
+          GITeam-Gitea Manager could not start. Please copy the error details
+          below and contact your internal IT support team.
         </p>
       )
     } else {
       return (
         <p>
-          GITeam-Gitea Manager has encountered an unrecoverable error and will
-          need to restart. This has been reported to the team, but if you
-          encounter this repeatedly please report this issue to the GITeam-Gitea
-          Manager <LinkButton uri={issuesUri}>issue tracker</LinkButton>.
+          GITeam-Gitea Manager encountered an error and will need to restart.
+          Please copy the error details below and contact your internal IT
+          support team.
         </p>
       )
     }

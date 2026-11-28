@@ -29,8 +29,7 @@ export function showUncaughtException(isLaunchError: boolean, error: Error) {
       title: __DARWIN__ ? `Unrecoverable Error` : 'Unrecoverable error',
       message:
         `GITeam-Gitea Manager has encountered an unrecoverable error and will need to restart.\n\n` +
-        `This has been reported to the team, but if you encounter this repeatedly please report ` +
-        `this issue to the GITeam-Gitea Manager issue tracker.\n\n${
+        `Please copy these error details and contact your internal IT support team.\n\n${
           error.stack || error.message
         }`,
     })

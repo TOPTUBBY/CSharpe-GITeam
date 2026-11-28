@@ -37,9 +37,9 @@ server supports it to protect credentials on the network.
 
 The `Build GITeam for Windows` workflow builds:
 
-- `GITeamSetup-1.0.0-dev.1-x64.exe`: per-user installer
-- `GITeamSetup-1.0.0-dev.1-x64.msi`: administrator-managed installer
-- `GITeam-portable-1.0.0-dev.1-x64.zip`: extract and run `GITeam.exe`
+- `GITeamSetup-1.0.0-dev.2-x64.exe`: per-user installer
+- `GITeamSetup-1.0.0-dev.2-x64.msi`: administrator-managed installer
+- `GITeam-portable-1.0.0-dev.2-x64.zip`: extract and run `GITeam.exe`
 
 The portable edition requires no admin rights or Node.js on the target PC.
 Packages are unsigned until organization code signing is configured.

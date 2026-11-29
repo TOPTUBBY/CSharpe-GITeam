@@ -30,16 +30,22 @@ If the Gitea server address changes, sign in to the new server and update each
 existing repository's remote with
 `git remote set-url origin http://NEW_IP:8008/owner/repository.git`.
 
-The current server address uses HTTP. Use HTTPS when the organization's Gitea
-server supports it to protect credentials on the network.
+The initial server address uses HTTP. For HTTPS Gitea API requests on Windows,
+GITeam trusts the Windows certificate store alongside Node's standard CAs, so
+an organization CA installed on the PC can be used without a launch environment
+variable. The server must still present a valid certificate chain and matching
+host name. Git clone, fetch, pull, and push use Git's separate certificate
+handling, which may require the organization's revocation endpoints to be
+reachable. Use HTTPS when the organization's Gitea server supports it to
+protect credentials on the network.
 
 ## Windows packages
 
 The `Build GITeam for Windows` workflow builds:
 
-- `GITeamSetup-1.0.0-dev.2-x64.exe`: per-user installer
-- `GITeamSetup-1.0.0-dev.2-x64.msi`: administrator-managed installer
-- `GITeam-portable-1.0.0-dev.2-x64.zip`: extract and run `GITeam.exe`
+- `GITeamSetup-1.0.0-dev.3-x64.exe`: per-user installer
+- `GITeamSetup-1.0.0-dev.3-x64.msi`: administrator-managed installer
+- `GITeam-portable-1.0.0-dev.3-x64.zip`: extract and run `GITeam.exe`
 
 The portable edition requires no admin rights or Node.js on the target PC.
 Packages are unsigned until organization code signing is configured.

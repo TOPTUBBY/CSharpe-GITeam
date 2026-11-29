@@ -5,11 +5,13 @@ import {
 } from './generic-git-auth'
 import * as http from 'http'
 import * as https from 'https'
+import { createGiteaHttpsAgent } from './gitea-https-agent'
 
 export const DefaultGiteaServer = 'http://10.216.159.44:8008'
 export const GiteaAccountsChangedEvent = 'giteam-gitea-accounts-changed'
 
 const storageKey = 'giteam/gitea/accounts'
+let windowsHttpsAgent: https.Agent | undefined
 
 export interface IGiteaAccount {
   readonly server: string
@@ -93,6 +95,10 @@ function requestGiteaPath(
     throw new Error('Gitea API request changed server origin.')
   }
   const client = url.protocol === 'https:' ? https : http
+  const agent =
+    url.protocol === 'https:' && __WIN32__
+      ? (windowsHttpsAgent ??= createGiteaHttpsAgent(true))
+      : undefined
   const headers: Record<string, string> = {
     Accept: 'application/json',
     Authorization: authorization,
@@ -107,7 +113,7 @@ function requestGiteaPath(
   return new Promise((resolve, reject) => {
     const request = client.request(
       url,
-      { method, headers, timeout: 15000 },
+      { method, headers, timeout: 15000, agent },
       response => {
         const chunks: Buffer[] = []
         let size = 0

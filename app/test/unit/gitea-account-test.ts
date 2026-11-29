@@ -36,6 +36,10 @@ describe('Gitea account', () => {
       normalizeGiteaServer('http://10.216.159.44:8008/'),
       'http://10.216.159.44:8008'
     )
+    assert.equal(
+      normalizeGiteaServer('https://gitea.example.test:30008/'),
+      'https://gitea.example.test:30008'
+    )
     assert.throws(() => normalizeGiteaServer('file:///etc/passwd'))
     assert.throws(() => normalizeGiteaServer('https://example.com/other'))
     assert.throws(() => normalizeGiteaServer('http://user:pass@example.com'))

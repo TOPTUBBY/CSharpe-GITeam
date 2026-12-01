@@ -211,7 +211,12 @@ export class CommitMessageAvatar extends React.Component<
           onClick={this.onAvatarClick}
         >
           {warningType !== 'none' && this.renderWarningBadge()}
-          <Avatar accounts={this.props.accounts} user={user} title={null} />
+          <Avatar
+            key={user?.avatarURL ?? ''}
+            accounts={this.props.accounts}
+            user={user}
+            title={null}
+          />
         </Button>
         {this.props.isActive !== false &&
           this.state.isPopoverOpen &&

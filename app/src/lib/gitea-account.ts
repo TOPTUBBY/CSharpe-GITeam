@@ -279,6 +279,45 @@ export async function getGiteaAuthorEmail(
   return user.email.trim() || null
 }
 
+/** Return the signed-in user's avatar only when they are the commit author. */
+export async function getGiteaAvatarForAuthor(
+  account: IGiteaAccount,
+  authorEmail: string
+): Promise<string | null> {
+  const password = await getGenericPassword(`${account.server}/`, account.login)
+  if (password === null) {
+    return null
+  }
+
+  const user = await requestWithCredential(account, password, '/api/v1/user')
+  if (
+    typeof user !== 'object' ||
+    user === null ||
+    !('login' in user) ||
+    typeof user.login !== 'string' ||
+    user.login.toLowerCase() !== account.login.toLowerCase() ||
+    !('email' in user) ||
+    typeof user.email !== 'string' ||
+    user.email.trim().toLowerCase() !== authorEmail.trim().toLowerCase() ||
+    !('avatar_url' in user) ||
+    typeof user.avatar_url !== 'string' ||
+    user.avatar_url.length === 0
+  ) {
+    return null
+  }
+
+  try {
+    const avatar = new URL(user.avatar_url, `${account.server}/`)
+    return avatar.origin === account.server &&
+      avatar.username === '' &&
+      avatar.password === ''
+      ? avatar.toString()
+      : null
+  } catch {
+    return null
+  }
+}
+
 /** List repositories owned by or contributed to by the signed-in user. */
 export async function listGiteaRepositories(
   account: IGiteaAccount

@@ -9,6 +9,7 @@ import {
 import { AddressInfo } from 'node:net'
 import {
   createGiteaRepository,
+  getGiteaAvatarForAuthor,
   getGiteaAuthorEmail,
   getGiteaAccounts,
   listGiteaOrganizations,
@@ -189,6 +190,55 @@ describe('Gitea account', () => {
     assert.equal(
       await getGiteaAuthorEmail({ server: url, login: 'alice', name: 'Alice' }),
       'alice@company.test'
+    )
+  })
+
+  it('uses the signed-in Gitea avatar only for its matching commit email', async t => {
+    const { server, url } = await startServer((request, response) => {
+      assert.equal(request.url, '/api/v1/user')
+      response.setHeader('Content-Type', 'application/json')
+      response.end(
+        JSON.stringify({
+          login: 'alice',
+          email: 'Alice@company.test',
+          avatar_url: `${url}/avatars/alice.png`,
+        })
+      )
+    })
+    t.after(() => server.close())
+    t.mock.method(TokenStore, 'getItem', async () => 'password')
+    const account = { server: url, login: 'alice', name: 'Alice' }
+
+    assert.equal(
+      await getGiteaAvatarForAuthor(account, 'alice@COMPANY.test'),
+      `${url}/avatars/alice.png`
+    )
+    assert.equal(
+      await getGiteaAvatarForAuthor(account, 'another@company.test'),
+      null
+    )
+  })
+
+  it('rejects avatar URLs outside the signed-in Gitea server', async t => {
+    const { server, url } = await startServer((_request, response) => {
+      response.setHeader('Content-Type', 'application/json')
+      response.end(
+        JSON.stringify({
+          login: 'alice',
+          email: 'alice@company.test',
+          avatar_url: 'https://external.example/avatars/alice.png',
+        })
+      )
+    })
+    t.after(() => server.close())
+    t.mock.method(TokenStore, 'getItem', async () => 'password')
+
+    assert.equal(
+      await getGiteaAvatarForAuthor(
+        { server: url, login: 'alice', name: 'Alice' },
+        'alice@company.test'
+      ),
+      null
     )
   })
 

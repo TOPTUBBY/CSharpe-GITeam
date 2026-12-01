@@ -213,7 +213,7 @@ function getEmailAvatarUrl(ep: string) {
  * Produces an ordered iterable of avatar urls to attempt to load for the
  * given user.
  */
-function getAvatarUrlCandidates(
+export function getAvatarUrlCandidates(
   user: IAvatarUser | undefined,
   avatarToken: string | undefined,
   size = 64
@@ -245,6 +245,12 @@ function getAvatarUrlCandidates(
       // URLs which we can expect the API to not give us
       candidates.push(avatarURL)
     }
+  }
+
+  // Local and Gitea repositories have no GitHub endpoint. Do not send their
+  // commit email to GitHub's avatar service as a fallback.
+  if (user.endpoint === null) {
+    return candidates
   }
 
   if (isGHES(ep) && !supportsAvatarsAPI(ep)) {

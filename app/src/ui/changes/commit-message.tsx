@@ -71,6 +71,12 @@ import { RepoRulesMetadataFailureList } from '../repository-rules/repo-rules-fai
 import { formatCommitMessage } from '../../lib/format-commit-message'
 import { useRepoRulesLogic } from '../../lib/helpers/repo-rules'
 import { isDotCom } from '../../lib/endpoint-capabilities'
+import {
+  getGiteaAccountForOrigin,
+  getGiteaAvatarForAuthor,
+  GiteaAccountsChangedEvent,
+} from '../../lib/gitea-account'
+import { getRemoteURL } from '../../lib/git/remote'
 import { WorkingDirectoryFileChange } from '../../models/status'
 import { enableHooksEnvironment } from '../../lib/feature-flag'
 import {
@@ -305,6 +311,12 @@ interface ICommitMessageProps {
 interface ICommitMessageState {
   readonly commitMessage: ICommitMessage
 
+  readonly giteaAvatar: {
+    readonly repositoryPath: string
+    readonly authorEmail: string
+    readonly url: string
+  } | null
+
   readonly commitMessageAutocompletionProviders: ReadonlyArray<
     IAutocompletionProvider<any>
   >
@@ -384,6 +396,7 @@ export class CommitMessage extends React.Component<
   private coAuthorInputRef = React.createRef<AuthorInput>()
   private shouldRestoreCommitModeFocus = false
   private mounted = false
+  private giteaAvatarRequestID = 0
 
   private readonly COMMIT_MSG_ERROR_BTN_ID = 'commit-message-failure-hint'
 
@@ -393,6 +406,7 @@ export class CommitMessage extends React.Component<
 
     this.state = {
       commitMessage: commitMessage ?? DefaultCommitMessage,
+      giteaAvatar: null,
       commitMessageAutocompletionProviders:
         findCommitMessageAutoCompleteProvider(props.autocompletionProviders),
       coAuthorAutocompletionProvider: findCoAuthorAutoCompleteProvider(
@@ -411,6 +425,11 @@ export class CommitMessage extends React.Component<
   // Persist our current commit message if the caller wants to
   public componentWillUnmount() {
     this.mounted = false
+    this.giteaAvatarRequestID++
+    window.removeEventListener(
+      GiteaAccountsChangedEvent,
+      this.refreshGiteaAvatar
+    )
     const { props, state } = this
     props.onPersistCommitMessage?.(state.commitMessage)
     window.removeEventListener('keydown', this.onKeyDown)
@@ -420,6 +439,8 @@ export class CommitMessage extends React.Component<
   public async componentDidMount() {
     this.mounted = true
     window.addEventListener('keydown', this.onKeyDown)
+    window.addEventListener(GiteaAccountsChangedEvent, this.refreshGiteaAvatar)
+    this.refreshGiteaAvatar()
     if (this.props.focusCommitMessage) {
       this.focusSummary()
     }
@@ -467,6 +488,13 @@ export class CommitMessage extends React.Component<
     prevProps: ICommitMessageProps,
     prevState: ICommitMessageState
   ) {
+    if (
+      prevProps.repository.path !== this.props.repository.path ||
+      prevProps.commitAuthor?.email !== this.props.commitAuthor?.email
+    ) {
+      this.refreshGiteaAvatar()
+    }
+
     const shouldRestoreFocus = this.shouldRestoreCommitModeFocus
     this.shouldRestoreCommitModeFocus = false
 
@@ -523,6 +551,42 @@ export class CommitMessage extends React.Component<
     }
 
     await this.updateRepoRuleFailures(prevProps, prevState)
+  }
+
+  private refreshGiteaAvatar = async () => {
+    const requestID = ++this.giteaAvatarRequestID
+    const { repository, commitAuthor } = this.props
+    this.setState({ giteaAvatar: null })
+    if (repository.gitHubRepository !== null || commitAuthor === null) {
+      return
+    }
+
+    try {
+      const remoteURL = await getRemoteURL(repository, 'origin')
+      if (remoteURL === null || !/^https?:\/\//i.test(remoteURL)) {
+        return
+      }
+      const account = getGiteaAccountForOrigin(remoteURL)
+      if (account === undefined) {
+        return
+      }
+      const url = await getGiteaAvatarForAuthor(account, commitAuthor.email)
+      if (
+        url !== null &&
+        this.mounted &&
+        requestID === this.giteaAvatarRequestID
+      ) {
+        this.setState({
+          giteaAvatar: {
+            repositoryPath: repository.path,
+            authorEmail: commitAuthor.email,
+            url,
+          },
+        })
+      }
+    } catch (error) {
+      log.debug(`Unable to load Gitea commit avatar: ${error}`)
+    }
   }
 
   private async updateRepoRuleFailures(
@@ -1089,10 +1153,18 @@ export class CommitMessage extends React.Component<
   private renderAvatar() {
     const { commitAuthor, repository } = this.props
     const { gitHubRepository } = repository
-    const avatarUser: IAvatarUser | undefined =
+    let avatarUser: IAvatarUser | undefined =
       commitAuthor !== null
         ? getAvatarUserFromAuthor(commitAuthor, gitHubRepository)
         : undefined
+    const giteaAvatar = this.state.giteaAvatar
+    if (
+      avatarUser !== undefined &&
+      giteaAvatar?.repositoryPath === repository.path &&
+      giteaAvatar.authorEmail === commitAuthor?.email
+    ) {
+      avatarUser = { ...avatarUser, avatarURL: giteaAvatar.url }
+    }
 
     const repositoryAccount = this.props.repositoryAccount
     const accountEmails =

@@ -6,6 +6,7 @@ import { DesktopConsoleTransport } from './desktop-console-transport'
 import memoizeOne from 'memoize-one'
 import { mkdir } from 'fs/promises'
 import { DesktopFileTransport } from './desktop-file-transport'
+import { sanitizeLogMessage } from '../lib/logging/sanitize-log-message'
 
 /**
  * Initializes winston and returns a subset of the available log level
@@ -69,7 +70,7 @@ export async function log(level: LogLevel, message: string) {
   try {
     const logger = await getLogger()
     await new Promise<void>((resolve, reject) => {
-      logger(level, message, error => {
+      logger(level, sanitizeLogMessage(message), error => {
         if (error) {
           reject(error)
         } else {

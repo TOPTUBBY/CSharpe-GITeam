@@ -13,6 +13,21 @@ export const GiteaAccountsChangedEvent = 'giteam-gitea-accounts-changed'
 const storageKey = 'giteam/gitea/accounts'
 let windowsHttpsAgent: https.Agent | undefined
 
+const giteaIdentifierPattern = /^[\p{L}\p{N}_][\p{L}\p{N}._-]{0,99}$/u
+
+function validateGiteaIdentifier(value: string, label: string): string {
+  if (
+    value !== value.trim() ||
+    !giteaIdentifierPattern.test(value) ||
+    value.includes('..')
+  ) {
+    throw new Error(
+      `Enter a valid Gitea ${label} using letters, numbers, dots, dashes, or underscores.`
+    )
+  }
+  return value
+}
+
 /** Return whether signing in would send credentials over unencrypted HTTP. */
 export function isInsecureGiteaServer(value: string): boolean {
   try {
@@ -237,6 +252,11 @@ export async function createGiteaRepository(
   private_: boolean,
   organization: string | null = null
 ): Promise<string> {
+  const repositoryName = validateGiteaIdentifier(name, 'repository name')
+  const owner = validateGiteaIdentifier(
+    organization ?? account.login,
+    organization === null ? 'account name' : 'organization'
+  )
   const password = await getGenericPassword(`${account.server}/`, account.login)
   if (password === null) {
     throw new Error('Gitea credential is missing. Sign in again.')
@@ -246,9 +266,9 @@ export async function createGiteaRepository(
     password,
     organization === null
       ? '/api/v1/user/repos'
-      : `/api/v1/orgs/${encodeURIComponent(organization)}/repos`,
+      : `/api/v1/orgs/${encodeURIComponent(owner)}/repos`,
     'POST',
-    { name, description, private: private_ }
+    { name: repositoryName, description, private: private_ }
   )
   if (
     typeof result !== 'object' ||
@@ -258,12 +278,23 @@ export async function createGiteaRepository(
   ) {
     throw new Error('Gitea returned an invalid clone URL.')
   }
-  const advertisedURL = new URL(result.clone_url)
-  if (
-    advertisedURL.protocol !== 'http:' &&
-    advertisedURL.protocol !== 'https:'
-  ) {
-    throw new Error('Gitea returned an unsupported clone URL.')
+  let advertisedURL: URL
+  try {
+    advertisedURL = new URL(result.clone_url)
+    if (
+      (advertisedURL.protocol !== 'http:' &&
+        advertisedURL.protocol !== 'https:') ||
+      advertisedURL.username !== '' ||
+      advertisedURL.password !== '' ||
+      advertisedURL.search !== '' ||
+      advertisedURL.hash !== '' ||
+      decodeURIComponent(advertisedURL.pathname) !==
+        `/${owner}/${repositoryName}.git`
+    ) {
+      throw new Error('Unsafe clone URL')
+    }
+  } catch {
+    throw new Error('Gitea returned an invalid clone URL.')
   }
   return `${account.server}${advertisedURL.pathname}`
 }

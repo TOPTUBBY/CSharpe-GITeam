@@ -296,6 +296,55 @@ describe('Gitea account', () => {
     ])
   })
 
+  it('rejects unsafe repository and organization identifiers before a request', async t => {
+    let requestCount = 0
+    const { server, url } = await startServer((_request, response) => {
+      requestCount++
+      response.statusCode = 201
+      response.end(
+        JSON.stringify({ clone_url: 'http://old-host/alice/project.git' })
+      )
+    })
+    t.after(() => server.close())
+    t.mock.method(TokenStore, 'getItem', async () => 'my-token')
+    const account = { server: url, login: 'alice', name: 'Alice' }
+
+    await assert.rejects(
+      createGiteaRepository(account, '--upload-pack=malicious', '', true),
+      /repository name/i
+    )
+    await assert.rejects(
+      createGiteaRepository(account, '../project', '', true),
+      /repository name/i
+    )
+    await assert.rejects(
+      createGiteaRepository(account, 'project', '', true, '../admin'),
+      /organization/i
+    )
+    assert.equal(requestCount, 0)
+  })
+
+  it('rejects an unsafe clone URL returned by Gitea', async t => {
+    const { server, url } = await startServer((_request, response) => {
+      response.statusCode = 201
+      response.end(
+        JSON.stringify({ clone_url: 'https://user:password@old-host/repo.git' })
+      )
+    })
+    t.after(() => server.close())
+    t.mock.method(TokenStore, 'getItem', async () => 'my-token')
+
+    await assert.rejects(
+      createGiteaRepository(
+        { server: url, login: 'alice', name: 'Alice' },
+        'project',
+        '',
+        true
+      ),
+      /invalid clone URL/i
+    )
+  })
+
   it('lists organizations and publishes to the selected one', async t => {
     const paths: string[] = []
     const { server, url } = await startServer((request, response) => {

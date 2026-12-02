@@ -8,4 +8,9 @@ export async function initGitRepository(path: string): Promise<void> {
     path,
     'initGitRepository'
   )
+  await git(
+    ['config', '--local', 'core.autocrlf', 'false'],
+    path,
+    'initGitRepository'
+  )
 }

@@ -200,8 +200,10 @@ export class Git extends React.Component<IGitProps> {
           when files are committed.
         </p>
         <p className="settings-description">
-          A repository's .gitattributes can still require line ending changes.
-          Gitea downloads the bytes already committed to the repository.
+          New repositories created in GITeam start with core.autocrlf=false.
+          Their creation dialog lets you preserve file bytes or normalize text
+          to LF in .gitattributes. Existing .gitattributes files are kept. Gitea
+          downloads the bytes already committed to the repository.
         </p>
       </div>
     )

@@ -16,6 +16,12 @@ describe('git/init', () => {
 
     const gitDir = path.join(tempDir, '.git')
     assert.equal(existsSync(gitDir), true)
+
+    const autocrlf = await exec(
+      ['config', '--local', '--get', 'core.autocrlf'],
+      tempDir
+    )
+    assert.equal(autocrlf.stdout.trim(), 'false')
   })
 
   it('creates a repository with a default branch', async t => {

@@ -18,7 +18,7 @@ import { Select } from '../lib/select'
 import { writeGitDescription } from '../../lib/git/description'
 import { getGitIgnoreNames, writeGitIgnore } from './gitignores'
 import { ILicense, getLicenses, writeLicense } from './licenses'
-import { writeGitAttributes } from './git-attributes'
+import { GitAttributesMode, writeGitAttributes } from './git-attributes'
 import { Dialog, DialogContent, DialogFooter, DialogError } from '../dialog'
 import { LinkButton } from '../lib/link-button'
 import { PopupType } from '../../models/popup'
@@ -100,6 +100,9 @@ interface ICreateRepositoryState {
   /** The gitignore to include in the repository. */
   readonly gitIgnore: string
 
+  /** How Git should handle line endings in the new repository. */
+  readonly gitAttributesMode: GitAttributesMode
+
   /** The available licenses. */
   readonly licenses: ReadonlyArray<ILicense> | null
 
@@ -148,6 +151,7 @@ export class CreateRepository extends React.Component<
       creating: false,
       gitIgnoreNames: null,
       gitIgnore: NoGitIgnoreValue,
+      gitAttributesMode: 'preserve',
       licenses: null,
       license: NoLicenseValue.name,
       isValidPath: null,
@@ -287,6 +291,7 @@ export class CreateRepository extends React.Component<
       description: this.state.description,
       createWithReadme: this.state.createWithReadme,
       gitIgnore: this.state.gitIgnore,
+      gitAttributesMode: this.state.gitAttributesMode,
       license: this.state.license,
       licenses: this.state.licenses,
     })
@@ -323,6 +328,7 @@ export class CreateRepository extends React.Component<
       | 'description'
       | 'createWithReadme'
       | 'gitIgnore'
+      | 'gitAttributesMode'
       | 'license'
       | 'licenses'
     >
@@ -426,7 +432,7 @@ export class CreateRepository extends React.Component<
       const gitAttributes = Path.join(fullPath, '.gitattributes')
       const gitAttributesExists = await pathExists(gitAttributes)
       if (!gitAttributesExists) {
-        await writeGitAttributes(fullPath)
+        await writeGitAttributes(fullPath, options.gitAttributesMode)
       }
     } catch (e) {
       log.error(
@@ -484,6 +490,33 @@ export class CreateRepository extends React.Component<
   private onGitIgnoreChange = (event: React.FormEvent<HTMLSelectElement>) => {
     const gitIgnore = event.currentTarget.value
     this.setState({ gitIgnore })
+  }
+
+  private onGitAttributesModeChange = (
+    event: React.FormEvent<HTMLSelectElement>
+  ) => {
+    this.setState({
+      gitAttributesMode: event.currentTarget.value as GitAttributesMode,
+    })
+  }
+
+  private renderGitAttributesMode() {
+    return (
+      <Row>
+        <Select
+          label="Line endings"
+          value={this.state.gitAttributesMode}
+          onChange={this.onGitAttributesModeChange}
+        >
+          <option value="preserve">Preserve original file bytes</option>
+          <option value="lf">Normalize text files to LF</option>
+        </Select>
+        <p className="settings-description">
+          LF mode converts CRLF text when committing. Preserve mode keeps source
+          bytes unchanged. An existing .gitattributes file is kept.
+        </p>
+      </Row>
+    )
   }
 
   private onLicenseChange = (event: React.FormEvent<HTMLSelectElement>) => {
@@ -742,6 +775,7 @@ export class CreateRepository extends React.Component<
           {this.renderReadmeOverwriteWarning()}
 
           {this.renderGitIgnores()}
+          {this.renderGitAttributesMode()}
           {this.renderLicenses()}
         </DialogContent>
 

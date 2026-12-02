@@ -82,6 +82,11 @@ import {
 import { enableFormattingPreferences } from '../../lib/feature-flag'
 import { getGiteaAccounts } from '../../lib/gitea-account'
 import { syncGiteaAuthorIfNeeded } from '../../lib/gitea-author'
+import {
+  AutoCRLFMode,
+  getCloneAutoCRLFMode,
+  setCloneAutoCRLFMode,
+} from '../../lib/git/line-endings'
 
 interface IPreferencesProps {
   readonly dispatcher: Dispatcher
@@ -131,6 +136,7 @@ interface IPreferencesState {
   readonly committerName: string
   readonly committerEmail: string
   readonly defaultBranch: string
+  readonly cloneAutoCRLFMode: AutoCRLFMode
   readonly initialCommitterName: string | null
   readonly initialCommitterEmail: string | null
   readonly initialDefaultBranch: string | null
@@ -219,6 +225,7 @@ export class Preferences extends React.Component<
       committerName: '',
       committerEmail: '',
       defaultBranch: '',
+      cloneAutoCRLFMode: getCloneAutoCRLFMode(),
       initialCommitterName: null,
       initialCommitterEmail: null,
       initialDefaultBranch: null,
@@ -601,9 +608,11 @@ export class Preferences extends React.Component<
               email={this.state.committerEmail}
               accounts={this.props.accounts}
               defaultBranch={this.state.defaultBranch}
+              cloneAutoCRLFMode={this.state.cloneAutoCRLFMode}
               onNameChanged={this.onCommitterNameChanged}
               onEmailChanged={this.onCommitterEmailChanged}
               onDefaultBranchChanged={this.onDefaultBranchChanged}
+              onCloneAutoCRLFModeChanged={this.onCloneAutoCRLFModeChanged}
               isLoadingGitConfig={this.state.isLoadingGitConfig}
               onEditGlobalGitConfig={this.props.onEditGlobalGitConfig}
               selectedTabIndex={this.state.selectedGitTabIndex}
@@ -849,6 +858,10 @@ export class Preferences extends React.Component<
     this.setState({ defaultBranch })
   }
 
+  private onCloneAutoCRLFModeChanged = (cloneAutoCRLFMode: AutoCRLFMode) => {
+    this.setState({ cloneAutoCRLFMode })
+  }
+
   private onSelectedEditorChanged = (editor: string) => {
     this.setState({ selectedExternalEditor: editor })
   }
@@ -1010,6 +1023,8 @@ export class Preferences extends React.Component<
       ) {
         await setDefaultBranch(this.state.defaultBranch)
       }
+
+      setCloneAutoCRLFMode(this.state.cloneAutoCRLFMode)
 
       if (
         this.props.repositoryIndicatorsEnabled !==

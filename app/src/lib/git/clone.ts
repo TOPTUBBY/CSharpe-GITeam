@@ -10,6 +10,7 @@ import { unescape as decodeFilePath } from 'querystring'
 import { Repository } from '../../models/repository'
 import { getRepositoryType } from './rev-parse'
 import { listWorktrees } from './worktree'
+import { getCloneAutoCRLFMode } from './line-endings'
 import {
   canonicalMutationPath,
   getAssistedCommitProtectedPaths,
@@ -217,6 +218,8 @@ async function cloneCore(
       `protocol.${protocol}.allow=never`,
     ]),
     'clone',
+    '--config',
+    `core.autocrlf=${getCloneAutoCRLFMode()}`,
     '--no-recurse-submodules',
   ]
 

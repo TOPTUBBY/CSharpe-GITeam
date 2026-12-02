@@ -8,6 +8,7 @@ import { GitConfigUserForm } from '../lib/git-config-user-form'
 import { TabBar } from '../tab-bar'
 import { Checkbox, CheckboxValue } from '../lib/checkbox'
 import { Select } from '../lib/select'
+import { AutoCRLFMode } from '../../lib/git/line-endings'
 import {
   shellFriendlyNames,
   SupportedHooksEnvShell,
@@ -17,6 +18,7 @@ interface IGitProps {
   readonly name: string
   readonly email: string
   readonly defaultBranch: string
+  readonly cloneAutoCRLFMode: AutoCRLFMode
   readonly isLoadingGitConfig: boolean
 
   readonly accounts: ReadonlyArray<Account>
@@ -24,6 +26,7 @@ interface IGitProps {
   readonly onNameChanged: (name: string) => void
   readonly onEmailChanged: (email: string) => void
   readonly onDefaultBranchChanged: (defaultBranch: string) => void
+  readonly onCloneAutoCRLFModeChanged: (mode: AutoCRLFMode) => void
 
   readonly onEditGlobalGitConfig: () => void
 
@@ -71,6 +74,14 @@ export class Git extends React.Component<IGitProps> {
     event: React.FormEvent<HTMLSelectElement>
   ) => {
     this.props.onSelectedShellChanged(event.currentTarget.value)
+  }
+
+  private onCloneAutoCRLFModeChanged = (
+    event: React.FormEvent<HTMLSelectElement>
+  ) => {
+    this.props.onCloneAutoCRLFModeChanged(
+      event.currentTarget.value as AutoCRLFMode
+    )
   }
 
   private renderHooksSettings() {
@@ -147,6 +158,7 @@ export class Git extends React.Component<IGitProps> {
           <span>Author</span>
           <span>Default branch</span>
           <span>Hooks</span>
+          <span>Line endings</span>
         </TabBar>
         <div className="git-preferences-content">{this.renderCurrentTab()}</div>
       </DialogContent>
@@ -160,9 +172,39 @@ export class Git extends React.Component<IGitProps> {
       return this.renderDefaultBranchSetting()
     } else if (this.selectedTabIndex === 2) {
       return this.renderHooksSettings()
+    } else if (this.selectedTabIndex === 3) {
+      return this.renderLineEndingSettings()
     }
 
     return null
+  }
+
+  private renderLineEndingSettings() {
+    return (
+      <div className="line-endings-component">
+        <Select
+          label="Line endings for new clones"
+          value={this.props.cloneAutoCRLFMode}
+          onChange={this.onCloneAutoCRLFModeChanged}
+        >
+          <option value="false">
+            Disable automatic CRLF conversion (recommended)
+          </option>
+          <option value="input">Keep LF on checkout</option>
+          <option value="true">Convert to Windows CRLF on checkout</option>
+        </Select>
+        <p className="settings-description">
+          This is saved in each newly cloned repository before its first
+          checkout. It does not rewrite existing files. Use Repository settings
+          to change an existing repository. "Keep LF" can still normalize CRLF
+          when files are committed.
+        </p>
+        <p className="settings-description">
+          A repository's .gitattributes can still require line ending changes.
+          Gitea downloads the bytes already committed to the repository.
+        </p>
+      </div>
+    )
   }
 
   private renderGitConfigAuthorInfo() {

@@ -6,6 +6,8 @@ import { Row } from '../lib/row'
 import { RadioGroup } from '../lib/radio-group'
 import { assertNever } from '../../lib/fatal-error'
 import memoizeOne from 'memoize-one'
+import { Select } from '../lib/select'
+import { RepositoryAutoCRLFMode } from '../../lib/git/line-endings'
 
 interface IGitConfigProps {
   readonly account: Account | null
@@ -16,10 +18,12 @@ interface IGitConfigProps {
   readonly globalName: string
   readonly globalEmail: string
   readonly isLoadingGitConfig: boolean
+  readonly lineEndingMode: RepositoryAutoCRLFMode
 
   readonly onGitConfigLocationChanged: (value: GitConfigLocation) => void
   readonly onNameChanged: (name: string) => void
   readonly onEmailChanged: (email: string) => void
+  readonly onLineEndingModeChanged: (mode: RepositoryAutoCRLFMode) => void
 }
 
 export enum GitConfigLocation {
@@ -36,6 +40,14 @@ export class GitConfig extends React.Component<IGitConfigProps> {
 
   private onGitConfigLocationChanged = (value: GitConfigLocation) => {
     this.props.onGitConfigLocationChanged(value)
+  }
+
+  private onLineEndingModeChanged = (
+    event: React.FormEvent<HTMLSelectElement>
+  ) => {
+    this.props.onLineEndingModeChanged(
+      event.currentTarget.value as RepositoryAutoCRLFMode
+    )
   }
   private renderConfigOptionLabel = (key: GitConfigLocation) => {
     switch (key) {
@@ -84,6 +96,24 @@ export class GitConfig extends React.Component<IGitConfigProps> {
             onNameChanged={this.props.onNameChanged}
             isLoadingGitConfig={this.props.isLoadingGitConfig}
           />
+          <h2>Line endings</h2>
+          <Select
+            label="Line endings for this repository"
+            value={this.props.lineEndingMode}
+            onChange={this.onLineEndingModeChanged}
+            disabled={this.props.isLoadingGitConfig}
+          >
+            <option value="inherit">Use existing Git configuration</option>
+            <option value="false">Disable automatic CRLF conversion</option>
+            <option value="input">Keep LF on checkout</option>
+            <option value="true">Convert to Windows CRLF on checkout</option>
+          </Select>
+          <p className="settings-description">
+            Changing this setting does not rewrite files already on disk. "Keep
+            LF" can normalize CRLF when committing. Rules in .gitattributes can
+            override it. Gitea downloads contain the bytes already committed to
+            this repository.
+          </p>
         </div>
       </DialogContent>
     )

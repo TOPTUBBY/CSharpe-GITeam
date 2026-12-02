@@ -22,7 +22,10 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
-      - run: node script/test.mjs app/test/unit/gitea-https-agent-test.ts app/test/unit/gitea-account-test.ts
+      - run:
+          node script/test.mjs app/test/unit/gitea-https-agent-test.ts
+          app/test/unit/gitea-account-test.ts app/test/unit/gitea-avatar-test.ts
+          app/test/unit/git/line-endings-test.ts
       - name: Verify Electron can read Windows certificate authorities
         shell: pwsh
         run: |

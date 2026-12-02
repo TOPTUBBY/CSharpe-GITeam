@@ -27,6 +27,10 @@ import { Account, isSameAccount } from '../../models/account'
 import { Octicon } from '../octicons'
 import * as octicons from '../octicons/octicons.generated'
 import { Select } from '../lib/select'
+import {
+  RepositoryAutoCRLFMode,
+  setRepositoryAutoCRLFMode,
+} from '../../lib/git/line-endings'
 
 interface IRepositorySettingsProps {
   readonly initialSelectedTab?: RepositorySettingsTab
@@ -63,6 +67,8 @@ interface IRepositorySettingsState {
   readonly errors?: ReadonlyArray<JSX.Element | string>
   readonly forkContributionTarget: ForkContributionTarget
   readonly isLoadingGitConfig: boolean
+  readonly lineEndingMode: RepositoryAutoCRLFMode
+  readonly initialLineEndingMode: RepositoryAutoCRLFMode
   readonly selectedLogin?: string | null
 }
 
@@ -91,6 +97,8 @@ export class RepositorySettings extends React.Component<
       initialCommitterName: null,
       initialCommitterEmail: null,
       isLoadingGitConfig: true,
+      lineEndingMode: 'inherit',
+      initialLineEndingMode: 'inherit',
     }
   }
 
@@ -116,6 +124,17 @@ export class RepositorySettings extends React.Component<
       'user.email',
       true
     )
+    const localAutoCRLF = await getConfigValue(
+      this.props.repository,
+      'core.autocrlf',
+      true
+    )
+    const lineEndingMode: RepositoryAutoCRLFMode =
+      localAutoCRLF === 'false' ||
+      localAutoCRLF === 'input' ||
+      localAutoCRLF === 'true'
+        ? localAutoCRLF
+        : 'inherit'
 
     const globalCommitterName = (await getGlobalConfigValue('user.name')) || ''
     const globalCommitterEmail =
@@ -144,6 +163,8 @@ export class RepositorySettings extends React.Component<
       initialCommitterName: localCommitterName,
       initialCommitterEmail: localCommitterEmail,
       isLoadingGitConfig: false,
+      lineEndingMode,
+      initialLineEndingMode: lineEndingMode,
     })
   }
 
@@ -270,6 +291,8 @@ export class RepositorySettings extends React.Component<
             onNameChanged={this.onCommitterNameChanged}
             onEmailChanged={this.onCommitterEmailChanged}
             isLoadingGitConfig={this.state.isLoadingGitConfig}
+            lineEndingMode={this.state.lineEndingMode}
+            onLineEndingModeChanged={this.onLineEndingModeChanged}
           />
         )
       }
@@ -334,6 +357,12 @@ export class RepositorySettings extends React.Component<
 
   private onAccountChanged = (event: React.FormEvent<HTMLSelectElement>) => {
     this.setState({ selectedLogin: event.currentTarget.value || null })
+  }
+
+  private onLineEndingModeChanged = (
+    lineEndingMode: RepositoryAutoCRLFMode
+  ) => {
+    this.setState({ lineEndingMode })
   }
 
   private onPublish = () => {
@@ -422,6 +451,13 @@ export class RepositorySettings extends React.Component<
     }
 
     let shouldRefreshAuthor = false
+    if (this.state.lineEndingMode !== this.state.initialLineEndingMode) {
+      try {
+        await setRepositoryAutoCRLFMode(repository, this.state.lineEndingMode)
+      } catch (error) {
+        errors.push(`Failed updating repository line endings: ${error}`)
+      }
+    }
     const gitLocationChanged =
       this.state.gitConfigLocation !== this.state.initialGitConfigLocation
 

@@ -3,7 +3,7 @@
   "productName": "GITeam-Gitea Manager",
   "bundleID": "com.toptubby.GITeam",
   "companyName": "TOPTUBBY",
-  "version": "1.0.0-dev.5",
+  "version": "1.0.0-dev.6",
   "main": "./main.js",
   "repository": {
     "type": "git",
@@ -80,5 +80,9 @@
     "@testing-library/react": "12.1.5",
     "electron-devtools-installer": "^4.0.0",
     "webpack-hot-middleware": "^2.10.0"
+  },
+  "overrides": {
+    "cross-spawn": "6.0.7",
+    "zod": "4.6.6"
   }
 }

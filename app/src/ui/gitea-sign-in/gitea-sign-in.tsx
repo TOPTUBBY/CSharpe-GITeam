@@ -4,7 +4,12 @@ import { OkCancelButtonGroup } from '../dialog/ok-cancel-button-group'
 import { Row } from '../lib/row'
 import { TextBox } from '../lib/text-box'
 import { PasswordTextBox } from '../lib/password-text-box'
-import { DefaultGiteaServer, signInToGitea } from '../../lib/gitea-account'
+import { Checkbox, CheckboxValue } from '../lib/checkbox'
+import {
+  DefaultGiteaServer,
+  isInsecureGiteaServer,
+  signInToGitea,
+} from '../../lib/gitea-account'
 import { syncGiteaAuthorIfNeeded } from '../../lib/gitea-author'
 
 interface IGiteaSignInProps {
@@ -16,6 +21,7 @@ interface IGiteaSignInState {
   readonly username: string
   readonly password: string
   readonly otp: string
+  readonly allowInsecureHttp: boolean
   readonly loading: boolean
   readonly error: string | null
 }
@@ -31,6 +37,7 @@ export class GiteaSignIn extends React.Component<
       username: '',
       password: '',
       otp: '',
+      allowInsecureHttp: false,
       loading: false,
       error: null,
     }
@@ -38,6 +45,7 @@ export class GiteaSignIn extends React.Component<
 
   public render() {
     const { server, username, password, otp, loading, error } = this.state
+    const insecureHttp = isInsecureGiteaServer(server)
     return (
       <Dialog
         id="gitea-sign-in"
@@ -56,6 +64,7 @@ export class GiteaSignIn extends React.Component<
               value={server}
               onValueChanged={this.onServerChanged}
               autoFocus={true}
+              autoComplete="url"
             />
           </Row>
           <Row>
@@ -63,6 +72,7 @@ export class GiteaSignIn extends React.Component<
               label="Username"
               value={username}
               onValueChanged={this.onUsernameChanged}
+              autoComplete="username"
             />
           </Row>
           <Row>
@@ -70,6 +80,7 @@ export class GiteaSignIn extends React.Component<
               label="Password or access token"
               value={password}
               onValueChanged={this.onPasswordChanged}
+              autoComplete="current-password"
             />
           </Row>
           <Row>
@@ -77,13 +88,27 @@ export class GiteaSignIn extends React.Component<
               label="Two-factor code (if required)"
               value={otp}
               onValueChanged={this.onOtpChanged}
+              autoComplete="one-time-code"
             />
           </Row>
-          {server.startsWith('http://') && (
-            <p>
-              This server uses HTTP. Your credentials can be read by anyone who
-              can observe the network traffic.
-            </p>
+          {insecureHttp && (
+            <div className="insecure-http-confirmation">
+              <p id="gitea-insecure-http-description">
+                This server uses unencrypted HTTP. Anyone who can observe the
+                network traffic can read your username, password, or access
+                token.
+              </p>
+              <Checkbox
+                label="I understand and want to sign in over HTTP"
+                value={
+                  this.state.allowInsecureHttp
+                    ? CheckboxValue.On
+                    : CheckboxValue.Off
+                }
+                onChange={this.onAllowInsecureHttpChanged}
+                ariaDescribedBy="gitea-insecure-http-description"
+              />
+            </div>
           )}
         </DialogContent>
         <DialogFooter>
@@ -93,7 +118,8 @@ export class GiteaSignIn extends React.Component<
               loading ||
               server.trim().length === 0 ||
               username.trim().length === 0 ||
-              password.length === 0
+              password.length === 0 ||
+              (insecureHttp && !this.state.allowInsecureHttp)
             }
           />
         </DialogFooter>
@@ -101,10 +127,14 @@ export class GiteaSignIn extends React.Component<
     )
   }
 
-  private onServerChanged = (server: string) => this.setState({ server })
+  private onServerChanged = (server: string) =>
+    this.setState({ server, allowInsecureHttp: false })
   private onUsernameChanged = (username: string) => this.setState({ username })
   private onPasswordChanged = (password: string) => this.setState({ password })
   private onOtpChanged = (otp: string) => this.setState({ otp })
+  private onAllowInsecureHttpChanged = (
+    event: React.FormEvent<HTMLInputElement>
+  ) => this.setState({ allowInsecureHttp: event.currentTarget.checked })
 
   private signIn = async () => {
     this.setState({ loading: true, error: null })

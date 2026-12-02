@@ -13,6 +13,15 @@ export const GiteaAccountsChangedEvent = 'giteam-gitea-accounts-changed'
 const storageKey = 'giteam/gitea/accounts'
 let windowsHttpsAgent: https.Agent | undefined
 
+/** Return whether signing in would send credentials over unencrypted HTTP. */
+export function isInsecureGiteaServer(value: string): boolean {
+  try {
+    return new URL(value.trim()).protocol === 'http:'
+  } catch {
+    return false
+  }
+}
+
 export interface IGiteaAccount {
   readonly server: string
   readonly login: string

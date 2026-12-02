@@ -20,6 +20,9 @@ interface ISelectProps {
 
   /** Called when the user changes the selected valued. */
   readonly onChange?: (event: React.FormEvent<HTMLSelectElement>) => void
+
+  /** Optional aria-describedby attribute for helper or validation text. */
+  readonly ariaDescribedBy?: string
 }
 
 interface ISelectState {
@@ -67,6 +70,7 @@ export class Select extends React.Component<ISelectProps, ISelectState> {
           value={this.props.value}
           defaultValue={this.props.defaultValue}
           disabled={this.props.disabled}
+          aria-describedby={this.props.ariaDescribedBy}
         >
           {this.props.children}
         </select>

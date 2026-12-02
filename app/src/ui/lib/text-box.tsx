@@ -25,6 +25,9 @@ export interface ITextBoxProps {
   /** Whether the input field should auto focus when mounted. */
   readonly autoFocus?: boolean
 
+  /** Browser autofill purpose for this field. */
+  readonly autoComplete?: string
+
   /** Whether the input field is disabled. */
   readonly disabled?: boolean
 
@@ -315,6 +318,7 @@ export class TextBox extends React.Component<ITextBoxProps, ITextBoxState> {
           onFocus={this.onFocus}
           onBlur={this.onBlur}
           autoFocus={this.props.autoFocus}
+          autoComplete={this.props.autoComplete}
           disabled={this.props.disabled}
           readOnly={this.props.readOnly}
           type={this.props.type ?? 'text'}

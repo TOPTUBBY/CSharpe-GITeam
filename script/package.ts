@@ -25,6 +25,7 @@ import { computeBundleHashSync } from '../app/src/lib/compute-bundle-hash'
 import { readdir, rename } from 'fs/promises'
 import { join } from 'path'
 import { assertNonNullable } from '../app/src/lib/fatal-error'
+import { getWindowsInstallerIconUrl } from './windows-installer-icon'
 
 const distPath = getDistPath()
 const productName = getProductName()
@@ -89,8 +90,13 @@ function packageWindows() {
     process.exit(1)
   }
 
-  const iconUrl =
-    'https://raw.githubusercontent.com/TOPTUBBY/CSharpe-DQTGitManager/feature/giteam-desktop-3.7.0/app/static/logos/prod/icon-logo.ico'
+  const sourceCommit =
+    process.env.GITHUB_SHA ??
+    cp.execFileSync('git', ['rev-parse', 'HEAD'], {
+      cwd: path.resolve(__dirname, '..'),
+      encoding: 'utf8',
+    })
+  const iconUrl = getWindowsInstallerIconUrl(sourceCommit)
 
   const nugetPkgName = getWindowsIdentifierName()
   const options: electronInstaller.Options = {
@@ -157,12 +163,14 @@ function packageWindows() {
         const packageName = packages.includes(expectedName)
           ? expectedName
           : packages.length === 1
-            ? packages[0]
-            : undefined
+          ? packages[0]
+          : undefined
 
         if (packageName === undefined) {
           throw new Error(
-            `Expected one ${kind} NuGet package in ${outputDir}; found ${packages.join(', ') || 'none'}`
+            `Expected one ${kind} NuGet package in ${outputDir}; found ${
+              packages.join(', ') || 'none'
+            }`
           )
         }
 

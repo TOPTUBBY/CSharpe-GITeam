@@ -502,19 +502,25 @@ export class CreateRepository extends React.Component<
 
   private renderGitAttributesMode() {
     return (
-      <Row>
-        <Select
-          label="Line endings"
-          value={this.state.gitAttributesMode}
-          onChange={this.onGitAttributesModeChange}
-        >
-          <option value="preserve">Preserve original file bytes</option>
-          <option value="lf">Normalize text files to LF</option>
-        </Select>
-        <p className="settings-description">
-          LF mode converts CRLF text when committing. Preserve mode keeps source
-          bytes unchanged. An existing .gitattributes file is kept.
-        </p>
+      <Row className="line-endings-row">
+        <div className="line-endings-field">
+          <Select
+            label="Line endings"
+            value={this.state.gitAttributesMode}
+            onChange={this.onGitAttributesModeChange}
+            ariaDescribedBy="create-repository-line-endings-description"
+          >
+            <option value="preserve">Preserve original file bytes</option>
+            <option value="lf">Normalize text files to LF</option>
+          </Select>
+          <p
+            id="create-repository-line-endings-description"
+            className="line-endings-description"
+          >
+            LF mode converts CRLF text when committing. Preserve mode keeps
+            source bytes unchanged. An existing .gitattributes file is kept.
+          </p>
+        </div>
       </Row>
     )
   }

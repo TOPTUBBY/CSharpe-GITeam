@@ -39,6 +39,7 @@ import { createAuthenticatedImageTokenResolver } from './authenticated-image-tok
 import { installAliveOriginFilter } from './alive-origin-filter'
 import { installSameOriginFilter } from './same-origin-filter'
 import * as ipcMain from './ipc-main'
+import { isAllowedExternalURL } from './external-url'
 import {
   getArchitecture,
   isAppRunningUnderARM64Translation,
@@ -611,13 +612,12 @@ app.on('ready', () => {
   })
 
   ipcMain.handle('open-external', async (_, path: string) => {
-    const pathLowerCase = path.toLowerCase()
-    if (
-      pathLowerCase.startsWith('http://') ||
-      pathLowerCase.startsWith('https://')
-    ) {
-      log.info(`opening in browser: ${path}`)
+    if (!isAllowedExternalURL(path)) {
+      log.warn(`Blocked unsafe external URL: ${path}`)
+      return false
     }
+
+    log.info(`opening in browser: ${path}`)
 
     try {
       await shell.openExternal(path)

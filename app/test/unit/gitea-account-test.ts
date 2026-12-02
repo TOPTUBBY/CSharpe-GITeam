@@ -12,6 +12,7 @@ import {
   getGiteaAvatarForAuthor,
   getGiteaAuthorEmail,
   getGiteaAccounts,
+  isInsecureGiteaServer,
   listGiteaOrganizations,
   listGiteaRepositories,
   normalizeGiteaServer,
@@ -44,6 +45,13 @@ describe('Gitea account', () => {
     assert.throws(() => normalizeGiteaServer('file:///etc/passwd'))
     assert.throws(() => normalizeGiteaServer('https://example.com/other'))
     assert.throws(() => normalizeGiteaServer('http://user:pass@example.com'))
+  })
+
+  it('detects HTTP servers regardless of case or surrounding whitespace', () => {
+    assert.equal(isInsecureGiteaServer('http://gitea.example'), true)
+    assert.equal(isInsecureGiteaServer('  HTTP://gitea.example  '), true)
+    assert.equal(isInsecureGiteaServer('https://gitea.example'), false)
+    assert.equal(isInsecureGiteaServer('not a URL'), false)
   })
 
   it('keeps Gitea credentials scoped to the matching server', async t => {

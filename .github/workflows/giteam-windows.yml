@@ -28,6 +28,9 @@ jobs:
           app/test/unit/git/line-endings-test.ts
           app/test/unit/git/git-attributes-test.ts
           app/test/unit/git/init-test.ts
+          app/test/unit/main-process/external-url-test.ts
+          app/test/unit/ui/gitea-sign-in-test.tsx
+          script/windows-installer-icon-test.ts
       - name: Verify Electron can read Windows certificate authorities
         shell: pwsh
         run: |

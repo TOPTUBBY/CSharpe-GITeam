@@ -570,6 +570,17 @@ dialog {
   &#create-repository {
     width: 400px;
 
+    .line-endings-field {
+      width: 100%;
+    }
+
+    .line-endings-description {
+      margin: var(--spacing-half) 0 0;
+      color: var(--text-secondary-color);
+      font-size: var(--font-size-sm);
+      line-height: 1.5;
+    }
+
     #create-repo-path-msg {
       margin-bottom: var(--spacing);
       margin-top: calc(-1 * var(--spacing));
@@ -593,6 +604,19 @@ dialog {
   }
   &#generic-git-auth {
     width: 450px;
+  }
+
+  &#gitea-sign-in {
+    .insecure-http-confirmation {
+      margin-top: var(--spacing);
+      padding: var(--spacing);
+      border: var(--base-border);
+      border-radius: var(--border-radius);
+
+      p {
+        margin: 0 0 var(--spacing-half);
+      }
+    }
   }
   &#create-tag {
     width: 400px;

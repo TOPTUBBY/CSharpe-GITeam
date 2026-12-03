@@ -96,24 +96,26 @@ export class GitConfig extends React.Component<IGitConfigProps> {
             onNameChanged={this.props.onNameChanged}
             isLoadingGitConfig={this.props.isLoadingGitConfig}
           />
-          <h2>Line endings</h2>
-          <Select
-            label="Line endings for this repository"
-            value={this.props.lineEndingMode}
-            onChange={this.onLineEndingModeChanged}
-            disabled={this.props.isLoadingGitConfig}
-          >
-            <option value="inherit">Use existing Git configuration</option>
-            <option value="false">Disable automatic CRLF conversion</option>
-            <option value="input">Keep LF on checkout</option>
-            <option value="true">Convert to Windows CRLF on checkout</option>
-          </Select>
-          <p className="settings-description">
-            Changing this setting does not rewrite files already on disk. "Keep
-            LF" can normalize CRLF when committing. Rules in .gitattributes can
-            override it. Gitea downloads contain the bytes already committed to
-            this repository.
-          </p>
+          <section className="line-endings-settings">
+            <h2>Line endings</h2>
+            <Select
+              label="Line endings for this repository"
+              value={this.props.lineEndingMode}
+              onChange={this.onLineEndingModeChanged}
+              disabled={this.props.isLoadingGitConfig}
+            >
+              <option value="inherit">Use existing Git configuration</option>
+              <option value="false">Disable automatic CRLF conversion</option>
+              <option value="input">Keep LF on checkout</option>
+              <option value="true">Convert to Windows CRLF on checkout</option>
+            </Select>
+            <p className="settings-description">
+              Changing this setting does not rewrite files already on disk.
+              "Keep LF" can normalize CRLF when committing. Rules in
+              .gitattributes can override it. Gitea downloads contain the bytes
+              already committed to this repository.
+            </p>
+          </section>
         </div>
       </DialogContent>
     )

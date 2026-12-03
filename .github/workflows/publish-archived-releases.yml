@@ -1,0 +1,87 @@
+name: Publish archived GITeam releases
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - develop/giteam-v1.0.0
+    paths:
+      - .github/workflows/publish-archived-releases.yml
+
+permissions:
+  actions: read
+  contents: write
+
+concurrency:
+  group: publish-archived-giteam-releases
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Publish installers from retained artifacts
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          publish_release() {
+            local run_id="$1"
+            local artifact_name="$2"
+            local tag="$3"
+            local title="$4"
+            local target="$5"
+            local kind="$6"
+            local artifact_id="$7"
+            local stage_dir
+            stage_dir="$(mktemp -d "${RUNNER_TEMP}/giteam-release-${tag}.XXXXXX")"
+
+            cleanup_release() {
+              if [[ "$stage_dir" == "${RUNNER_TEMP}"/giteam-release-* && -d "$stage_dir" ]]; then
+                rm -rf -- "$stage_dir"
+              fi
+            }
+            trap cleanup_release RETURN
+
+            echo "Downloading ${artifact_name} from run ${run_id}"
+            gh run download "$run_id" --name "$artifact_name" --dir "$stage_dir"
+
+            mapfile -d '' assets < <(find "$stage_dir" -maxdepth 1 -type f -print0)
+            if (( ${#assets[@]} == 0 )); then
+              echo "No files found in ${artifact_name}" >&2
+              return 1
+            fi
+
+            printf 'Publishing %s asset: %s\n' "$tag" "${assets[@]}"
+            local notes
+            notes="Windows build archived from GitHub Actions run ${run_id}. Source commit: ${target}. Original Actions artifact ID: ${artifact_id}."
+
+            if gh release view "$tag" >/dev/null 2>&1; then
+              gh release upload "$tag" "${assets[@]}" --clobber
+            else
+              local flags=(--target "$target" --title "$title" --notes "$notes")
+              if [[ "$kind" == prerelease ]]; then
+                flags+=(--prerelease)
+              fi
+              gh release create "$tag" "${assets[@]}" "${flags[@]}"
+            fi
+
+            cleanup_release
+            trap - RETURN
+          }
+
+          publish_release 47046764382 GITeam-Windows-1.0.0-dev.9-x64 v1.0.0-dev.9 'GITeam v1.0.0-dev.9' 51b0b52a14ae42e9996a8f8512da79c08b8f14d5 prerelease 15691673838
+          publish_release 47040782648 GITeam-Windows-1.0.0-dev.8-x64 v1.0.0-dev.8 'GITeam v1.0.0-dev.8' c2dba7ef94324b0f1e57fea2c3e8d726d38db1b9 prerelease 15689330786
+          publish_release 46916127933 GITeam-Windows-1.0.0-dev.7-x64 v1.0.0-dev.7 'GITeam v1.0.0-dev.7' 135c557b06df80e52ed64dd3b55a4366a278ee53 prerelease 15626013506
+          publish_release 46905584996 GITeam-Windows-1.0.0-dev.6-x64 v1.0.0-dev.6 'GITeam v1.0.0-dev.6' aee997599350cb54c34907a5abdb14c05c5135b4 prerelease 15619049256
+          publish_release 46867750472 GITeam-Windows-1.0.0-dev.5-x64 v1.0.0-dev.5 'GITeam v1.0.0-dev.5' 3b98e1eb09dd710def93a9c57f5a7e0c32e36595 prerelease 15598620036
+          publish_release 46854897218 GITeam-Windows-1.0.0-dev.4-x64 v1.0.0-dev.4 'GITeam v1.0.0-dev.4' beabf12dbd28742f614ee2d534df99d4cc5a12e7 prerelease 15590824755
+          publish_release 46558751128 GITeam-Windows-1.0.0-dev.3-x64 v1.0.0-dev.3 'GITeam v1.0.0-dev.3' ecf2cf9ea5ba160922fb528235f86ec847c26123 prerelease 15444903639
+          publish_release 46162771562 GITeam-Windows-1.0.0-dev.2-x64 v1.0.0-dev.2 'GITeam v1.0.0-dev.2' e70eeacd3bc822b916a76f22e2ef37841417cddb prerelease 15270757145
+          publish_release 46160160877 GITeam-Windows-1.0.0-dev.0-x64 v1.0.0-dev.0 'GITeam v1.0.0-dev.0' 77d05e4eec7cccb224305e3050612525bf43a66a prerelease 15269264921
+          publish_release 46032767429 GITeam-Windows-3.7.7-x64 v3.7.7 'GITeam v3.7.7' 11e616eab2f96f276f53daaeeb5dc80dfbe69536 release 15215662789
+          publish_release 45737486254 GITeam-Windows-x64 legacy-2026-11-26 'GITeam legacy build (2026-11-26)' 79104ee9e5601164178c3ce25631b5a6ead5564c prerelease 15080108454

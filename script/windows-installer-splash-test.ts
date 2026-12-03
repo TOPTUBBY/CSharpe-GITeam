@@ -1,18 +1,24 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, it } from 'node:test'
 
-const splashPath = resolve(
-  __dirname,
-  '../app/static/logos/win32-installer-splash.gif'
-)
+const splashPath = resolve(__dirname, '../app/static/common/giteam-opening.gif')
 
 function readSubBlocks(image: Buffer, start: number) {
   const blocks: Buffer[] = []
   let offset = start
-  while (image[offset] !== 0) {
+  while (true) {
+    assert.ok(offset < image.length, 'installer splash has truncated GIF data')
+    if (image[offset] === 0) {
+      break
+    }
     const length = image[offset++]
+    assert.ok(
+      offset + length <= image.length,
+      'installer splash has truncated GIF data'
+    )
     blocks.push(image.subarray(offset, offset + length))
     offset += length
   }
@@ -125,28 +131,90 @@ function decodeFirstFrame(image: Buffer) {
   assert.fail('installer splash has no image frame')
 }
 
+function readAnimationMetadata(image: Buffer) {
+  const width = image.readUInt16LE(6)
+  const height = image.readUInt16LE(8)
+  const globalTableSize =
+    (image[10] & 0x80) !== 0 ? 3 * (1 << ((image[10] & 0x07) + 1)) : 0
+  let offset = 13 + globalTableSize
+  let pendingDelay = 0
+  let frameCount = 0
+  let durationCentiseconds = 0
+  let loopCount: number | undefined
+
+  while (offset < image.length && image[offset] !== 0x3b) {
+    if (image[offset] === 0x21) {
+      const extensionType = image[offset + 1]
+      if (extensionType === 0xf9 && image[offset + 2] === 0x04) {
+        pendingDelay = image.readUInt16LE(offset + 4)
+        offset += 8
+        continue
+      }
+
+      if (extensionType === 0xff) {
+        const identifierLength = image[offset + 2]
+        const identifier = image
+          .subarray(offset + 3, offset + 3 + identifierLength)
+          .toString('ascii')
+        const blocks = readSubBlocks(image, offset + 3 + identifierLength)
+        if (
+          (identifier === 'NETSCAPE2.0' || identifier === 'ANIMEXTS1.0') &&
+          blocks.data[0] === 1
+        ) {
+          loopCount = blocks.data.readUInt16LE(1)
+        }
+        offset = blocks.offset
+        continue
+      }
+
+      offset = readSubBlocks(image, offset + 2).offset
+      continue
+    }
+
+    assert.equal(image[offset], 0x2c, 'installer splash has invalid GIF data')
+    const packed = image[offset + 9]
+    offset += 10
+    if ((packed & 0x80) !== 0) {
+      offset += 3 * (1 << ((packed & 0x07) + 1))
+    }
+    offset++
+    offset = readSubBlocks(image, offset).offset
+    frameCount++
+    durationCentiseconds += pendingDelay
+    pendingDelay = 0
+  }
+
+  return { width, height, frameCount, durationCentiseconds, loopCount }
+}
+
 describe('Windows installer splash', () => {
-  it('is 400 by 400 with transparent corners and visible artwork', () => {
-    const frame = decodeFirstFrame(readFileSync(splashPath))
-    assert.equal(frame.canvasWidth, 400)
-    assert.equal(frame.canvasHeight, 400)
+  it('uses the supplied 512px three-second animation exactly once', () => {
+    assert.ok(
+      existsSync(splashPath),
+      'opening animation must be in packaged static resources'
+    )
+    const image = readFileSync(splashPath)
+    assert.equal(
+      createHash('sha256').update(image).digest('hex'),
+      '8b9e33f753de66d5066d259b07b41f845073472774acd721e8590a76818792d1',
+      'opening animation must exactly match the approved source asset'
+    )
+    const metadata = readAnimationMetadata(image)
+    assert.deepEqual(metadata, {
+      width: 512,
+      height: 512,
+      frameCount: 150,
+      durationCentiseconds: 300,
+      loopCount: undefined,
+    })
+
+    const frame = decodeFirstFrame(image)
+    assert.equal(frame.canvasWidth, 512)
+    assert.equal(frame.canvasHeight, 512)
     assert.equal(frame.left, 0)
     assert.equal(frame.top, 0)
-    assert.equal(frame.width, 400)
-    assert.equal(frame.height, 400)
-    assert.notEqual(frame.transparentIndex, undefined)
-
-    const corners = [
-      frame.pixels[0],
-      frame.pixels[frame.width - 1],
-      frame.pixels[(frame.height - 1) * frame.width],
-      frame.pixels[frame.width * frame.height - 1],
-    ]
-    assert.deepEqual(
-      corners,
-      Array(4).fill(frame.transparentIndex),
-      'installer splash corners must be transparent'
-    )
+    assert.equal(frame.width, 512)
+    assert.equal(frame.height, 512)
     assert.ok(
       frame.pixels.some(pixel => pixel !== frame.transparentIndex),
       'installer splash must contain visible artwork'

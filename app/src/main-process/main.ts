@@ -14,6 +14,12 @@ import {
 import * as Fs from 'fs'
 
 import { AppWindow } from './app-window'
+import {
+  createStartupSplash,
+  revealAfterStartupSplash,
+  shouldShowStartupSplash,
+  StartupSplash,
+} from './startup-splash'
 import { buildDefaultMenu, getAllMenuItems } from './menu'
 import { shellNeedsPatching, updateEnvironmentForProcess } from '../lib/shell'
 import { parseAppURL } from '../lib/parse-app-url'
@@ -180,17 +186,17 @@ if (!handlingSquirrelEvent) {
 
   app.on('second-instance', (event, args, workingDirectory) => {
     // Someone tried to run a second instance, we should focus our window.
-    if (mainWindow) {
-      if (mainWindow.isMinimized()) {
-        mainWindow.restore()
+    onDidLoad(window => {
+      if (window.isMinimized()) {
+        window.restore()
       }
 
-      if (!mainWindow.isVisible()) {
-        mainWindow.show()
+      if (!window.isVisible()) {
+        window.show()
       }
 
-      mainWindow.focus()
-    }
+      window.focus()
+    })
 
     handleCommandLineArguments(args)
   })
@@ -808,6 +814,21 @@ app.on(
 )
 
 function createWindow() {
+  let startupSplash: StartupSplash | null = null
+  if (
+    shouldShowStartupSplash(
+      __WIN32__,
+      app.isPackaged,
+      process.env.NODE_ENV === 'production'
+    )
+  ) {
+    try {
+      startupSplash = createStartupSplash()
+    } catch (error) {
+      log.error('Unable to create the startup splash', error)
+    }
+  }
+
   const window = new AppWindow()
 
   if (__DEV__) {
@@ -845,18 +866,24 @@ function createWindow() {
   })
 
   window.onDidLoad(() => {
-    window.show()
-    window.sendLaunchTimingStats({
-      mainReadyTime: readyTime!,
-      loadTime: window.loadTime!,
-      rendererReadyTime: window.rendererReadyTime!,
-    })
+    void revealAfterStartupSplash(
+      startupSplash,
+      () => {
+        window.show()
+        window.sendLaunchTimingStats({
+          mainReadyTime: readyTime!,
+          loadTime: window.loadTime!,
+          rendererReadyTime: window.rendererReadyTime!,
+        })
 
-    const fns = onDidLoadFns!
-    onDidLoadFns = null
-    for (const fn of fns) {
-      fn(window)
-    }
+        const fns = onDidLoadFns!
+        onDidLoadFns = null
+        for (const fn of fns) {
+          fn(window)
+        }
+      },
+      () => mainWindow === window
+    )
   })
 
   window.load()

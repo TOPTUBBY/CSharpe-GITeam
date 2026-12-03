@@ -29,6 +29,7 @@ jobs:
           app/test/unit/git/git-attributes-test.ts
           app/test/unit/git/init-test.ts
           app/test/unit/main-process/external-url-test.ts
+          app/test/unit/main-process/startup-splash-test.ts
           app/test/unit/sanitize-log-message-test.ts
           app/test/unit/ui/git-config-layout-test.tsx
           app/test/unit/ui/gitea-sign-in-test.tsx

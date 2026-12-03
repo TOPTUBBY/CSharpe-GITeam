@@ -69,6 +69,21 @@ function getPackagedAppExecutablePath() {
 const e2eAppExecutablePath =
   installedAppExecutablePath ?? getPackagedAppExecutablePath()
 
+async function waitForMainWindow(app: ElectronApplication): Promise<Page> {
+  const deadline = Date.now() + 30000
+  while (Date.now() < deadline) {
+    const mainWindow = app
+      .windows()
+      .find(page => page.url().split(/[?#]/, 1)[0].endsWith('/index.html'))
+    if (mainWindow !== undefined) {
+      return mainWindow
+    }
+    await new Promise(resolve => setTimeout(resolve, 50))
+  }
+
+  throw new Error('Timed out waiting for the GITeam main window')
+}
+
 function getE2ELaunchOptions() {
   if (installedAppExecutablePath !== undefined) {
     return {
@@ -207,7 +222,7 @@ export const test = base.extend<{}, E2EFixtures>({
 
   mainWindow: [
     async ({ app }, use) => {
-      const page = await app.firstWindow()
+      const page = await waitForMainWindow(app)
 
       page.on('console', message => {
         const text = message.text()

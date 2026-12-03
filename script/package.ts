@@ -80,7 +80,7 @@ function packageWindows() {
 
   const splashScreenPath = path.resolve(
     __dirname,
-    '../app/static/logos/win32-installer-splash.gif'
+    '../app/static/common/giteam-opening.gif'
   )
 
   if (!existsSync(splashScreenPath)) {

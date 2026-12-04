@@ -1,0 +1,77 @@
+name: Publish SHA-256 release checksums
+
+on:
+  workflow_dispatch:
+  release:
+    types:
+      - published
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-checksums-${{ github.event.release.tag_name || 'all' }}
+  cancel-in-progress: false
+
+jobs:
+  checksums:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TARGET_TAG: ${{ github.event.release.tag_name || '' }}
+    steps:
+      - name: Generate and upload SHA-256 sidecars
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          work_dir="$(mktemp -d "${RUNNER_TEMP}/giteam-checksums.XXXXXX")"
+          trap 'rm -rf -- "$work_dir"' EXIT
+
+          if [[ -n "$TARGET_TAG" ]]; then
+            gh api "repos/${GH_REPO}/releases/tags/${TARGET_TAG}" --jq '@base64' > "$work_dir/releases"
+          else
+            gh api --paginate "repos/${GH_REPO}/releases?per_page=100" --jq '.[] | @base64' > "$work_dir/releases"
+          fi
+
+          while IFS= read -r encoded_release; do
+            release_json="$(printf '%s' "$encoded_release" | base64 --decode)"
+            tag="$(jq -r '.tag_name' <<< "$release_json")"
+            stage_dir="$(mktemp -d "$work_dir/release.XXXXXX")"
+            checksum_count=0
+
+            while IFS=$'\t' read -r asset_name asset_digest; do
+              [[ -n "$asset_name" ]] || continue
+
+              if [[ "$(basename -- "$asset_name")" != "$asset_name" ]]; then
+                echo "Unsafe release asset name in ${tag}: ${asset_name}" >&2
+                exit 1
+              fi
+
+              if [[ ! "$asset_digest" =~ ^sha256:([0-9a-f]{64})$ ]]; then
+                echo "Missing SHA-256 digest for ${tag}/${asset_name}" >&2
+                exit 1
+              fi
+
+              printf '%s  %s\n' "${BASH_REMATCH[1]}" "$asset_name" > "$stage_dir/${asset_name}.sha256"
+              checksum_count=$((checksum_count + 1))
+            done < <(
+              jq -r '
+                .assets[]
+                | select(.name | endswith(".sha256") | not)
+                | [.name, .digest]
+                | @tsv
+              ' <<< "$release_json"
+            )
+
+            if (( checksum_count == 0 )); then
+              echo "No release assets require checksums for ${tag}"
+              continue
+            fi
+
+            gh release upload "$tag" "$stage_dir"/*.sha256 --clobber
+            printf 'Uploaded %d SHA-256 sidecars to %s\n' "$checksum_count" "$tag"
+            printf -- '- `%s`: %d checksum files\n' "$tag" "$checksum_count" >> "$GITHUB_STEP_SUMMARY"
+          done < "$work_dir/releases"

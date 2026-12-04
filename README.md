@@ -49,6 +49,19 @@ Release ล่าสุดของ development branch คือ
 แพ็กเกจปัจจุบันเป็น Windows x64 และยังไม่ได้ทำ code signing
 จึงอาจถูกระบบ application control หรือ SmartScreen แจ้งเตือน
 
+แต่ละไฟล์ติดตั้งมีไฟล์ checksum ชื่อเดียวกันต่อท้ายด้วย `.sha256`
+ให้ดาวน์โหลดทั้งสองไฟล์ไว้ในโฟลเดอร์เดียวกัน แล้วตรวจสอบด้วย PowerShell:
+
+```powershell
+$File = 'GITeamSetup-1.0.0-dev.9-x64.exe'
+$Expected = (Get-Content "$File.sha256" -Raw).Split()[0]
+$Actual = (Get-FileHash $File -Algorithm SHA256).Hash.ToLowerInvariant()
+$Actual -eq $Expected
+```
+
+ผลลัพธ์ต้องเป็น `True` ก่อนเปิดไฟล์ หากเป็น `False` ห้ามเปิดไฟล์
+ให้ดาวน์โหลดใหม่และแจ้งผู้ดูแลระบบ
+
 ### ประวัติเวอร์ชัน
 
 | Version | การเปลี่ยนแปลงหลัก |
@@ -173,6 +186,19 @@ The current development release is
 [v1.0.0-dev.9](https://github.com/TOPTUBBY/CSharpe-GITeam/releases/tag/v1.0.0-dev.9).
 Current packages target Windows x64 and are not code-signed. Windows
 application-control software or SmartScreen may therefore display a warning.
+
+Each installer has a matching sidecar with `.sha256` appended to its file name.
+Download both files into the same directory and verify them in PowerShell:
+
+```powershell
+$File = 'GITeamSetup-1.0.0-dev.9-x64.exe'
+$Expected = (Get-Content "$File.sha256" -Raw).Split()[0]
+$Actual = (Get-FileHash $File -Algorithm SHA256).Hash.ToLowerInvariant()
+$Actual -eq $Expected
+```
+
+The command must return `True` before the installer is opened. If it returns
+`False`, do not run the file; download it again and notify the administrator.
 
 ### Version History
 

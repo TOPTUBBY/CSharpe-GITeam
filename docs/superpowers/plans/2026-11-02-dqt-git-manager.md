@@ -87,4 +87,4 @@
 - [ ] Build portable dev package and source ZIP/bundle, validate ZIP contents and run packaged exe against synthetic repo.
 - [ ] Document actual implemented/tested/gaps feature-by-feature; no v1.0.0 release claim while acceptance gaps remain.
 - [ ] Fresh-context whole-branch code review; resolve important issues, rerun affected tests and full suite.
-- [ ] Commit verified files; present code/package and exact status for approval before pushing to origin/develop/v1.0.0.
+- [ ] Commit verified files; present code/package and exact status for approval before pushing to origin/develop/csharp-winforms-v1.0.0.

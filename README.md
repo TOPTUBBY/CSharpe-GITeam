@@ -55,7 +55,7 @@ The development GitHub repository is separate from the Gitea server used by the 
 | Debug / Release | .NET Framework 4.5 | VS2019 or earlier + net45 targeting pack, or compatible MSBuild/ref assemblies |
 | Designer48 | .NET Framework 4.8 | Modern Visual Studio + desktop .NET workload and net48 targeting pack |
 
-Microsoft documents that VS2022+ cannot target Framework 4.0–4.5.1. Use **Designer48** for the modern route. Both targets build on Windows CI. The latest `develop/v1.0.0` verification completed **107 tests with 0 failures and 0 skips**; actual Visual Studio Designer save/reopen acceptance remains pending on the user's IDE.
+Microsoft documents that VS2022+ cannot target Framework 4.0–4.5.1. Use **Designer48** for the modern route. Both targets build on Windows CI. The latest `develop/csharp-winforms-v1.0.0` verification completed **107 tests with 0 failures and 0 skips**; actual Visual Studio Designer save/reopen acceptance remains pending on the user's IDE.
 
 ~~~powershell
 .\build.ps1 -Test

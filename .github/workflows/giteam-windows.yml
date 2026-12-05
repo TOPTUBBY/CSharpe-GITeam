@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
   push:
     branches:
-      - develop/giteam-v1.0.0
+      - develop/electron-v1.0.0
 
 jobs:
   windows:

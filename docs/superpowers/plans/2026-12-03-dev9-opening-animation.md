@@ -73,4 +73,4 @@
 - [ ] Update version to `1.0.0-dev.9`.
 - [ ] Run targeted tests, TypeScript, ESLint, formatting, production build, and artifact checks.
 - [ ] Review the full diff and secret scan, then commit a coherent dev.9 change.
-- [ ] Request explicit approval before pushing to `origin/develop/giteam-v1.0.0`.
+- [ ] Request explicit approval before pushing to `origin/develop/electron-v1.0.0`.

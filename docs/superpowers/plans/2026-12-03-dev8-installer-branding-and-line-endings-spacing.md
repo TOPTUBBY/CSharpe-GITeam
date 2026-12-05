@@ -73,4 +73,4 @@
 - [ ] Change package version to `1.0.0-dev.8`.
 - [ ] Run targeted tests, TypeScript, lint, formatting, production build, and package checks.
 - [ ] Inspect the diff and secret scan, then commit the coherent dev.8 change.
-- [ ] Request explicit approval before pushing the commit to `origin/develop/giteam-v1.0.0`.
+- [ ] Request explicit approval before pushing the commit to `origin/develop/electron-v1.0.0`.

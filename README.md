@@ -4,7 +4,7 @@
 
 GITeam is a Windows desktop client for an internal Gitea service. The current
 development version is **1.0.0-dev.9** on branch
-`develop/giteam-v1.0.0`.
+`develop/electron-v1.0.0`.
 
 ## ภาษาไทย
 

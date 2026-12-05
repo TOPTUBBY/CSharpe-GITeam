@@ -10,7 +10,7 @@ Ship GITeam 1.0.0-dev.8 with the supplied GITeam wordmark on the Windows install
 - Preserve the established GITeam icon, product name, and Gitea Manager subtitle in the new wordmark.
 - Verify the splash asset has transparency and is not flattened onto white.
 - Add standard design-token spacing above the Line endings group without altering Git behavior.
-- Release the result as `1.0.0-dev.8` on `develop/giteam-v1.0.0`.
+- Release the result as `1.0.0-dev.8` on `develop/electron-v1.0.0`.
 
 ## Non-goals
 

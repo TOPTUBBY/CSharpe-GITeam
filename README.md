@@ -1,16 +1,33 @@
-# GITeam-Gitea Manager
+# GITeam Electron — Gitea Manager
 
-[ภาษาไทย](#ภาษาไทย) | [English](#english)
+<div align="center">
 
-GITeam is a Windows desktop client for an internal Gitea service. The current
-development version is **1.0.0-dev.9** on branch
-`develop/electron-v1.0.0`.
+**Desktop Git client for an internal Gitea service**<br>
+**โปรแกรม Git แบบเดสก์ท็อปสำหรับ Internal Gitea**
+
+[![Windows build](https://github.com/TOPTUBBY/CSharpe-GITeam/actions/workflows/giteam-windows.yml/badge.svg?branch=develop%2Felectron-v1.0.0)](https://github.com/TOPTUBBY/CSharpe-GITeam/actions/workflows/giteam-windows.yml?query=branch%3Adevelop%2Felectron-v1.0.0)
+![Version](https://img.shields.io/badge/version-1.0.0--dev.9-0A7FDB)
+![UI](https://img.shields.io/badge/UI-Electron-47848F)
+![Platform](https://img.shields.io/badge/platform-Windows_x64-0078D4)
+![Status](https://img.shields.io/badge/status-development-orange)
+[![License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+
+[ภาษาไทย](#ภาษาไทย) · [English](#english) ·
+[Releases](https://github.com/TOPTUBBY/CSharpe-GITeam/releases) ·
+[Project index](https://github.com/TOPTUBBY/CSharpe-GITeam/tree/main) ·
+[WinForms](https://github.com/TOPTUBBY/CSharpe-GITeam/tree/develop/csharp-winforms-v1.0.0) ·
+[WPF](https://github.com/TOPTUBBY/CSharpe-GITeam/tree/develop/csharp-wpf-v1.0.0)
+
+</div>
+
+Current version: **1.0.0-dev.9**<br>
+Branch: `develop/electron-v1.0.0`
 
 ## ภาษาไทย
 
 ### ภาพรวม
 
-GITeam-Gitea Manager เป็นโปรแกรมเดสก์ท็อปสำหรับใช้งาน Git และ Gitea
+GITeam Electron เป็นโปรแกรมเดสก์ท็อปสำหรับใช้งาน Git และ Gitea
 ภายในองค์กรผ่าน UI โดยผู้ใช้ไม่จำเป็นต้องเขียนคำสั่ง Git สำหรับงานประจำ เช่น
 login, clone, commit, fetch, pull, push และ publish repository
 
@@ -146,7 +163,7 @@ Gitea security tests, Windows system CA, installer icons และ opening anima
 
 ### Overview
 
-GITeam-Gitea Manager is a desktop application for using Git and an internal
+GITeam Electron is a desktop application for using Git and an internal
 Gitea service through a graphical interface. Users can perform routine work,
 including sign-in, clone, commit, fetch, pull, push, and repository publishing,
 without entering Git commands.
@@ -286,4 +303,4 @@ For source build instructions, see
 
 This repository retains the upstream MIT license and required third-party
 notices. See [LICENSE](LICENSE) and
-[ORIGINAL-REPOSITORY-LICENSE](ORIGINAL-REPOSITORY-LICENSE).
+[ORIGINAL-REPOSITORY-LICENSE](docs/giteam/ORIGINAL-REPOSITORY-LICENSE).

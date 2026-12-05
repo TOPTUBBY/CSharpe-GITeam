@@ -1,4 +1,4 @@
-# WPF migration (`migration/wpf`)
+# WPF migration (`develop/csharp-wpf-v1.0.0`)
 
 The existing WinForms application remains the production UI. `DqtGit.Wpf` is a separate native WPF executable targeting the same .NET Framework configurations and referencing the existing `DqtGit.Core` assembly. This branch is an incremental migration, not a replacement release.
 
